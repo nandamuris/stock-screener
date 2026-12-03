@@ -33,7 +33,11 @@ from src.screening.benchmark import (
     format_benchmark_summary,
     should_generate_signals
 )
-from src.screening.signal_engine import score_buy_signal, score_sell_signal, calculate_trailing_stop
+from src.screening.signal_engine import score_buy_signal, score_sell_signal
+try:
+    from src.screening.signal_engine import calculate_trailing_stop
+except ImportError:
+    calculate_trailing_stop = None
 from src.trading.paper_trading import paper_tracker
 from src.trading.signal_performance import signal_tracker
 from src.trading.sector_rotation import sector_analyzer
@@ -555,7 +559,7 @@ def main():
                         )
 
                         # Add trailing stop recommendation if enabled
-                        if args.enable_trailing_stop:
+                        if args.enable_trailing_stop and calculate_trailing_stop is not None:
                             signal['trailing_stop'] = calculate_trailing_stop(
                                 current_price=analysis['current_price'],
                                 highest_close_since_entry=analysis['price_data']['Close'].max(),
