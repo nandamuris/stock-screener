@@ -2,9 +2,13 @@
 
 This module implements the buy and sell signal detection based on Phase transitions
 and technical/fundamental confluence.
+
+Includes earnings filter, position sizing, trailing stop support, and
+signal acknowledgment fields for production trading.
 """
 
 import logging
+import os
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -19,11 +23,145 @@ from .phase_indicators import (
     calculate_sma
 )
 
+from src.data.earnings_filter import earnings_filter
+
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+
+def calculate_position_size(
+    account_equity: float,
+    risk_per_trade: float,
+    current_price: float,
+    stop_loss: float,
+    max_position_size: float = 0.20
+) -> Dict:
+    """Calculate position size based on risk-based position sizing.
+
+    Uses fixed fractional method: risk a fixed % of account equity per trade.
+    Position size = (Account Equity * Risk %) / (Entry Price - Stop Loss)
+
+    Also applies max position size cap to prevent over-concentration.
+
+    Args:
+        account_equity: Total account equity in dollars
+        risk_per_trade: Fraction of equity to risk per trade (e.g., 0.01 for 1%)
+        current_price: Entry price
+        stop_loss: Stop loss price
+        max_position_size: Maximum fraction of equity per position (e.g., 0.20 for 20%)
+
+    Returns:
+        Dict with shares, position_value, risk_dollar, risk_pct_of_equity, capped
+    """
+    risk_dollar = account_equity * risk_per_trade
+    price_risk = current_price - stop_loss
+
+    if price_risk <= 0:
+        return {
+            'shares': 0,
+            'position_value': 0.0,
+            'risk_dollar': risk_dollar,
+            'risk_pct_of_equity': risk_per_trade,
+            'capped': True,
+            'reason': 'Invalid stop loss (above or equal to entry price)'
+        }
+
+    # Calculate shares based on risk
+    raw_shares = risk_dollar / price_risk
+    raw_position_value = raw_shares * current_price
+    raw_position_pct = raw_position_value / account_equity
+
+    # Check max position size cap
+    capped = False
+    if raw_position_pct > max_position_size:
+        capped = True
+        shares = (account_equity * max_position_size) / current_price
+        position_value = account_equity * max_position_size
+        actual_risk_dollar = shares * price_risk
+        actual_risk_pct = actual_risk_dollar / account_equity
+        reason = f'Capped at {max_position_size:.0%} of equity (risk-based size would be {raw_position_pct:.1%})'
+    else:
+        shares = raw_shares
+        position_value = raw_position_value
+        actual_risk_dollar = risk_dollar
+        actual_risk_pct = risk_per_trade
+        reason = None
+
+    return {
+        'shares': round(shares, 2),
+        'position_value': round(position_value, 2),
+        'risk_dollar': round(actual_risk_dollar, 2),
+        'risk_pct_of_equity': round(actual_risk_pct * 100, 2),
+        'capped': capped,
+        'reason': reason,
+        'max_position_size': max_position_size
+    }
+
+
+def calculate_trailing_stop(
+    current_price: float,
+    highest_close_since_entry: float,
+    trailing_stop_pct: float = 0.10,
+    entry_price: Optional[float] = None,
+    original_stop_loss: Optional[float] = None
+) -> Dict:
+    """Calculate trailing stop level for open positions.
+
+    Trailing stop locks in profits as price rises while giving the stock
+    room to breathe. Only trails upward - never moves down.
+
+    Args:
+        current_price: Current price of the stock
+        highest_close_since_entry: Highest close since position was opened
+        trailing_stop_pct: Trailing stop percentage (e.g., 0.10 for 10%)
+        entry_price: Original entry price (for reference)
+        original_stop_loss: Original stop loss (for floor protection)
+
+    Returns:
+        Dict with trailing_stop_price, trailing_distance_pct, should_trail,
+        profit_protected, action recommendation
+    """
+    # Trailing stop is based on highest close since entry
+    trailing_stop = highest_close_since_entry * (1 - trailing_stop_pct)
+    trailing_distance = ((current_price - trailing_stop) / current_price * 100)
+
+    # Don't trail below original stop loss (floor protection)
+    if original_stop_loss is not None and trailing_stop < original_stop_loss:
+        trailing_stop = original_stop_loss
+        should_trail = False
+        reason = 'At original stop loss floor'
+    else:
+        should_trail = True
+        reason = None
+
+    # Calculate profit protected if we exited at trailing stop
+    if entry_price is not None:
+        profit_protected = ((trailing_stop - entry_price) / entry_price * 100)
+    else:
+        profit_protected = 0.0
+
+    # Action recommendation
+    if current_price <= trailing_stop:
+        action = 'EXIT - Price hit trailing stop'
+    elif profit_protected >= 10:
+        action = 'HOLD - Strong profit protected'
+    elif profit_protected >= 5:
+        action = 'HOLD - Moderate profit protected'
+    else:
+        action = 'HOLD - Minimal profit, give room'
+
+    return {
+        'trailing_stop_price': round(trailing_stop, 2),
+        'trailing_distance_pct': round(trailing_distance, 2),
+        'should_trail': should_trail,
+        'profit_protected_pct': round(profit_protected, 2),
+        'action': action,
+        'reason': reason,
+        'highest_close': round(highest_close_since_entry, 2)
+    }
 
 
 def calculate_stop_loss(
@@ -100,7 +238,12 @@ def score_buy_signal(
     phase_info: Dict,
     rs_series: pd.Series,
     fundamentals: Optional[Dict] = None,
-    vcp_data: Optional[Dict] = None
+    vcp_data: Optional[Dict] = None,
+    account_equity: Optional[float] = None,
+    risk_per_trade: Optional[float] = None,
+    max_position_size: Optional[float] = None,
+    check_earnings: bool = True,
+    acknowledged: bool = False
 ) -> Dict[str, any]:
     """Score a buy signal for swing/position trading (NOT day trading).
 
@@ -117,6 +260,11 @@ def score_buy_signal(
 
     Threshold: >= 70 for signals
 
+    New trading features:
+    - Earnings blackout filter (avoid trading around earnings)
+    - Risk-based position sizing (fixed fractional method)
+    - Signal acknowledgment tracking
+
     Args:
         ticker: Stock ticker
         price_data: OHLCV data
@@ -125,9 +273,14 @@ def score_buy_signal(
         rs_series: Relative strength series
         fundamentals: Optional fundamental analysis
         vcp_data: Optional VCP pattern analysis
+        account_equity: Total account equity for position sizing
+        risk_per_trade: Fraction of equity to risk per trade (e.g., 0.01 for 1%)
+        max_position_size: Maximum fraction of equity per position (e.g., 0.20 for 20%)
+        check_earnings: Whether to check earnings blackout window
+        acknowledged: Whether the signal has been acknowledged/traded
 
     Returns:
-        Dict with buy signal score and details
+        Dict with buy signal score, details, position sizing, earnings check
     """
     phase = phase_info['phase']
 
@@ -156,6 +309,25 @@ def score_buy_signal(
             'reason': f"Fails Minervini Trend Template ({minervini['criteria_passed']}/8 criteria passed)",
             'details': {'minervini': minervini}
         }
+
+    # ========================================================================
+    # EARNINGS BLACKOUT CHECK - Safety layer to avoid earnings gap risk
+    # ========================================================================
+    earnings_result = None
+    if check_earnings:
+        earnings_result = earnings_filter.is_in_blackout_window(ticker)
+        if earnings_result['in_blackout']:
+            return {
+                'ticker': ticker,
+                'is_buy': False,
+                'score': 0,
+                'reason': f"Earnings blackout: {earnings_result['reason']}",
+                'details': {
+                    'minervini': minervini,
+                    'earnings_blackout': earnings_result
+                },
+                'earnings_blackout': earnings_result
+            }
 
     score = 0
     details = {}
@@ -667,6 +839,22 @@ def score_buy_signal(
     # Add Minervini template details
     details['minervini_template'] = minervini
 
+    # ========================================================================
+    # POSITION SIZING - Risk-based calculation for the buy signal
+    # ========================================================================
+    position_sizing = None
+    if is_buy and account_equity is not None and risk_per_trade is not None:
+        stop_loss_price = details.get('stop_loss')
+        if stop_loss_price and stop_loss_price > 0:
+            max_pos = max_position_size if max_position_size is not None else 0.20
+            position_sizing = calculate_position_size(
+                account_equity=account_equity,
+                risk_per_trade=risk_per_trade,
+                current_price=current_price,
+                stop_loss=stop_loss_price,
+                max_position_size=max_pos
+            )
+
     return {
         'ticker': ticker,
         'is_buy': is_buy,
@@ -674,12 +862,16 @@ def score_buy_signal(
         'phase': phase,
         'minervini_template_score': minervini['template_score'],
         'minervini_criteria_passed': minervini['criteria_passed'],
+        'current_price': round(current_price, 2),
         'breakout_price': breakout_info.get('breakout_level') if breakout_info['is_breakout'] else None,
         'stop_loss': round(stop_loss, 2) if stop_loss else None,
         'risk_reward_ratio': details.get('risk_reward_ratio', 0),
         'entry_quality': 'Good' if entry_score >= 3 else 'Extended' if entry_score >= 1.5 else 'Poor',
         'reasons': reasons,
-        'details': details
+        'details': details,
+        'position_sizing': position_sizing,
+        'earnings_blackout': earnings_result,
+        'acknowledged': acknowledged
     }
 
 
@@ -690,7 +882,9 @@ def score_sell_signal(
     phase_info: Dict,
     rs_series: pd.Series,
     previous_phase: Optional[int] = None,
-    fundamentals: Optional[Dict] = None
+    fundamentals: Optional[Dict] = None,
+    check_earnings: bool = True,
+    acknowledged: bool = False
 ) -> Dict[str, any]:
     """Score a sell signal based on Phase 2->3/4 transition.
 
@@ -709,6 +903,8 @@ def score_sell_signal(
         rs_series: Relative strength series
         previous_phase: Previous phase (for transition detection)
         fundamentals: Optional fundamental analysis dict
+        check_earnings: Whether to check earnings blackout window
+        acknowledged: Whether the signal has been acknowledged/traded
 
     Returns:
         Dict with sell signal score and details
@@ -725,6 +921,23 @@ def score_sell_signal(
             'reason': f'No sell signal (Phase {phase})',
             'details': {}
         }
+
+    # ========================================================================
+    # EARNINGS BLACKOUT CHECK - Safety layer for sell signals too
+    # ========================================================================
+    earnings_result = None
+    if check_earnings:
+        earnings_result = earnings_filter.is_in_blackout_window(ticker)
+        if earnings_result['in_blackout']:
+            return {
+                'ticker': ticker,
+                'is_sell': False,
+                'score': 0,
+                'severity': 'none',
+                'reason': f"Earnings blackout: {earnings_result['reason']} - Consider waiting to sell",
+                'details': {},
+                'earnings_blackout': earnings_result
+            }
 
     score = 0
     details = {}
@@ -853,7 +1066,9 @@ def score_sell_signal(
         'phase': phase,
         'breakdown_level': details.get('breakdown_level'),
         'reasons': reasons,
-        'details': details
+        'details': details,
+        'earnings_blackout': earnings_result,
+        'acknowledged': acknowledged
     }
 
 
@@ -909,5 +1124,68 @@ def format_signal_output(signal: Dict, signal_type: str = 'buy') -> str:
         output += f"\nReasons:\n"
         for reason in signal['reasons']:
             output += f"  • {reason}\n"
+
+    return output
+
+
+def format_signal_ntfy(signal: Dict, signal_type: str = 'buy') -> str:
+    """Format signal for ntfy notification (compact format).
+
+    Args:
+        signal: Signal dict from score_buy_signal or score_sell_signal
+        signal_type: 'buy' or 'sell'
+
+    Returns:
+        Formatted string matching the requested ntfy format
+    """
+    ticker = signal['ticker']
+    score = int(signal['score'])
+    phase = signal['phase']
+    reasons = signal.get('reasons', [])
+
+    if signal_type == 'buy':
+        # Determine emoji based on score
+        if score >= 85:
+            emoji = "🔥"
+        elif score >= 75:
+            emoji = "🟢"
+        elif score >= 70:
+            emoji = "✅"
+        else:
+            emoji = "⚡"
+
+        price = signal.get('current_price', 0)
+        stop_loss = signal.get('stop_loss', 0)
+        target = signal.get('details', {}).get('reward_target', price * 1.3) if price else 0
+
+        # Get main reason (first one, cleaned up)
+        main_reason = reasons[0] if reasons else 'Technical breakout'
+
+        output = f"{emoji} {ticker} BUY SIGNAL\n"
+        output += f"Price: ${price:.2f}\n"
+        output += f"Stop Loss: ${stop_loss:.2f}\n"
+        output += f"Target: ${target:.2f}\n"
+        output += f"Score: {score}/100\n"
+        output += f"Reason: {main_reason}"
+
+    else:  # sell
+        severity = signal.get('severity', 'unknown')
+        severity_emoji = {
+            'critical': '🔴',
+            'high': '🟠',
+            'medium': '🟡',
+            'low': '⚠️'
+        }.get(severity.lower(), '⚠️')
+
+        price = signal.get('current_price', 0)
+        breakdown_level = signal.get('breakdown_level', 0)
+        main_reason = reasons[0] if reasons else 'Breakdown'
+
+        output = f"{severity_emoji} {ticker} SELL SIGNAL\n"
+        output += f"Price: ${price:.2f}\n"
+        output += f"Breakdown: ${breakdown_level:.2f}\n"
+        output += f"Score: {score}/100\n"
+        output += f"Severity: {severity.upper()}\n"
+        output += f"Reason: {main_reason}"
 
     return output

@@ -1,18 +1,21 @@
-"""Data fetching module for retrieving stock data from Yahoo Finance.
+"""Data fetching module for retrieving stock data from Yahoo Finance, Polygon.io, and Financial Modeling Prep.
 
 This module provides a robust interface for fetching stock fundamentals and
-price history with caching, error handling, and retry logic.
+price history with caching, error handling, and retry logic. Yahoo Finance is
+tried first; if it rate-limits (429), Polygon.io and Financial Modeling Prep
+are used as fallbacks (requires POLYGON_API_KEY or FMP_API_KEY in env).
 """
 
 import logging
 import os
 import pickle
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
+import requests
 import yfinance as yf
 
 # Configure logging
@@ -22,13 +25,83 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# API keys (read from environment)
+POLYGON_API_KEY = os.getenv('POLYGON_API_KEY', '')
+FMP_API_KEY = os.getenv('FMP_API_KEY', '')
+
+# Map yfinance period strings to (days_back, multiplier, timespan)
+PERIOD_MAP = {
+    '1d': (1, 1, 'day'),
+    '5d': (5, 1, 'day'),
+    '1mo': (30, 1, 'day'),
+    '3mo': (90, 1, 'day'),
+    '6mo': (180, 1, 'day'),
+    '1y': (365, 1, 'day'),
+    '2y': (730, 1, 'day'),
+    '5y': (1825, 1, 'day'),
+    '10y': (3650, 1, 'day'),
+    'ytd': None,  # handled specially below
+    'max': None,  # handled specially below
+}
+
+
+def _period_to_date_range(period: str) -> Tuple[str, str]:
+    """Convert a yfinance period string to (from_date, to_date) in YYYY-MM-DD."""
+    today = datetime.now(timezone.utc).date()
+    if period == 'ytd':
+        from_date = datetime(today.year, 1, 1).date()
+    elif period == 'max':
+        from_date = datetime(2000, 1, 1).date()
+    else:
+        days_back = PERIOD_MAP.get(period, (365,))[0]
+        from_date = today - timedelta(days=days_back)
+    to_date = today
+    return from_date.isoformat(), to_date.isoformat()
+
+
+def _polygon_request(url: str, params: dict) -> Optional[dict]:
+    """Make a request to Polygon.io API."""
+    if not POLYGON_API_KEY:
+        return None
+    params = dict(params)
+    params['apiKey'] = POLYGON_API_KEY
+    try:
+        resp = requests.get(url, params=params, timeout=30)
+        if resp.status_code == 429:
+            logger.warning('Polygon rate limited (429)')
+            return None
+        resp.raise_for_status()
+        return resp.json()
+    except Exception as e:
+        logger.warning(f'Polygon request failed: {e}')
+        return None
+
+
+def _fmp_request(url: str, params: dict) -> Optional[dict]:
+    """Make a request to Financial Modeling Prep API."""
+    if not FMP_API_KEY:
+        return None
+    params = dict(params)
+    params['apikey'] = FMP_API_KEY
+    try:
+        resp = requests.get(url, params=params, timeout=30)
+        if resp.status_code == 429:
+            logger.warning('FMP rate limited (429)')
+            return None
+        resp.raise_for_status()
+        return resp.json()
+    except Exception as e:
+        logger.warning(f'FMP request failed: {e}')
+        return None
+
 
 class YahooFinanceFetcher:
-    """Fetches stock data from Yahoo Finance with caching and error handling.
+    """Fetches stock data from Yahoo Finance with Polygon/FMP fallback.
 
     This class provides methods to fetch fundamental data and price history
     for stocks, with automatic caching to reduce API calls and retry logic
-    for network failures.
+    for network failures. Yahoo Finance is tried first; on failure,
+    Polygon.io and Financial Modeling Prep are used as fallbacks.
 
     Attributes:
         cache_dir: Directory path for storing cached data files.
@@ -132,6 +205,10 @@ class YahooFinanceFetcher:
         except Exception as e:
             logger.warning(f"Failed to save cache {cache_path.name}: {e}")
 
+    # ------------------------------------------------------------------
+    # Yahoo Finance methods (primary)
+    # ------------------------------------------------------------------
+
     def _fetch_with_retry(self, ticker: str) -> Optional[yf.Ticker]:
         """Fetch ticker data with retry logic.
 
@@ -157,76 +234,6 @@ class YahooFinanceFetcher:
                     logger.error(f"Failed to fetch {ticker} after {self.max_retries} attempts")
                     return None
 
-    def fetch_fundamentals(self, ticker: str) -> Dict[str, any]:
-        """Fetch fundamental data for a stock.
-
-        Retrieves key fundamental metrics including current price, 52-week high/low,
-        P/E ratio, P/B ratio, debt-to-equity, and free cash flow.
-
-        Args:
-            ticker: Stock ticker symbol (e.g., 'AAPL').
-
-        Returns:
-            Dictionary containing fundamental metrics. Returns empty dict on failure.
-
-        Example:
-            >>> fetcher = YahooFinanceFetcher()
-            >>> data = fetcher.fetch_fundamentals("AAPL")
-            >>> print(data['pe_ratio'])
-        """
-        cache_path = self._get_cache_path(ticker, 'fundamentals')
-
-        # Check cache first
-        if self._is_cache_valid(cache_path):
-            cached_data = self._load_from_cache(cache_path)
-            if cached_data is not None:
-                return cached_data
-
-        # Fetch from API
-        logger.info(f"Fetching fundamentals for {ticker}")
-        stock = self._fetch_with_retry(ticker)
-
-        if stock is None:
-            logger.error(f"Could not fetch fundamentals for {ticker}")
-            return {}
-
-        try:
-            info = stock.info
-
-            # Extract fundamental metrics with safe defaults
-            fundamentals = {
-                'ticker': ticker,
-                'name': info.get('longName', ticker),
-                'sector': info.get('sector', 'Unknown'),
-                'current_price': info.get('currentPrice') or info.get('regularMarketPrice'),
-                'week_52_high': info.get('fiftyTwoWeekHigh'),
-                'week_52_low': info.get('fiftyTwoWeekLow'),
-                'pe_ratio': info.get('trailingPE') or info.get('forwardPE'),
-                'pb_ratio': info.get('priceToBook'),
-                'debt_to_equity': info.get('debtToEquity'),
-                'free_cash_flow': info.get('freeCashflow'),
-                'market_cap': info.get('marketCap'),
-                'trailing_eps': info.get('trailingEps'),
-                'forward_eps': info.get('forwardEps'),
-                'dividend_yield': info.get('dividendYield'),
-                'fetch_date': datetime.now().isoformat()
-            }
-
-            # Log warnings for missing data
-            missing_fields = [k for k, v in fundamentals.items() if v is None and k not in ['ticker', 'name', 'sector', 'fetch_date']]
-            if missing_fields:
-                logger.warning(f"Missing data for {ticker}: {', '.join(missing_fields)}")
-
-            # Cache the results
-            self._save_to_cache(fundamentals, cache_path)
-
-            logger.info(f"Successfully fetched fundamentals for {ticker}")
-            return fundamentals
-
-        except Exception as e:
-            logger.error(f"Error extracting fundamentals for {ticker}: {e}")
-            return {}
-
     def fetch_price_history(
         self,
         ticker: str,
@@ -236,6 +243,8 @@ class YahooFinanceFetcher:
         """Fetch historical price data for a stock.
 
         Retrieves OHLCV (Open, High, Low, Close, Volume) data for the specified period.
+        Tries Yahoo Finance first, then falls back to Polygon.io and Financial
+        Modeling Prep if Yahoo rate-limits or fails.
 
         Args:
             ticker: Stock ticker symbol (e.g., 'AAPL').
@@ -261,44 +270,319 @@ class YahooFinanceFetcher:
             if cached_data is not None and isinstance(cached_data, pd.DataFrame):
                 return cached_data
 
-        # Fetch from API
-        logger.info(f"Fetching price history for {ticker} (period={period}, interval={interval})")
+        # Try Yahoo Finance first
+        logger.info(f"Fetching price history for {ticker} (period={period}, interval={interval}) [Yahoo]")
         stock = self._fetch_with_retry(ticker)
 
-        if stock is None:
-            logger.error(f"Could not fetch price history for {ticker}")
-            return pd.DataFrame()
+        if stock is not None:
+            try:
+                hist = stock.history(period=period, interval=interval)
 
-        try:
-            # Fetch historical data
-            hist = stock.history(period=period, interval=interval)
+                if not hist.empty:
+                    hist.columns = [col.capitalize() for col in hist.columns]
 
-            if hist.empty:
-                logger.warning(f"No price history data available for {ticker}")
-                return pd.DataFrame()
+                    if not isinstance(hist.index, pd.DatetimeIndex):
+                        logger.warning(f"{ticker}: yfinance returned non-DatetimeIndex: {type(hist.index)}")
+                    else:
+                        available_cols = ['Open', 'High', 'Low', 'Close', 'Volume']
+                        hist = hist[[col for col in available_cols if col in hist.columns]]
 
-            # Clean up the DataFrame - keep DatetimeIndex for consistency with git_fetcher
-            # DO NOT reset_index() - we want to preserve the DatetimeIndex from yfinance
-            hist.columns = [col.capitalize() for col in hist.columns]
+                        # Cache the results
+                        self._save_to_cache(hist, cache_path)
 
-            # Ensure index is DatetimeIndex (yfinance should provide this)
-            if not isinstance(hist.index, pd.DatetimeIndex):
-                logger.warning(f"{ticker}: yfinance returned non-DatetimeIndex: {type(hist.index)}")
-                return pd.DataFrame()
+                        logger.info(f"Successfully fetched {len(hist)} price records for {ticker} [Yahoo]")
+                        return hist
+            except Exception as e:
+                logger.warning(f"Yahoo price history error for {ticker}: {e}")
 
-            # Select only OHLCV columns (no 'Date' column - it's the index)
-            available_cols = ['Open', 'High', 'Low', 'Close', 'Volume']
-            hist = hist[[col for col in available_cols if col in hist.columns]]
+        # Fallback: Polygon.io
+        df = self._fetch_price_history_polygon(ticker, period, interval)
+        if df is not None and not df.empty:
+            self._save_to_cache(df, cache_path)
+            logger.info(f"Successfully fetched {len(df)} price records for {ticker} [Polygon]")
+            return df
 
-            # Cache the results
-            self._save_to_cache(hist, cache_path)
+        # Fallback: Financial Modeling Prep
+        df = self._fetch_price_history_fmp(ticker, period, interval)
+        if df is not None and not df.empty:
+            self._save_to_cache(df, cache_path)
+            logger.info(f"Successfully fetched {len(df)} price records for {ticker} [FMP]")
+            return df
 
-            logger.info(f"Successfully fetched {len(hist)} price records for {ticker}")
-            return hist
+        logger.error(f"Could not fetch price history for {ticker} from any source")
+        return pd.DataFrame()
 
-        except Exception as e:
-            logger.error(f"Error fetching price history for {ticker}: {e}")
-            return pd.DataFrame()
+    # ------------------------------------------------------------------
+    # Polygon.io fallback
+    # ------------------------------------------------------------------
+
+    def _fetch_price_history_polygon(
+        self,
+        ticker: str,
+        period: str,
+        interval: str
+    ) -> Optional[pd.DataFrame]:
+        """Fetch price history from Polygon.io."""
+        if not POLYGON_API_KEY:
+            return None
+
+        from_date, to_date = _period_to_date_range(period)
+
+        # Polygon uses multiplier/timespan for interval
+        multiplier, timespan = 1, 'day'
+        if interval in ('1m', '5m', '15m', '30m', '60m', '90m'):
+            multiplier = int(interval.replace('m', ''))
+            timespan = 'minute'
+        elif interval == '1h':
+            multiplier, timespan = 1, 'hour'
+        elif interval == '1d':
+            multiplier, timespan = 1, 'day'
+        elif interval == '1wk':
+            multiplier, timespan = 1, 'week'
+        elif interval == '1mo':
+            multiplier, timespan = 1, 'month'
+
+        url = f"https://api.polygon.io/v2/aggs/ticker/{ticker}/range/{multiplier}/{timespan}/{from_date}/{to_date}"
+        params = {
+            'adjusted': 'true',
+            'sort': 'asc',
+            'limit': 50000,
+        }
+
+        data = _polygon_request(url, params)
+        if data is None:
+            return None
+
+        results = data.get('results', [])
+        if not results:
+            return None
+
+        rows = []
+        for r in results:
+            ts = datetime.fromtimestamp(r['t'] / 1000, tz=timezone.utc)
+            rows.append({
+                'Open': r.get('o'),
+                'High': r.get('h'),
+                'Low': r.get('l'),
+                'Close': r.get('c'),
+                'Volume': r.get('v'),
+            })
+
+        df = pd.DataFrame(rows, index=pd.to_datetime([r['t'] for r in results], unit='ms', utc=True))
+        df.index.name = 'Date'
+        return df
+
+    # ------------------------------------------------------------------
+    # Financial Modeling Prep fallback
+    # ------------------------------------------------------------------
+
+    def _fetch_price_history_fmp(
+        self,
+        ticker: str,
+        period: str,
+        interval: str
+    ) -> Optional[pd.DataFrame]:
+        """Fetch price history from Financial Modeling Prep."""
+        if not FMP_API_KEY:
+            return None
+
+        # FMP daily endpoint
+        url = f"https://financialmodelingprep.com/stable/historical-price-full/{ticker}"
+        params = {}
+
+        data = _fmp_request(url, params)
+        if data is None:
+            return None
+
+        historical = data.get('historical', [])
+        if not historical:
+            return None
+
+        # Filter by period date range
+        from_date, to_date = _period_to_date_range(period)
+        from_dt = datetime.fromisoformat(from_date)
+        to_dt = datetime.fromisoformat(to_date)
+
+        rows = []
+        for h in historical:
+            try:
+                d = datetime.strptime(h['date'], '%Y-%m-%d')
+            except (ValueError, KeyError):
+                continue
+            if from_dt <= d <= to_dt:
+                rows.append({
+                    'Open': h.get('open'),
+                    'High': h.get('high'),
+                    'Low': h.get('low'),
+                    'Close': h.get('close'),
+                    'Volume': h.get('volume'),
+                })
+
+        if not rows:
+            return None
+
+        dates = [h['date'] for h in historical if from_dt <= datetime.strptime(h['date'], '%Y-%m-%d') <= to_dt]
+        df = pd.DataFrame(rows, index=pd.to_datetime(dates))
+        df.index.name = 'Date'
+        return df
+
+    # ------------------------------------------------------------------
+    # Fundamentals
+    # ------------------------------------------------------------------
+
+    def fetch_fundamentals(self, ticker: str) -> Dict[str, any]:
+        """Fetch fundamental data for a stock.
+
+        Retrieves key fundamental metrics including current price, 52-week high/low,
+        P/E ratio, P/B ratio, debt-to-equity, and free cash flow.
+
+        Tries Yahoo Finance first, then falls back to Polygon.io and Financial
+        Modeling Prep if Yahoo rate-limits or fails.
+
+        Args:
+            ticker: Stock ticker symbol (e.g., 'AAPL').
+
+        Returns:
+            Dictionary containing fundamental metrics. Returns empty dict on failure.
+
+        Example:
+            >>> fetcher = YahooFinanceFetcher()
+            >>> data = fetcher.fetch_fundamentals("AAPL")
+            >>> print(data['pe_ratio'])
+        """
+        cache_path = self._get_cache_path(ticker, 'fundamentals')
+
+        # Check cache first
+        if self._is_cache_valid(cache_path):
+            cached_data = self._load_from_cache(cache_path)
+            if cached_data is not None:
+                return cached_data
+
+        # Try Yahoo Finance first
+        logger.info(f"Fetching fundamentals for {ticker} [Yahoo]")
+        stock = self._fetch_with_retry(ticker)
+
+        if stock is not None:
+            try:
+                info = stock.info
+
+                fundamentals = {
+                    'ticker': ticker,
+                    'name': info.get('longName', ticker),
+                    'sector': info.get('sector', 'Unknown'),
+                    'current_price': info.get('currentPrice') or info.get('regularMarketPrice'),
+                    'week_52_high': info.get('fiftyTwoWeekHigh'),
+                    'week_52_low': info.get('fiftyTwoWeekLow'),
+                    'pe_ratio': info.get('trailingPE') or info.get('forwardPE'),
+                    'pb_ratio': info.get('priceToBook'),
+                    'debt_to_equity': info.get('debtToEquity'),
+                    'free_cash_flow': info.get('freeCashflow'),
+                    'market_cap': info.get('marketCap'),
+                    'trailing_eps': info.get('trailingEps'),
+                    'forward_eps': info.get('forwardEps'),
+                    'dividend_yield': info.get('dividendYield'),
+                    'fetch_date': datetime.now().isoformat()
+                }
+
+                missing_fields = [k for k, v in fundamentals.items() if v is None and k not in ['ticker', 'name', 'sector', 'fetch_date']]
+                if missing_fields:
+                    logger.warning(f"Missing data for {ticker}: {', '.join(missing_fields)}")
+
+                self._save_to_cache(fundamentals, cache_path)
+
+                logger.info(f"Successfully fetched fundamentals for {ticker} [Yahoo]")
+                return fundamentals
+
+            except Exception as e:
+                logger.warning(f"Yahoo fundamentals error for {ticker}: {e}")
+
+        # Fallback: Polygon.io
+        fund = self._fetch_fundamentals_polygon(ticker)
+        if fund:
+            self._save_to_cache(fund, cache_path)
+            logger.info(f"Successfully fetched fundamentals for {ticker} [Polygon]")
+            return fund
+
+        # Fallback: Financial Modeling Prep
+        fund = self._fetch_fundamentals_fmp(ticker)
+        if fund:
+            self._save_to_cache(fund, cache_path)
+            logger.info(f"Successfully fetched fundamentals for {ticker} [FMP]")
+            return fund
+
+        logger.error(f"Could not fetch fundamentals for {ticker} from any source")
+        return {}
+
+    def _fetch_fundamentals_polygon(self, ticker: str) -> Optional[Dict[str, any]]:
+        """Fetch fundamentals from Polygon.io."""
+        if not POLYGON_API_KEY:
+            return None
+
+        # Get ticker details
+        url = f"https://api.polygon.io/v3/reference/tickers/{ticker}"
+        data = _polygon_request(url, {})
+        if data is None:
+            return None
+
+        results = data.get('results', {})
+        if not results:
+            return None
+
+        return {
+            'ticker': ticker,
+            'name': results.get('name', ticker),
+            'sector': results.get('sector', 'Unknown'),
+            'current_price': results.get('last_price') or results.get('market_cap') and None,
+            'week_52_high': None,
+            'week_52_low': None,
+            'pe_ratio': None,
+            'pb_ratio': None,
+            'debt_to_equity': None,
+            'free_cash_flow': None,
+            'market_cap': results.get('market_cap'),
+            'trailing_eps': None,
+            'forward_eps': None,
+            'dividend_yield': None,
+            'fetch_date': datetime.now().isoformat(),
+        }
+
+    def _fetch_fundamentals_fmp(self, ticker: str) -> Optional[Dict[str, any]]:
+        """Fetch fundamentals from Financial Modeling Prep."""
+        if not FMP_API_KEY:
+            return None
+
+        url = f"https://financialmodelingprep.com/stable/profile/{ticker}"
+        data = _fmp_request(url, {})
+        if data is None:
+            return None
+
+        profile = data.get('profile', []) if isinstance(data, dict) else []
+        if isinstance(profile, list) and len(profile) > 0:
+            profile = profile[0]
+        elif not isinstance(profile, dict):
+            return None
+
+        return {
+            'ticker': ticker,
+            'name': profile.get('companyName', ticker),
+            'sector': profile.get('sector', 'Unknown'),
+            'current_price': profile.get('price'),
+            'week_52_high': profile.get('52WeekHigh'),
+            'week_52_low': profile.get('52WeekLow'),
+            'pe_ratio': profile.get('pe'),
+            'pb_ratio': profile.get('pb'),
+            'debt_to_equity': profile.get('debtToEquity'),
+            'free_cash_flow': profile.get('freeCashFlow'),
+            'market_cap': profile.get('mktCap'),
+            'trailing_eps': profile.get('eps'),
+            'forward_eps': None,
+            'dividend_yield': profile.get('lastDiv'),
+            'fetch_date': datetime.now().isoformat(),
+        }
+
+    # ------------------------------------------------------------------
+    # Multi-ticker
+    # ------------------------------------------------------------------
 
     def fetch_multiple(
         self,
@@ -335,6 +619,7 @@ class YahooFinanceFetcher:
             # Fetch price history
             prices = self.fetch_price_history(ticker, period=period)
             if not prices.empty:
+                prices = prices.reset_index()  # Ensure Date is a column
                 prices['ticker'] = ticker
                 all_prices.append(prices)
 

@@ -38,6 +38,7 @@ from .benchmark import (
     format_benchmark_summary,
     should_generate_signals
 )
+from src.notifications.ntfy_notifier import NtfyNotifier, create_notifier_from_env
 
 logging.basicConfig(
     level=logging.INFO,
@@ -286,9 +287,8 @@ class QuantAnalysisEngine:
                     output.append(f"RS Slope (3-week): {details['rs_slope']:.3f}")
                 if 'volume_ratio' in details:
                     output.append(f"Volume vs Avg: {details['volume_ratio']:.1f}x")
-                if 'distance_from_50sma' in buy['phase']:
-                    phase_info = buy.get('phase_info', {})
-                    output.append(f"Distance from 50 SMA: {phase_info.get('distance_from_50sma', 0):.1f}%")
+                if 'distance_from_50sma' in details:
+                    output.append(f"Distance from 50 SMA: {details['distance_from_50sma']:.1f}%")
 
                 # Reasons
                 output.append("\nReasons:")
@@ -345,4 +345,64 @@ class QuantAnalysisEngine:
         report = "\n".join(output)
         logger.info("Screening complete")
 
+        # Send ntfy notifications for signals
+        self._send_ntfy_notifications(results)
+
         return report
+
+    def _send_ntfy_notifications(self, results: Dict) -> None:
+        """Send tiered ntfy notifications - only high conviction gets immediate push."""
+        try:
+            notifier = create_notifier_from_env()
+
+            buys = results.get('buys', [])
+            sells = results.get('sells', [])
+
+            # === IMMEDIATE PUSH: High conviction only ===
+            strong_buys = [b for b in buys if b['score'] >= 85]
+            critical_sells = [s for s in sells if s['score'] >= 80 and s['severity'] in ['critical', 'high']]
+
+            for buy in strong_buys[:5]:  # Max 5 immediate
+                details = buy.get('details', {})
+                notifier.send_buy_signal(
+                    ticker=buy['ticker'],
+                    price=buy.get('current_price', 0),
+                    stop_loss=buy.get('stop_loss', 0),
+                    target=buy.get('details', {}).get('reward_target', buy.get('current_price', 0) * 1.3),
+                    score=int(buy['score']),
+                    reason=buy['reasons'][0] if buy['reasons'] else 'Technical breakout',
+                    phase=buy['phase'],
+                    extra_details={'rs_slope': details.get('rs_slope'), 'volume_ratio': details.get('volume_ratio')}
+                )
+
+            for sell in critical_sells[:3]:  # Max 3 immediate
+                details = sell.get('details', {})
+                notifier.send_sell_signal(
+                    ticker=sell['ticker'],
+                    price=sell.get('current_price', 0),
+                    breakdown_level=sell.get('breakdown_level', 0),
+                    score=int(sell['score']),
+                    severity=sell['severity'],
+                    reason=sell['reasons'][0] if sell['reasons'] else 'Breakdown',
+                    phase=sell['phase'],
+                    extra_details={'rs_slope': details.get('rs_slope'), 'volume_ratio': details.get('volume_ratio')}
+                )
+
+            # === DAILY DIGEST: Top signals summary ===
+            if buys or sells:
+                top_buys = [{'ticker': b['ticker'], 'score': b['score'], 'price': b.get('current_price', 0)} for b in buys[:10]]
+                top_sells = [{'ticker': s['ticker'], 'score': s['score'], 'price': s.get('current_price', 0)} for s in sells[:5]]
+
+                notifier.send_daily_summary(
+                    buy_count=len(buys),
+                    sell_count=len(sells),
+                    top_buys=top_buys,
+                    top_sells=top_sells,
+                    spy_trend=results.get('spy_analysis', {}).get('trend', 'Unknown'),
+                    market_breadth=results.get('breadth', {})
+                )
+
+            logger.info(f"ntfy sent: {len(strong_buys)} strong buys, {len(critical_sells)} critical sells, + daily digest")
+
+        except Exception as e:
+            logger.error(f"Failed to send ntfy notifications: {e}")

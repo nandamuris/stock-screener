@@ -369,7 +369,7 @@ def classify_phase(price_data: pd.DataFrame, current_price: float) -> Dict[str, 
     # Phase 2: Uptrend / Breakout
     elif (current_price > sma_50_val and
           sma_50_val > sma_200_val and
-          slope_50 > 0):
+          slope_50 is not None and slope_50 is not None and slope_50 > 0):
 
         phase = 2
         phase_name = 'Uptrend/Breakout'
@@ -378,11 +378,11 @@ def classify_phase(price_data: pd.DataFrame, current_price: float) -> Dict[str, 
         reasons.append(f'50 SMA rising (slope: {slope_50:.3f}%)')
         confidence = 70
 
-        if slope_200 > 0:
+        if slope_200 is not None and slope_200 is not None and slope_200 > 0:
             reasons.append(f'200 SMA also rising (slope: {slope_200:.3f}%)')
             confidence += 15
 
-        if volume_ratio > 1.2:
+        if volume_ratio is not None and volume_ratio is not None and volume_ratio > 1.2:
             reasons.append(f'Volume expansion ({volume_ratio:.1f}x average)')
             confidence += 15
 
@@ -505,7 +505,7 @@ def validate_minervini_trend_template(
         sma_200_now = sma_200_series.iloc[-1]
         sma_200_rising = sma_200_now > sma_200_1mo_ago
     else:
-        sma_200_rising = phase_info.get('slope_200', 0) > 0
+        sma_200_rising = (phase_info.get('slope_200') or 0) > 0
 
     c3 = sma_200_rising
     criteria['sma_200_rising'] = c3

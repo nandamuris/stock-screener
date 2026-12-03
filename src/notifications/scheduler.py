@@ -195,6 +195,35 @@ class ScreeningScheduler:
             except Exception as e:
                 logger.error(f"Slack notification error: {e}")
 
+        # Send notifications (SMS or ntfy)
+        if self.email_notifier and results is not None and not results.empty:
+            try:
+                sms_top_n = min(self.top_n, 3)
+                top_results = results.head(sms_top_n)
+                for _, row in top_results.iterrows():
+                    signal = row.get('signal', '')
+                    ticker = row.get('ticker', '')
+                    buy_score = row.get('buy_signal', 0)
+                    # Send via SMS if enabled
+                    if os.getenv('ENABLE_SMS', 'False').lower() == 'true':
+                        message = ''
+                        if 'BUY' in str(signal) and buy_score >= 70:
+                            message = f"🟢 {ticker} BUY signal (score: {buy_score})"
+                        elif 'SELL' in str(signal) and buy_score <= 30:
+                            message = f"🔴 {ticker} SELL signal"
+                        if self.email_notifier.send_sms(message, 'verizon', '7328095150'):
+                            logger.info(f"✓ SMS sent: {message}")
+                            success = True
+                    # Send via ntfy if enabled
+                    if os.getenv('ENABLE_NTFY', 'False').lower() == 'true':
+                        ntfy_message = f"🟢 {ticker} BUY signal (score: {buy_score})" if 'BUY' in str(signal) else \
+                                      f"🔴 {ticker} SELL signal" if 'SELL' in str(signal) else ''
+                        if ntfy_message and self.email_notifier.send_ntfy(ntfy_message):
+                            logger.info(f"✓ NTFY sent: {ntfy_message}")
+                            success = True
+            except Exception as e:
+                logger.error(f"Notification error: {e}")
+
         return success
 
     def run_once(self, fetch_data: bool = True) -> bool:

@@ -38,9 +38,17 @@ try:
     from src.screening.signal_engine import calculate_trailing_stop
 except ImportError:
     calculate_trailing_stop = None
-from src.trading.paper_trading import paper_tracker
-from src.trading.signal_performance import signal_tracker
-from src.trading.sector_rotation import sector_analyzer
+
+try:
+    from src.trading.paper_trading import paper_tracker
+    from src.trading.signal_performance import signal_tracker
+    from src.trading.sector_rotation import sector_analyzer
+    _TRADING_AVAILABLE = True
+except ImportError:
+    _TRADING_AVAILABLE = False
+    paper_tracker = None
+    signal_tracker = None
+    sector_analyzer = None
 from src.data.enhanced_fundamentals import EnhancedFundamentalsFetcher
 from src.notifications.ntfy_notifier import NtfyNotifier, create_notifier_from_env
 
@@ -505,17 +513,18 @@ def main():
                 current_prices[analysis['ticker']] = analysis['current_price']
 
         # Auto-close using daily OHLCV data (catches intraday stop/target hits)
-        open_before = len(paper_tracker.get_open_trades())
-        if price_data_map:
-            date_str = datetime.now().strftime('%Y-%m-%d')
-            paper_tracker.update_daily_prices(price_data_map, date_str)
-        open_after = len(paper_tracker.get_open_trades())
-        auto_closed = open_before - open_after
-        if auto_closed > 0:
-            logger.info(f"AUTO-CLOSED {auto_closed} paper trades (stop loss or target hit)")
+        if _TRADING_AVAILABLE and paper_tracker is not None:
+            open_before = len(paper_tracker.get_open_trades())
+            if price_data_map:
+                date_str = datetime.now().strftime('%Y-%m-%d')
+                paper_tracker.update_daily_prices(price_data_map, date_str)
+            open_after = len(paper_tracker.get_open_trades())
+            auto_closed = open_before - open_after
+            if auto_closed > 0:
+                logger.info(f"AUTO-CLOSED {auto_closed} paper trades (stop loss or target hit)")
 
         # Sector rotation analysis
-        if price_data_map and processor.spy_data is not None:
+        if _TRADING_AVAILABLE and sector_analyzer is not None and price_data_map and processor.spy_data is not None:
             sector_analyzer.calculate_sector_strength(
                 price_data_map,
                 processor.spy_data,
@@ -548,8 +557,9 @@ def main():
                         logger.info(f"  ⚠ {analysis['ticker']} blocked by earnings filter: {signal.get('earnings_blackout', {}).get('reason', '')}")
                     if signal['is_buy']:
                         # Sector rotation check - filter out lagging sectors
-                        sector_info = sector_analyzer.get_sector_score(analysis['ticker'])
-                        signal['sector_info'] = sector_info
+                        if _TRADING_AVAILABLE and sector_analyzer is not None:
+                            sector_info = sector_analyzer.get_sector_score(analysis['ticker'])
+                            signal['sector_info'] = sector_info
 
                         # Use FMP for enhanced snapshot if requested and available
                         signal['fundamental_snapshot'] = fundamentals_fetcher.create_snapshot(
@@ -567,23 +577,25 @@ def main():
                             )
 
                         # Record signal for performance tracking
-                        signal_id = signal_tracker.record_signal(
-                            ticker=analysis['ticker'],
-                            signal_type='buy',
-                            score=signal['score'],
-                            phase=signal['phase'],
-                            entry_price=signal['current_price'],
-                            stop_loss=signal.get('stop_loss'),
-                            target=signal.get('details', {}).get('reward_target'),
-                            reason=signal.get('reasons', [None])[0],
-                            details=signal.get('details', {}),
-                            market_phase=spy_analysis.get('phase') if isinstance(spy_analysis, dict) else None,
-                        )
+                        signal_id = None
+                        if _TRADING_AVAILABLE and signal_tracker is not None:
+                            signal_id = signal_tracker.record_signal(
+                                ticker=analysis['ticker'],
+                                signal_type='buy',
+                                score=signal['score'],
+                                phase=signal['phase'],
+                                entry_price=signal['current_price'],
+                                stop_loss=signal.get('stop_loss'),
+                                target=signal.get('details', {}).get('reward_target'),
+                                reason=signal.get('reasons', [None])[0],
+                                details=signal.get('details', {}),
+                                market_phase=spy_analysis.get('phase') if isinstance(spy_analysis, dict) else None,
+                            )
                         signal['signal_id'] = signal_id
 
                         # Open paper trade
                         pos_sizing = signal.get('position_sizing')
-                        if pos_sizing:
+                        if _TRADING_AVAILABLE and paper_tracker is not None and pos_sizing:
                             paper_tracker.open_trade(
                                 ticker=analysis['ticker'],
                                 entry_price=signal['current_price'],

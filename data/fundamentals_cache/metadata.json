@@ -3920,8 +3920,8 @@
     "in_earnings_season": true
   },
   "AKAM": {
-    "last_updated": "2026-08-14T13:22:52.827371",
-    "in_earnings_season": true
+    "last_updated": "2026-12-03T00:02:36.117530",
+    "in_earnings_season": false
   },
   "ALAB": {
     "last_updated": "2026-11-13T19:31:12.438179",
@@ -8673,6 +8673,146 @@
   },
   "NREF": {
     "last_updated": "2026-11-24T00:21:58.532292",
+    "in_earnings_season": false
+  },
+  "BRK-B": {
+    "last_updated": "2026-12-02T23:58:18.253167",
+    "in_earnings_season": false
+  },
+  "ACN": {
+    "last_updated": "2026-12-02T23:58:39.482490",
+    "in_earnings_season": false
+  },
+  "LIN": {
+    "last_updated": "2026-12-02T23:58:44.463689",
+    "in_earnings_season": false
+  },
+  "DHR": {
+    "last_updated": "2026-12-02T23:58:47.608785",
+    "in_earnings_season": false
+  },
+  "LOW": {
+    "last_updated": "2026-12-02T23:59:00.570260",
+    "in_earnings_season": false
+  },
+  "MDT": {
+    "last_updated": "2026-12-02T23:59:10.738962",
+    "in_earnings_season": false
+  },
+  "PGR": {
+    "last_updated": "2026-12-02T23:59:24.550885",
+    "in_earnings_season": false
+  },
+  "SHW": {
+    "last_updated": "2026-12-02T23:59:32.609645",
+    "in_earnings_season": false
+  },
+  "SLB": {
+    "last_updated": "2026-12-02T23:59:36.511606",
+    "in_earnings_season": false
+  },
+  "MU": {
+    "last_updated": "2026-12-02T23:59:40.645489",
+    "in_earnings_season": false
+  },
+  "NOW": {
+    "last_updated": "2026-12-02T23:59:41.509628",
+    "in_earnings_season": false
+  },
+  "AON": {
+    "last_updated": "2026-12-02T23:59:45.604723",
+    "in_earnings_season": false
+  },
+  "ITW": {
+    "last_updated": "2026-12-02T23:59:46.626808",
+    "in_earnings_season": false
+  },
+  "MAR": {
+    "last_updated": "2026-12-02T23:59:56.595177",
+    "in_earnings_season": false
+  },
+  "PCAR": {
+    "last_updated": "2026-12-03T00:00:13.517738",
+    "in_earnings_season": false
+  },
+  "CARR": {
+    "last_updated": "2026-12-03T00:00:19.721048",
+    "in_earnings_season": false
+  },
+  "LULU": {
+    "last_updated": "2026-12-03T00:00:35.942143",
+    "in_earnings_season": false
+  },
+  "MPWR": {
+    "last_updated": "2026-12-03T00:00:38.762224",
+    "in_earnings_season": false
+  },
+  "TEL": {
+    "last_updated": "2026-12-03T00:00:44.946246",
+    "in_earnings_season": false
+  },
+  "EW": {
+    "last_updated": "2026-12-03T00:00:55.819561",
+    "in_earnings_season": false
+  },
+  "IR": {
+    "last_updated": "2026-12-03T00:01:03.926137",
+    "in_earnings_season": false
+  },
+  "WTW": {
+    "last_updated": "2026-12-03T00:01:16.838911",
+    "in_earnings_season": false
+  },
+  "TROW": {
+    "last_updated": "2026-12-03T00:01:52.917565",
+    "in_earnings_season": false
+  },
+  "ALLE": {
+    "last_updated": "2026-12-03T00:02:03.255049",
+    "in_earnings_season": false
+  },
+  "CCL": {
+    "last_updated": "2026-12-03T00:02:15.333531",
+    "in_earnings_season": false
+  },
+  "NCLH": {
+    "last_updated": "2026-12-03T00:02:16.033025",
+    "in_earnings_season": false
+  },
+  "CZR": {
+    "last_updated": "2026-12-03T00:02:20.083511",
+    "in_earnings_season": false
+  },
+  "PANW": {
+    "last_updated": "2026-12-03T00:02:22.045682",
+    "in_earnings_season": false
+  },
+  "RIOT": {
+    "last_updated": "2026-12-03T00:02:37.295784",
+    "in_earnings_season": false
+  },
+  "PLTR": {
+    "last_updated": "2026-12-03T00:02:47.036312",
+    "in_earnings_season": false
+  },
+  "PDD": {
+    "last_updated": "2026-12-03T00:02:55.988936",
+    "in_earnings_season": false
+  },
+  "CDW": {
+    "last_updated": "2026-12-03T00:03:03.062641",
+    "in_earnings_season": false
+  },
+  "DLTR": {
+    "last_updated": "2026-12-03T00:03:05.127167",
+    "in_earnings_season": false
+  },
+  "DOCU": {
+    "last_updated": "2026-12-03T00:03:15.211080",
+    "in_earnings_season": false
+  },
+  "CHTR": {
+    "last_updated": "2026-12-03T09:50:49.707318",
     "in_earnings_season": false
   }
 }

@@ -1,6 +1,7 @@
 """Email notification module for sending screening alerts.
 
 Supports Gmail, Outlook, and custom SMTP servers with HTML email formatting.
+Also supports SMS via carrier email gateways.
 """
 
 import logging
@@ -23,6 +24,28 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+# Notification configurations
+NOTIFICATION_METHODS = {
+    'sms': {
+        'gateways': {
+            'verizon': '@vtext.com',
+            'att': '@txt.att.net',
+            'tmobile': '@tmomail.net',
+            'sprint': '@messaging.sprintpcs.com',
+            'uscc': '@sms.mycricket.com',
+            'boost': '@sms.myboostmobile.com',
+            'virgin': '@vmobl.com',
+            'clearwire': '@clearwire.com',
+        },
+        'enabled': os.getenv('ENABLE_SMS', 'False').lower() == 'true',
+    },
+    'ntfy': {
+        'enabled': os.getenv('ENABLE_NTFY', 'False').lower() == 'true',
+        'topic': os.getenv('NTFY_TOPIC', 'stock-screener'),
+        'base_url': os.getenv('NTFY_BASE_URL', 'https://ntfy.sh'),
+    },
+}
 
 
 class EmailNotifier:
@@ -336,6 +359,124 @@ class EmailNotifier:
             return False
         except Exception as e:
             logger.error(f"Failed to send email: {e}")
+            return False
+
+    def send_sms(self, message: str, phone_carryer: str = None, phone_number: str = None) -> bool:
+        """Send SMS text message via carrier email gateway.
+
+        Args:
+            message: SMS message text (max 160 characters recommended).
+            phone_carryer: Carrier name (verizon, att, tmobile, sprint, etc.).
+                Defaults to env SMS_CARRIER.
+            phone_number: Phone number without country code. Defaults to env SMS_PHONE_NUMBER.
+
+        Returns:
+            True if SMS sent successfully, False otherwise.
+
+        Example:
+            >>> notifier = EmailNotifier()
+            >>> notifier.send_sms("AAPL BUY signal triggered!", "verizon", "1234567890")
+        """
+        # Check if SMS is enabled
+        if not CARRIER_GATEWAYS.get(os.getenv('SMS_CARRIER', '').lower()):
+            logger.info("SMS notifications disabled. Set ENABLE_SMS=True in .env")
+            return False
+
+        # Use provided values or environment defaults
+        carrier = phone_carryer or os.getenv('SMS_CARRIER')
+        number = phone_number or os.getenv('SMS_PHONE_NUMBER')
+
+        if not carrier or not number:
+            logger.warning("SMS not configured. Set SMS_CARRIER and SMS_PHONE_NUMBER env vars.")
+            logger.warning(f"Available carriers: {', '.join(CARRIER_GATEWAYS.keys())}")
+            return False
+
+        # Build email address using carrier gateway
+        gateway = CARRIER_GATEWAYS.get(carrier.lower())
+        if not gateway:
+            logger.error(f"Unknown carrier: {carrier}. Available: {', '.join(CARRIER_GATEWAYS.keys())}")
+            return False
+
+        sms_email = f"{number}{gateway}"
+
+        try:
+            # Create simple text email (SMS is text-only)
+            msg = MIMEMultipart('alternative')
+            msg['From'] = self.email_from
+            msg['To'] = sms_email
+            msg['Subject'] = ""  # SMS gateways typically ignore subject
+
+            # SMS has 160 char limit, truncate message
+            sms_message = message[:150] + "..." if len(message) > 150 else message
+            text_body = MIMEText(sms_message, 'plain')
+
+            msg.attach(text_body)
+
+            # Send
+            logger.info(f"Sending SMS via {carrier} gateway to {sms_email}")
+            with smtplib.SMTP(self.smtp_server, self.smtp_port) as server:
+                server.starttls()
+                server.login(self.email_from, self.email_password)
+                server.sendmail(self.email_from, sms_email, msg.as_string())
+
+            logger.info(f"✓ SMS sent successfully via {carrier} to {number}")
+            return True
+
+        except smtplib.SMTPAuthenticationError:
+            logger.error("SMTP authentication failed. Check email credentials.")
+            return False
+        except smtplib.SMTPException as e:
+            logger.error(f"SMTP error sending SMS: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"Failed to send SMS: {e}")
+            return False
+
+    def send_ntfy(self, message: str) -> bool:
+        """Send notification via ntfy.sh service.
+
+        Args:
+            message: Notification message text.
+
+        Returns:
+            True if notification sent successfully, False otherwise.
+
+        Example:
+            >>> notifier = EmailNotifier()
+            >>> notifier.send_ntfy("AAPL BUY signal triggered!")
+        """
+        # Check if ntfy is enabled
+        if not CARRIER_GATEWAYS.get(os.getenv('ENABLE_NTFY', 'False').lower()):
+            logger.info("NTFY notifications disabled. Set ENABLE_NTFY=True in .env")
+            return False
+
+        topic = os.getenv('NTFY_TOPIC', 'stock-screener')
+        base_url = os.getenv('NTFY_BASE_URL', 'https://ntfy.sh')
+
+        try:
+            import requests
+            url = f"{base_url}/{topic}"
+            payload = message
+            headers = {
+                'Priority': 'default',
+                'Title': 'Stock Screener Alert',
+                'Tags': 'warning',
+            }
+
+            response = requests.post(url, data=payload, headers=headers, timeout=10)
+
+            if response.status_code == 200:
+                logger.info(f"✓ NTFY notification sent to topic '{topic}'")
+                return True
+            else:
+                logger.error(f"NTIFY failed: status {response.status_code}, response: {response.text}")
+                return False
+
+        except ImportError:
+            logger.error("requests library not installed. Install with: pip install requests")
+            return False
+        except Exception as e:
+            logger.error(f"Failed to send NTFY notification: {e}")
             return False
 
     def _create_text_fallback(self, results: pd.DataFrame, top_n: int) -> str:

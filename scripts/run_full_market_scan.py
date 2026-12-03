@@ -34,6 +34,7 @@ from src.screening.benchmark import (
 )
 from src.screening.signal_engine import score_buy_signal, score_sell_signal
 from src.data.fundamentals_fetcher import create_fundamental_snapshot
+from src.notifications.ntfy_notifier import NtfyNotifier, create_notifier_from_env
 
 logging.basicConfig(
     level=logging.INFO,
@@ -357,6 +358,71 @@ def main():
             spy_analysis,
             breadth
         )
+
+        # Send ntfy notifications
+        logger.info("Sending ntfy notifications...")
+        try:
+            notifier = create_notifier_from_env()
+
+            # Send buy signals
+            for buy in buy_signals:
+                details = buy.get('details', {})
+                notifier.send_buy_signal(
+                    ticker=buy['ticker'],
+                    price=buy.get('current_price', 0),
+                    stop_loss=buy.get('stop_loss', 0),
+                    target=buy.get('details', {}).get('reward_target', buy.get('current_price', 0) * 1.3),
+                    score=int(buy['score']),
+                    reason=buy['reasons'][0] if buy['reasons'] else 'Technical breakout',
+                    phase=buy['phase'],
+                    extra_details={
+                        'rs_slope': details.get('rs_slope'),
+                        'volume_ratio': details.get('volume_ratio'),
+                        'breakout_price': buy.get('breakout_price'),
+                    }
+                )
+
+            # Send sell signals
+            for sell in sell_signals:
+                details = sell.get('details', {})
+                notifier.send_sell_signal(
+                    ticker=sell['ticker'],
+                    price=sell.get('current_price', 0),
+                    breakdown_level=sell.get('breakdown_level', 0),
+                    score=int(sell['score']),
+                    severity=sell['severity'],
+                    reason=sell['reasons'][0] if sell['reasons'] else 'Breakdown',
+                    phase=sell['phase'],
+                    extra_details={
+                        'rs_slope': details.get('rs_slope'),
+                        'volume_ratio': details.get('volume_ratio'),
+                    }
+                )
+
+            # Send daily summary
+            if buy_signals or sell_signals:
+                top_buys = [
+                    {'ticker': b['ticker'], 'score': b['score'], 'price': b.get('current_price', 0)}
+                    for b in buy_signals[:5]
+                ]
+                top_sells = [
+                    {'ticker': s['ticker'], 'score': s['score'], 'price': s.get('current_price', 0)}
+                    for s in sell_signals[:3]
+                ]
+
+                notifier.send_daily_summary(
+                    buy_count=len(buy_signals),
+                    sell_count=len(sell_signals),
+                    top_buys=top_buys,
+                    top_sells=top_sells,
+                    spy_trend=spy_analysis.get('trend', 'Unknown'),
+                    market_breadth=breadth
+                )
+
+            logger.info("ntfy notifications sent")
+
+        except Exception as e:
+            logger.error(f"Failed to send ntfy notifications: {e}")
 
         logger.info("="*80)
         logger.info("FULL MARKET SCAN COMPLETE")
