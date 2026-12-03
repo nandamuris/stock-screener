@@ -455,8 +455,8 @@ def main():
         logger.info(f"Using S&P 500 universe from config: {len(tickers)} stocks")
 
         if args.test_mode:
-            # tickers = tickers[:100]  # REMOVED: use full S&P 500 even in test mode
-            logger.info(f"TEST MODE: {len(tickers)} stocks (full universe)")
+            tickers = tickers[:5]
+            logger.info(f"TEST MODE: {len(tickers)} stocks")
 
         # Initialize processor
         processor = OptimizedBatchProcessor(

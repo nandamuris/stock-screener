@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: false
+      test_mode:
+        description: 'Test mode - only scan 5 stocks (for testing notifications)'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   screen-stocks:
@@ -74,6 +79,9 @@ jobs:
           EMAIL_SMTP_PORT: ${{ secrets.EMAIL_SMTP_PORT || '587' }}
           FORCE_FULL_REFRESH: ${{ github.event.inputs.force_full_refresh || 'false' }}
           CACHED_STOCKS: ${{ steps.cache-check.outputs.cached_stocks }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
+          ENABLE_NTFY: ${{ secrets.ENABLE_NTFY }}
         run: |
           echo "Starting screening with:"
           echo "  - Fresh price data for all stocks (1 year history)"
@@ -87,7 +95,7 @@ jobs:
 
           # Conservative mode to avoid rate limits
           # --git-storage flag enables Git-based fundamental storage
-          python run_optimized_scan.py --conservative --git-storage
+          python run_optimized_scan.py --conservative --git-storage ${{ github.event.inputs.test_mode == 'true' && '--test-mode' || '' }}
 
       - name: Run Top3 trade simulation
         run: |
