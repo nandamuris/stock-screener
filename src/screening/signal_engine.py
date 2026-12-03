@@ -317,9 +317,9 @@ def score_buy_signal(
     # EARNINGS BLACKOUT CHECK - Safety layer to avoid earnings gap risk
     # ========================================================================
     earnings_result = None
-    if check_earnings:
+    if check_earnings and earnings_filter is not None:
         earnings_result = earnings_filter.is_in_blackout_window(ticker)
-        if earnings_result['in_blackout']:
+        if earnings_result is not None and earnings_result['in_blackout']:
             return {
                 'ticker': ticker,
                 'is_buy': False,
@@ -929,9 +929,9 @@ def score_sell_signal(
     # EARNINGS BLACKOUT CHECK - Safety layer for sell signals too
     # ========================================================================
     earnings_result = None
-    if check_earnings:
+    if check_earnings and earnings_filter is not None:
         earnings_result = earnings_filter.is_in_blackout_window(ticker)
-        if earnings_result['in_blackout']:
+        if earnings_result is not None and earnings_result['in_blackout']:
             return {
                 'ticker': ticker,
                 'is_sell': False,
