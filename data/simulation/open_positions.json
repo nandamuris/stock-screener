@@ -27,9 +27,9 @@
     "score": 112.7,
     "status": "open",
     "mark_date": "2026-12-03",
-    "mark_price": 250.50999450683594,
-    "unrealized_pnl": 26.010468047263153,
-    "unrealized_pnl_pct": 13.005234023631584
+    "mark_price": 250.74000549316406,
+    "unrealized_pnl": 26.217984281409304,
+    "unrealized_pnl_pct": 13.108992140704645
   },
   {
     "ticker": "TMP",
@@ -43,9 +43,9 @@
     "score": 121.2,
     "status": "open",
     "mark_date": "2026-12-03",
-    "mark_price": 93.4800033569336,
-    "unrealized_pnl": -1.3810558067572298,
-    "unrealized_pnl_pct": -0.6905279033786127
+    "mark_price": 93.37000274658203,
+    "unrealized_pnl": -1.614776434742414,
+    "unrealized_pnl_pct": -0.8073882173712077
   },
   {
     "ticker": "CVX",
@@ -59,9 +59,9 @@
     "score": 115.4,
     "status": "open",
     "mark_date": "2026-12-03",
-    "mark_price": 212.33999633789062,
-    "unrealized_pnl": 0.30185082443303296,
-    "unrealized_pnl_pct": 0.15092541221650713
+    "mark_price": 212.3300018310547,
+    "unrealized_pnl": 0.2924229340127556,
+    "unrealized_pnl_pct": 0.1462114670063741
   },
   {
     "ticker": "HMC",
@@ -91,9 +91,9 @@
     "score": 120.4,
     "status": "open",
     "mark_date": "2026-12-03",
-    "mark_price": 45.810001373291016,
-    "unrealized_pnl": 5.518167302449519,
-    "unrealized_pnl_pct": 2.7590836512247696
+    "mark_price": 45.849998474121094,
+    "unrealized_pnl": 5.697606957843234,
+    "unrealized_pnl_pct": 2.8488034789216243
   },
   {
     "ticker": "SMP",
@@ -107,9 +107,9 @@
     "score": 111.8,
     "status": "open",
     "mark_date": "2026-12-03",
-    "mark_price": 43.97999954223633,
-    "unrealized_pnl": -1.891900762200544,
-    "unrealized_pnl_pct": -0.945950381100269
+    "mark_price": 43.959999084472656,
+    "unrealized_pnl": -1.9819929111929915,
+    "unrealized_pnl_pct": -0.9909964555964934
   },
   {
     "ticker": "RCEL",
@@ -155,9 +155,9 @@
     "score": 114.5,
     "status": "open",
     "mark_date": "2026-12-03",
-    "mark_price": 24.6299991607666,
-    "unrealized_pnl": 9.171974171501992,
-    "unrealized_pnl_pct": 4.585987085750998
+    "mark_price": 24.6200008392334,
+    "unrealized_pnl": 9.08706273322501,
+    "unrealized_pnl_pct": 4.543531366612497
   },
   {
     "ticker": "RXO",
@@ -171,8 +171,8 @@
     "score": 113.7,
     "status": "open",
     "mark_date": "2026-12-03",
-    "mark_price": 29.6200008392334,
-    "unrealized_pnl": 8.2249563790385,
-    "unrealized_pnl_pct": 4.112478189519253
+    "mark_price": 29.610000610351562,
+    "unrealized_pnl": 8.154656002141058,
+    "unrealized_pnl_pct": 4.077328001070524
   }
 ]

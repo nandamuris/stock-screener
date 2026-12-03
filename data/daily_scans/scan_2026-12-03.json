@@ -1,6 +1,6 @@
 {
   "scan_date": "2026-12-03",
-  "generated_at": "2026-12-03 21:13:37",
+  "generated_at": "2026-12-03 21:23:48",
   "market": {
     "spy_phase": 1
   },
@@ -29,7 +29,7 @@
         "\ud83d\udd34 Revenue: 3Q avg nan% QoQ (-14.9% \u2192 nan% \u2192 nan%)",
         "\ud83d\udd34 EPS: -3% YoY",
         "\u26a0 Inventory building rapidly (16.7% QoQ - demand concern)",
-        "Volume pattern neutral (ratio 0.96)",
+        "Volume pattern neutral (ratio 0.95)",
         "Weak RS: -0.054"
       ]
     }
