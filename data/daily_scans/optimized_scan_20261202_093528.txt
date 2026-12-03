@@ -1,0 +1,93 @@
+================================================================================
+OPTIMIZED FULL MARKET SCAN - ALL US STOCKS (SYNTHETIC PRICES)
+Scan Date: 2026-12-02
+Generated: 2026-12-02 09:35:28
+================================================================================
+
+SCANNING STATISTICS
+--------------------------------------------------------------------------------
+Total Universe: 303 stocks
+Analyzed: 10 stocks
+
+🟢 Buy Signals: 2
+Sell Signals: 0
+
+
+============================================================
+BENCHMARK SUMMARY
+============================================================
+
+🟡 SPY Trend Classification:
+  Phase: 1 - Base Building
+  Trend: Consolidating
+  Current Price: $580.00
+  🟢 50 SMA: $609.87 (slope: 0.1535)
+  🟢 200 SMA: $552.77 (slope: 0.0153)
+  🟡 Confidence: 60%
+
+Market Breadth (n=10):
+  🟡 Phase 1 (Base Building): 8 stocks (80.0%)
+  🟢 Phase 2 (Uptrend): 2 stocks (20.0%)
+  🟡 Phase 3 (Distribution): 0 stocks (0.0%)
+  🔴 Phase 4 (Downtrend): 0 stocks (0.0%)
+  🔴 Breadth Quality: Fair
+
+🟡 Market Regime: TRANSITIONAL / Uncertain
+
+Interpretation:
+  🟡 Mixed/transitional market - be selective
+  → Focus on highest quality setups only
+============================================================
+
+
+================================================================================
+🟢 TOP BUY SIGNALS (Score >= 70) - 2 Total
+================================================================================
+
+
+################################################################################
+🟢 BUY #1: JNJ | Score: 76.9/125
+################################################################################
+Phase: 2
+🟢 Entry Quality: Good
+Stop Loss: $260.26
+🟢 Risk/Reward: 10.0:1 (Risk $8.05, Reward $80.49)
+🟢 RS: 0.628
+
+Key Reasons:
+  • Good Stage 2: 3.1% above 50 SMA
+  • SMAs rising strongly (50:0.177, 200:0.046)
+  • 🔴 Revenue data unavailable
+  • Volume pattern neutral (ratio 1.01)
+  • ✓ Strong RS: 0.628 (outperforming SPY)
+  • 🟢 Outstanding R/R: 10.0:1 ($80.49 upside, $8.05 risk)
+  • 🟢 Near 52W high: 6.9% from high
+FUNDAMENTAL SNAPSHOT - JNJ
+No data available
+
+################################################################################
+🟢 BUY #2: AMZN | Score: 70.4/125
+################################################################################
+Phase: 2
+🟢 Entry Quality: Good
+Stop Loss: $251.99
+🟢 Risk/Reward: 10.0:1 (Risk $7.79, Reward $77.93)
+🟢 RS: 0.807
+
+Key Reasons:
+  • Weak Stage 2: 1.1% above 50 SMA
+  • SMAs rising strongly (50:0.147, 200:0.067)
+  • 🔴 Revenue data unavailable
+  • ⚠ Volume heavier on down days (ratio 0.00 - distribution)
+  • ✓ Strong RS: 0.807 (outperforming SPY)
+  • 🟢 Outstanding R/R: 10.0:1 ($77.93 upside, $7.79 risk)
+  • 🟢 Near 52W high: 9.0% from high
+FUNDAMENTAL SNAPSHOT - AMZN
+No data available
+
+
+================================================================================
+🔴 TOP SELL SIGNALS (Score >= 60) - 0 Total
+================================================================================
+
+✗ NO SELL SIGNALS TODAY
