@@ -670,6 +670,7 @@ def main():
                             'rs_slope': details.get('rs_slope'),
                             'volume_ratio': details.get('volume_ratio'),
                             'breakout_price': buy.get('breakout_price'),
+                            'position_sizing': signal.get('position_sizing'),
                         }
                     )
 

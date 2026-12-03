@@ -177,6 +177,16 @@ R/R Ratio: {rr_ratio:.1f}:1
 Phase: {phase}
 Reason: {reason}"""
 
+        if extra_details.get('position_sizing'):
+            ps = extra_details['position_sizing']
+            shares = ps.get('shares', 0)
+            pos_val = ps.get('position_value', 0)
+            risk_d = ps.get('risk_dollar', 0)
+            message += f"\n\nPosition Sizing:"
+            message += f"\n  Shares: {shares}"
+            message += f"\n  Value: ${pos_val:,.0f}"
+            message += f"\n  Risk: ${risk_d:,.0f}"
+
         if extra_details:
             if extra_details.get('rs_slope') is not None:
                 message += f"\nRS Slope: {extra_details['rs_slope']:.3f}"
