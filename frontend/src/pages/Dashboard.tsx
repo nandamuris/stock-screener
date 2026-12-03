@@ -227,6 +227,7 @@ export default function Dashboard() {
                 )}
               </tbody>
             </table>
+          </div>
 
             {/* Numbered Pagination */}
             {totalPages > 1 && (
