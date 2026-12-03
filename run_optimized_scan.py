@@ -657,11 +657,12 @@ def main():
                 # Send buy signals
                 for buy in buy_signals:
                     details = buy.get('details', {})
+                    _price = buy.get('current_price') or 0
                     notifier.send_buy_signal(
                         ticker=buy['ticker'],
-                        price=buy.get('current_price', 0),
-                        stop_loss=buy.get('stop_loss', 0),
-                        target=buy.get('details', {}).get('reward_target', buy.get('current_price', 0) * 1.3),
+                        price=_price,
+                        stop_loss=buy.get('stop_loss') or 0,
+                        target=buy.get('details', {}).get('reward_target') or _price * 1.3,
                         score=int(buy['score']),
                         reason=buy['reasons'][0] if buy['reasons'] else 'Technical breakout',
                         phase=buy['phase'],
@@ -675,10 +676,11 @@ def main():
                 # Send sell signals
                 for sell in sell_signals:
                     details = sell.get('details', {})
+                    _sprice = sell.get('current_price') or 0
                     notifier.send_sell_signal(
                         ticker=sell['ticker'],
-                        price=sell.get('current_price', 0),
-                        breakdown_level=sell.get('breakdown_level', 0),
+                        price=_sprice,
+                        breakdown_level=sell.get('breakdown_level') or 0,
                         score=int(sell['score']),
                         severity=sell['severity'],
                         reason=sell['reasons'][0] if sell['reasons'] else 'Breakdown',
@@ -692,11 +694,11 @@ def main():
                 # Send daily summary
                 if buy_signals or sell_signals:
                     top_buys = [
-                        {'ticker': b['ticker'], 'score': b['score'], 'price': b.get('current_price', 0)}
+                        {'ticker': b['ticker'], 'score': b['score'], 'price': b.get('current_price') or 0}
                         for b in buy_signals[:5]
                     ]
                     top_sells = [
-                        {'ticker': s['ticker'], 'score': s['score'], 'price': s.get('current_price', 0)}
+                        {'ticker': s['ticker'], 'score': s['score'], 'price': s.get('current_price') or 0}
                         for s in sell_signals[:3]
                     ]
 
