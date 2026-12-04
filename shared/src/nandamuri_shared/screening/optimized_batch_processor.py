@@ -151,19 +151,17 @@ class OptimizedBatchProcessor:
             self.last_request_time = time.time()
 
     def fetch_spy_data(self) -> bool:
-        """Fetch SPY benchmark data with retry logic for rate limiting."""
+        """Fetch SPY benchmark data using full fallback chain (Yahoo → Polygon → FMP)."""
         max_retries = 3
         base_delay = 2  # seconds
 
         for attempt in range(max_retries):
             try:
                 logger.info(f"Fetching SPY data (attempt {attempt + 1}/{max_retries})...")
-                # Use 1 year for price data (not 2 years - 50% less data)
-                # Use same fetcher as stocks for consistency
-                if self.use_git_storage and self.git_fetcher:
-                    spy_hist = self.git_fetcher.fetch_price_fresh('SPY')
-                else:
-                    spy_hist = self.fetcher.fetch_price_history('SPY', period='1y')
+
+                # Use the fetcher's full fallback chain (Yahoo → Polygon → FMP)
+                # This bypasses git_storage_fetcher which may not have fallback logic
+                spy_hist = self.fetcher.fetch_price_history('SPY', period='1y')
 
                 if spy_hist.empty:
                     logger.warning(f"SPY data empty on attempt {attempt + 1}")
