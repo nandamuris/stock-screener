@@ -24,7 +24,7 @@ from .phase_indicators import (
 )
 
 try:
-    from src.data.earnings_filter import earnings_filter
+    from nandamuri_shared.data.earnings_filter import earnings_filter
 except ImportError:
     earnings_filter = None
 

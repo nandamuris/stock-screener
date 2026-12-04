@@ -16,8 +16,8 @@ from datetime import datetime, timedelta
 import pandas as pd
 import yfinance as yf
 
-from src.data.fetcher import YahooFinanceFetcher
-from src.data.fundamentals_fetcher import (
+from nandamuri_shared.data.fetcher import YahooFinanceFetcher
+from nandamuri_shared.data.fundamentals_fetcher import (
     fetch_quarterly_financials,
     create_fundamental_snapshot,
     analyze_fundamentals_for_signal
@@ -38,7 +38,7 @@ from .benchmark import (
     format_benchmark_summary,
     should_generate_signals
 )
-from src.notifications.ntfy_notifier import NtfyNotifier, create_notifier_from_env
+from nandamuri_shared.notifications.ntfy_notifier import NtfyNotifier, create_notifier_from_env
 
 logging.basicConfig(
     level=logging.INFO,

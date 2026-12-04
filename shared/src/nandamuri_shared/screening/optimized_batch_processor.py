@@ -19,9 +19,9 @@ from typing import Dict, List, Optional
 import pandas as pd
 import yfinance as yf
 
-from src.data.fetcher import YahooFinanceFetcher
-from src.data.fundamentals_fetcher import fetch_quarterly_financials, analyze_fundamentals_for_signal
-from src.data.git_storage_fetcher import GitStorageFetcher
+from nandamuri_shared.data.fetcher import YahooFinanceFetcher
+from nandamuri_shared.data.fundamentals_fetcher import fetch_quarterly_financials, analyze_fundamentals_for_signal
+from nandamuri_shared.data.git_storage_fetcher import GitStorageFetcher
 from ..screening.phase_indicators import classify_phase, calculate_relative_strength, detect_vcp_pattern
 
 logging.basicConfig(

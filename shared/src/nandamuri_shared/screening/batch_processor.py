@@ -17,8 +17,8 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
-from src.data.fetcher import YahooFinanceFetcher
-from src.data.fundamentals_fetcher import fetch_quarterly_financials, analyze_fundamentals_for_signal
+from nandamuri_shared.data.fetcher import YahooFinanceFetcher
+from nandamuri_shared.data.fundamentals_fetcher import fetch_quarterly_financials, analyze_fundamentals_for_signal
 from ..screening.phase_indicators import classify_phase, calculate_relative_strength
 from ..screening.signal_engine import score_buy_signal, score_sell_signal
 

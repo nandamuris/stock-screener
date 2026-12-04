@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from src.data.storage import StockDatabase
+from nandamuri_shared.data.storage import StockDatabase
 from .indicators import (
     calculate_rsi,
     calculate_sma,
@@ -399,7 +399,7 @@ def screen_candidates(
         Returns empty DataFrame if no valid candidates found.
 
     Example:
-        >>> from src.data.storage import StockDatabase
+        >>> from nandamuri_shared.data.storage import StockDatabase
         >>> db = StockDatabase()
         >>> results = screen_candidates(db, ["AAPL", "MSFT", "GOOGL"])
         >>> print(results.head())

@@ -17,8 +17,8 @@ from dotenv import load_dotenv
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
 
-from src.data import YahooFinanceFetcher, StockDatabase
-from src.screening import screen_candidates
+from nandamuri_shared.data import YahooFinanceFetcher, StockDatabase
+from nandamuri_shared.screening import screen_candidates
 from .email_notifier import EmailNotifier
 from .slack_notifier import SlackNotifier
 

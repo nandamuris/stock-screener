@@ -22,7 +22,7 @@ sys.path.insert(0, str(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 from .execution_engine import ExecutionEngine, create_execution_engine_from_config
 from .sell_engine import SellEngine
 
-import redis
+import redis.asyncio as redis
 import yfinance as yf
 import pandas as pd
 import numpy as np
@@ -246,13 +246,13 @@ class ExecutionService:
                 logger.error(f"Execution cycle error: {e}", exc_info=True)
                 await asyncio.sleep(5)  # Brief pause before retry
 
-    def shutdown(self):
+    async def shutdown(self):
         """Graceful shutdown."""
         logger.info("Shutting down Execution Service...")
         self.running = False
 
         if self.redis_client:
-            self.redis_client.close()
+            await self.redis_client.close()
 
 
 async def main():

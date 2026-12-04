@@ -16,7 +16,7 @@ from typing import Callable, List
 
 import pandas as pd
 
-from src.simulation.price_provider import next_trading_day_open, bars_after
+from nandamuri_shared.simulation.price_provider import next_trading_day_open, bars_after
 
 
 def _valid_buys(buys: List[dict], top_n: int) -> List[dict]:

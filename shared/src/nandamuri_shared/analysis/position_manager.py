@@ -21,8 +21,8 @@ import json
 import yfinance as yf
 import pandas as pd
 
-from src.screening.phase_indicators import classify_phase
-from src.data.git_storage_fetcher import GitStorageFetcher
+from nandamuri_shared.screening.phase_indicators import classify_phase
+from nandamuri_shared.data.git_storage_fetcher import GitStorageFetcher
 
 logger = logging.getLogger(__name__)
 
