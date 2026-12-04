@@ -83,6 +83,8 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
           ENABLE_NTFY: ${{ secrets.ENABLE_NTFY }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
         run: |
           echo "Starting screening with:"
           echo "  - Fresh price data for all stocks (1 year history)"
