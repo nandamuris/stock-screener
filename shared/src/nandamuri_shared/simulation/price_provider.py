@@ -55,10 +55,13 @@ def get_history(ticker: str, start: str, end: Optional[str] = None,
     df = _fetcher.fetch_price_history(ticker, period='max')
 
     # Filter by date range
-    start_ts = pd.Timestamp(start)
+    # Ensure index is timezone-aware for comparison
+    if df.index.tz is None:
+        df.index = df.index.tz_localize('UTC')
+    start_ts = pd.Timestamp(start, tz='UTC')
     df = df[df.index >= start_ts]
     if end:
-        end_ts = pd.Timestamp(end)
+        end_ts = pd.Timestamp(end, tz='UTC')
         df = df[df.index <= end_ts]
 
     if df is None or df.empty:
