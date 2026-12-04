@@ -226,8 +226,15 @@ class YahooFinanceFetcher:
                 return stock
             except Exception as e:
                 error_str = str(e).lower()
-                # Detect rate limiting (429) and trigger fallback immediately
-                if '429' in error_str or 'too many requests' in error_str:
+                # Detect rate limiting - yfinance returns JSON parse error on 429
+                is_rate_limited = (
+                    '429' in error_str or
+                    'too many requests' in error_str or
+                    'expecting value' in error_str or
+                    'json' in error_str
+                )
+
+                if is_rate_limited:
                     logger.warning(f"Rate limited (429) for {ticker} - will use fallback")
                     return None  # Trigger fallback to Polygon/FMP
 
