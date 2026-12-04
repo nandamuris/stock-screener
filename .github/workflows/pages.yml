@@ -59,3 +59,5 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        # Continue on error so the screening workflow isn't blocked
+        continue-on-error: true
