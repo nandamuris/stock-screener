@@ -25,32 +25,32 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from src.simulation.json_writer import write_scan_json, rebuild_index
-from src.screening.optimized_batch_processor import OptimizedBatchProcessor
-from src.screening.benchmark import (
+from nandamuri_shared.simulation.json_writer import write_scan_json, rebuild_index
+from nandamuri_shared.screening.optimized_batch_processor import OptimizedBatchProcessor
+from nandamuri_shared.screening.benchmark import (
     analyze_spy_trend,
     calculate_market_breadth,
     format_benchmark_summary,
     should_generate_signals
 )
-from src.screening.signal_engine import score_buy_signal, score_sell_signal
+from nandamuri_shared.screening.signal_engine import score_buy_signal, score_sell_signal
 try:
-    from src.screening.signal_engine import calculate_trailing_stop
+    from nandamuri_shared.screening.signal_engine import calculate_trailing_stop
 except ImportError:
     calculate_trailing_stop = None
 
 try:
-    from src.trading.paper_trading import paper_tracker
-    from src.trading.signal_performance import signal_tracker
-    from src.trading.sector_rotation import sector_analyzer
+    from nandamuri_shared.trading.paper_trading import paper_tracker
+    from nandamuri_shared.trading.signal_performance import signal_tracker
+    from nandamuri_shared.trading.sector_rotation import sector_analyzer
     _TRADING_AVAILABLE = True
 except ImportError:
     _TRADING_AVAILABLE = False
     paper_tracker = None
     signal_tracker = None
     sector_analyzer = None
-from src.data.enhanced_fundamentals import EnhancedFundamentalsFetcher
-from src.notifications.ntfy_notifier import NtfyNotifier, create_notifier_from_env
+from nandamuri_shared.data.enhanced_fundamentals import EnhancedFundamentalsFetcher
+from nandamuri_shared.notifications.ntfy_notifier import NtfyNotifier, create_notifier_from_env
 
 logging.basicConfig(
     level=logging.INFO,

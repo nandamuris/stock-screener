@@ -13,8 +13,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.simulation.engine import run_simulation
-from src.simulation.price_provider import get_history
+from nandamuri_shared.simulation.engine import run_simulation
+from nandamuri_shared.simulation.price_provider import get_history
 
 SCAN_DIR = Path("data/daily_scans")
 OUT_DIR = Path("data/simulation")
