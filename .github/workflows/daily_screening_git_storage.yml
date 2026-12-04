@@ -86,6 +86,8 @@ jobs:
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
         run: |
+          echo "DEBUG: FMP_API_KEY is ${FMP_API_KEY:+set} (length: ${#FMP_API_KEY})"
+          echo "DEBUG: POLYGON_API_KEY is ${POLYGON_API_KEY:+set} (length: ${#POLYGON_API_KEY})"
           echo "Starting screening with:"
           echo "  - Fresh price data for all stocks (1 year history)"
           echo "  - Smart fundamental refresh (earnings-aware)"
