@@ -88,8 +88,8 @@ services:
 
   execution-engine:
     build:
-      context: .
-      dockerfile: react-fastapi-app/backend/Dockerfile
+      context: ./react-fastapi-app/backend
+      dockerfile: Dockerfile
     container_name: stock-screener-execution
     environment:
       - DATABASE_URL=${DATABASE_URL}
@@ -112,8 +112,8 @@ services:
 
   signal-tracker:
     build:
-      context: .
-      dockerfile: react-fastapi-app/backend/Dockerfile
+      context: ./react-fastapi-app/backend
+      dockerfile: Dockerfile
     container_name: stock-screener-tracker
     environment:
       - DATABASE_URL=${DATABASE_URL}
@@ -133,8 +133,8 @@ services:
 
   scheduler:
     build:
-      context: .
-      dockerfile: react-fastapi-app/backend/Dockerfile
+      context: ./react-fastapi-app/backend
+      dockerfile: Dockerfile
     container_name: stock-screener-scheduler
     environment:
       - DATABASE_URL=${DATABASE_URL}
@@ -154,8 +154,8 @@ services:
 
   worker:
     build:
-      context: .
-      dockerfile: react-fastapi-app/backend/Dockerfile.worker
+      context: ./react-fastapi-app/backend
+      dockerfile: Dockerfile.worker
     deploy:
       replicas: 6
     environment:
