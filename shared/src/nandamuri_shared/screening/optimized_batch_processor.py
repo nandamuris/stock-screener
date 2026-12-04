@@ -151,34 +151,48 @@ class OptimizedBatchProcessor:
             self.last_request_time = time.time()
 
     def fetch_spy_data(self) -> bool:
-        """Fetch SPY benchmark data."""
-        try:
-            logger.info("Fetching SPY data...")
-            # Use 1 year for price data (not 2 years - 50% less data)
-            # Use same fetcher as stocks for consistency
-            if self.use_git_storage and self.git_fetcher:
-                spy_hist = self.git_fetcher.fetch_price_fresh('SPY')
-            else:
-                spy_hist = self.fetcher.fetch_price_history('SPY', period='1y')
+        """Fetch SPY benchmark data with retry logic for rate limiting."""
+        max_retries = 3
+        base_delay = 2  # seconds
 
-            if spy_hist.empty:
-                logger.error("Failed to fetch SPY data")
-                return False
+        for attempt in range(max_retries):
+            try:
+                logger.info(f"Fetching SPY data (attempt {attempt + 1}/{max_retries})...")
+                # Use 1 year for price data (not 2 years - 50% less data)
+                # Use same fetcher as stocks for consistency
+                if self.use_git_storage and self.git_fetcher:
+                    spy_hist = self.git_fetcher.fetch_price_fresh('SPY')
+                else:
+                    spy_hist = self.fetcher.fetch_price_history('SPY', period='1y')
 
-            # Ensure DatetimeIndex (yfinance should return this, but verify)
-            if not isinstance(spy_hist.index, pd.DatetimeIndex):
-                logger.error(f"SPY has invalid index type: {type(spy_hist.index)}")
-                logger.error(f"SPY index: {spy_hist.index}")
-                return False
+                if spy_hist.empty:
+                    logger.warning(f"SPY data empty on attempt {attempt + 1}")
+                    if attempt < max_retries - 1:
+                        time.sleep(base_delay * (2 ** attempt))  # exponential backoff
+                        continue
+                    logger.error("Failed to fetch SPY data after all retries")
+                    return False
 
-            self.spy_data = spy_hist
-            self.spy_price = spy_hist['Close'].iloc[-1]
-            logger.info(f"SPY ready: {len(spy_hist)} days, ${self.spy_price:.2f}")
-            return True
+                # Ensure DatetimeIndex (yfinance should return this, but verify)
+                if not isinstance(spy_hist.index, pd.DatetimeIndex):
+                    logger.error(f"SPY has invalid index type: {type(spy_hist.index)}")
+                    logger.error(f"SPY index: {spy_hist.index}")
+                    return False
 
-        except Exception as e:
-            logger.error(f"Error fetching SPY: {e}")
-            return False
+                self.spy_data = spy_hist
+                self.spy_price = spy_hist['Close'].iloc[-1]
+                logger.info(f"SPY ready: {len(spy_hist)} days, ${self.spy_price:.2f}")
+                return True
+
+            except Exception as e:
+                logger.warning(f"Error fetching SPY on attempt {attempt + 1}: {e}")
+                if attempt < max_retries - 1:
+                    time.sleep(base_delay * (2 ** attempt))  # exponential backoff
+                else:
+                    logger.error(f"Error fetching SPY after all retries: {e}")
+                    return False
+
+        return False
 
     def analyze_single_stock(
         self,
