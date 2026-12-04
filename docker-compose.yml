@@ -88,19 +88,20 @@ services:
 
   execution-engine:
     build:
-      context: ./react-fastapi-app/backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: react-fastapi-app/backend/Dockerfile
     container_name: stock-screener-execution
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
       - NTFY_TOPIC=${NTFY_TOPIC}
       - NTFY_SERVER=${NTFY_SERVER}
-      - PYTHONPATH=/app
+      - PYTHONPATH=/app:/app/shared/src
       - ACCOUNT_EQUITY=${ACCOUNT_EQUITY:-100000}
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -111,16 +112,17 @@ services:
 
   signal-tracker:
     build:
-      context: ./react-fastapi-app/backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: react-fastapi-app/backend/Dockerfile
     container_name: stock-screener-tracker
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app
+      - PYTHONPATH=/app:/app/shared/src
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -131,16 +133,17 @@ services:
 
   scheduler:
     build:
-      context: ./react-fastapi-app/backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: react-fastapi-app/backend/Dockerfile
     container_name: stock-screener-scheduler
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app
+      - PYTHONPATH=/app:/app/shared/src
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -151,17 +154,18 @@ services:
 
   worker:
     build:
-      context: ./react-fastapi-app/backend
-      dockerfile: Dockerfile.worker
+      context: .
+      dockerfile: react-fastapi-app/backend/Dockerfile.worker
     deploy:
       replicas: 6
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app
+      - PYTHONPATH=/app:/app/shared/src
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
