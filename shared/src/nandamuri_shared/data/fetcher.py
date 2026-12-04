@@ -314,6 +314,8 @@ class YahooFinanceFetcher:
             self._save_to_cache(df, cache_path)
             logger.info(f"Successfully fetched {len(df)} price records for {ticker} [Polygon]")
             return df
+        else:
+            logger.warning(f"Polygon fallback returned no data for {ticker}")
 
         # Fallback: Financial Modeling Prep
         df = self._fetch_price_history_fmp(ticker, period, interval)
@@ -321,6 +323,8 @@ class YahooFinanceFetcher:
             self._save_to_cache(df, cache_path)
             logger.info(f"Successfully fetched {len(df)} price records for {ticker} [FMP]")
             return df
+        else:
+            logger.warning(f"FMP fallback returned no data for {ticker}")
 
         logger.error(f"Could not fetch price history for {ticker} from any source")
         return pd.DataFrame()
@@ -337,6 +341,7 @@ class YahooFinanceFetcher:
     ) -> Optional[pd.DataFrame]:
         """Fetch price history from Polygon.io."""
         if not POLYGON_API_KEY:
+            logger.debug(f"Polygon API key not set for {ticker}")
             return None
 
         from_date, to_date = _period_to_date_range(period)
@@ -364,10 +369,12 @@ class YahooFinanceFetcher:
 
         data = _polygon_request(url, params)
         if data is None:
+            logger.warning(f"Polygon request returned None for {ticker}")
             return None
 
         results = data.get('results', [])
         if not results:
+            logger.warning(f"Polygon returned no results for {ticker}")
             return None
 
         rows = []
@@ -383,6 +390,7 @@ class YahooFinanceFetcher:
 
         df = pd.DataFrame(rows, index=pd.to_datetime([r['t'] for r in results], unit='ms', utc=True))
         df.index.name = 'Date'
+        logger.info(f"Polygon fetched {len(df)} records for {ticker}")
         return df
 
     # ------------------------------------------------------------------
@@ -397,6 +405,7 @@ class YahooFinanceFetcher:
     ) -> Optional[pd.DataFrame]:
         """Fetch price history from Financial Modeling Prep."""
         if not FMP_API_KEY:
+            logger.debug(f"FMP API key not set for {ticker}")
             return None
 
         # FMP daily endpoint
@@ -405,10 +414,12 @@ class YahooFinanceFetcher:
 
         data = _fmp_request(url, params)
         if data is None:
+            logger.warning(f"FMP request returned None for {ticker}")
             return None
 
         historical = data.get('historical', [])
         if not historical:
+            logger.warning(f"FMP returned no historical data for {ticker}")
             return None
 
         # Filter by period date range
@@ -432,11 +443,13 @@ class YahooFinanceFetcher:
                 })
 
         if not rows:
+            logger.warning(f"FMP returned no valid rows for {ticker} after date filtering")
             return None
 
         dates = [h['date'] for h in historical if from_dt <= datetime.strptime(h['date'], '%Y-%m-%d') <= to_dt]
         df = pd.DataFrame(rows, index=pd.to_datetime(dates))
         df.index.name = 'Date'
+        logger.info(f"FMP fetched {len(df)} records for {ticker}")
         return df
 
     # ------------------------------------------------------------------
