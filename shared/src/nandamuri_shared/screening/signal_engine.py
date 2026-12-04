@@ -1068,6 +1068,7 @@ def score_sell_signal(
         'severity': severity,
         'phase': phase,
         'breakdown_level': details.get('breakdown_level'),
+        'current_price': current_price,
         'reasons': reasons,
         'details': details,
         'earnings_blackout': earnings_result,
