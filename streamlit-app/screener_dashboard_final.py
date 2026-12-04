@@ -1058,7 +1058,8 @@ def calculate_correlation_matrix(tickers, period="6mo"):
 # ============================================================
 def init_trade_journal():
     """Initialize trade journal database"""
-    db_path = Path('data/trade_journal.db')
+    project_root = Path(__file__).resolve().parent.parent
+    db_path = project_root / 'data' / 'trade_journal.db'
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.execute("""
@@ -1613,8 +1614,10 @@ def apply_live_prices(df, live_data):
 
 @st.cache_data(ttl=300, show_spinner="Loading universe & financials...")
 def load_universe():
-    csv_path = Path('data/daily_scans/latest_full_universe.csv')
-    json_path = Path('data/daily_scans/latest.json')
+    # Use project root for paths (works from any working directory)
+    project_root = Path(__file__).resolve().parent.parent
+    csv_path = project_root / 'data' / 'daily_scans' / 'latest_full_universe.csv'
+    json_path = project_root / 'data' / 'daily_scans' / 'latest.json'
     if not csv_path.exists(): return None, None
 
     df = pd.read_csv(csv_path)
@@ -1662,7 +1665,8 @@ def load_universe():
         df.loc[hold_no_reason_mask & df['top_reason'].isna(), 'top_reason'] = 'No signal'
 
     # Cache metadata (names, sectors, targets)
-    meta_cache = Path('data/cache/terminal_metadata.pkl')
+    project_root = Path(__file__).resolve().parent.parent
+    meta_cache = project_root / 'data' / 'cache' / 'terminal_metadata.pkl'
     meta_map = {}
     if meta_cache.exists():
         try:
