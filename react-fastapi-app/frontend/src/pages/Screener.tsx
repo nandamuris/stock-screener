@@ -21,7 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { formatPrice, formatPercent, getScoreColor } from '../utils'
+import { formatPrice, formatPercent, getScoreColor, API_BASE_URL } from '../utils'
 
 interface SignalRow {
   ticker: string
@@ -51,7 +51,7 @@ export default function Screener() {
   async function loadSignals() {
     try {
       const res = await fetch(
-        `http://localhost:8001/api/v1/screener/signals?min_score=${minScore}&limit=100`
+        `${API_BASE_URL}/api/v1/screener/signals?min_score=${minScore}&limit=100`
       )
       const data = await res.json()
       setSignals(Array.isArray(data) ? data : [])

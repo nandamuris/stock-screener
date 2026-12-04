@@ -34,3 +34,6 @@ export function getScoreColor(score: number): string {
   if (score >= 70) return 'tv-yellow'
   return 'tv-red'
 }
+
+// API base URL from environment variable
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001';

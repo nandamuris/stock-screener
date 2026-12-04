@@ -45,6 +45,7 @@ import { Button } from '../components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Checkbox } from '../components/ui/checkbox'
 import { Separator } from '../components/ui/separator'
+import { API_BASE_URL } from '../utils'
 
 interface SignalMarker {
   time: string
@@ -401,9 +402,9 @@ export default function Charts() {
       const isIntraday = tfConfig?.intraday || false
 
       // For intraday, use appropriate endpoint
-      let url = `http://localhost:8001/api/v1/charts/${ticker}/candles?timeframe=${interval}&days=${days}`
+      let url = `${API_BASE_URL}/api/v1/charts/${ticker}/candles?timeframe=${interval}&days=${days}`
       if (isIntraday) {
-        url = `http://localhost:8001/api/v1/charts/${ticker}/candles?timeframe=${interval}&days=${days}&intraday=true`
+        url = `${API_BASE_URL}/api/v1/charts/${ticker}/candles?timeframe=${interval}&days=${days}&intraday=true`
       }
 
       const res = await fetch(url)
@@ -443,7 +444,7 @@ export default function Charts() {
     try {
       // Fetch both open and historical (closed) signals
       const res = await fetch(
-        `http://localhost:8001/api/v1/screener/signals?ticker=${ticker}&limit=200`
+        `${API_BASE_URL}/api/v1/screener/signals?ticker=${ticker}&limit=200`
       )
       const data = await res.json()
 

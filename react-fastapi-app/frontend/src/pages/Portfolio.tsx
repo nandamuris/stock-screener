@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button'
-import { formatPrice, formatPercent } from '../utils'
+import { formatPrice, formatPercent, API_BASE_URL } from '../utils'
 
 interface PaperTrade {
   ticker: string
@@ -52,7 +52,7 @@ export default function Portfolio() {
 
   useEffect(() => {
     // Fetch open paper trades
-    fetch('http://localhost:8001/api/v1/paper-trading/open-trades')
+    fetch(`${API_BASE_URL}/api/v1/paper-trading/open-trades`)
       .then((r) => r.json())
       .then((data: any[]) => {
         setPositions(Array.isArray(data) ? data : [])
@@ -62,7 +62,7 @@ export default function Portfolio() {
       })
 
     // Fetch all trades for closed history
-    fetch('http://localhost:8001/api/v1/paper-trading/trades')
+    fetch(`${API_BASE_URL}/api/v1/paper-trading/trades`)
       .then((r) => r.json())
       .then((data: any[]) => {
         const all = Array.isArray(data) ? data : []
@@ -73,7 +73,7 @@ export default function Portfolio() {
       })
 
     // Fetch performance metrics
-    fetch('http://localhost:8001/api/v1/paper-trading/performance')
+    fetch(`${API_BASE_URL}/api/v1/paper-trading/performance`)
       .then((r) => r.json())
       .then((data: Performance) => {
         setPerformance(data)

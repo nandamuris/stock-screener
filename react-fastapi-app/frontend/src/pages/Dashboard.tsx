@@ -13,7 +13,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { formatPrice, formatPercent, formatLargeNumber, getScoreColor } from '../utils'
+import { formatPrice, formatPercent, formatLargeNumber, getScoreColor, API_BASE_URL } from '../utils'
 
 export default function Dashboard() {
   const [stats, setStats] = useState({
@@ -30,7 +30,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     // Fetch dashboard stats from API
-    fetch('http://localhost:8001/api/v1/signals/performance')
+    fetch(`${API_BASE_URL}/api/v1/signals/performance`)
       .then((r) => r.json())
       .then((data) => {
         setStats({
@@ -50,7 +50,7 @@ export default function Dashboard() {
   useEffect(() => {
     // Fetch recent signals from API
     setSignalsLoading(true)
-    fetch('http://localhost:8001/api/v1/screener/signals?limit=200&min_score=70')
+    fetch(`${API_BASE_URL}/api/v1/screener/signals?limit=200&min_score=70`)
       .then((r) => r.json())
       .then((data) => {
         const signals = Array.isArray(data) ? data : []

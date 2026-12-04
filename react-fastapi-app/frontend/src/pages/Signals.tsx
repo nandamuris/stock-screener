@@ -11,7 +11,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { formatPrice, formatPercent, getScoreColor } from '../utils'
+import { formatPrice, formatPercent, getScoreColor, API_BASE_URL } from '../utils'
 
 interface SignalHistory {
   id: number
@@ -38,7 +38,7 @@ export default function Signals() {
 
   async function loadSignals() {
     try {
-      const res = await fetch('http://localhost:8001/api/v1/signals/history?limit=100')
+      const res = await fetch(`${API_BASE_URL}/api/v1/signals/history?limit=100`)
       const data = await res.json()
       setSignals(Array.isArray(data) ? data : [])
     } catch (err) {
