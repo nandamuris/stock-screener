@@ -55,9 +55,19 @@ def get_history(ticker: str, start: str, end: Optional[str] = None,
     df = _fetcher.fetch_price_history(ticker, period='max')
 
     # Filter by date range
-    # Ensure index is timezone-aware for comparison
+    # Ensure index is a DatetimeIndex and timezone-aware for comparison
+    if not isinstance(df.index, pd.DatetimeIndex):
+        # Try to convert index to DatetimeIndex
+        try:
+            df.index = pd.to_datetime(df.index, utc=True)
+        except Exception:
+            logger.warning(f"Could not convert index to DatetimeIndex for {ticker}")
+            return pd.DataFrame()
+
+    # Ensure timezone-aware for comparison
     if df.index.tz is None:
         df.index = df.index.tz_localize('UTC')
+
     start_ts = pd.Timestamp(start, tz='UTC')
     df = df[df.index >= start_ts]
     if end:
