@@ -26,6 +26,14 @@ jobs:
     permissions:
       contents: write  # Required to commit fundamental cache
 
+    # Job-level env - ALL steps inherit these
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
+      ENABLE_NTFY: ${{ secrets.ENABLE_NTFY }}
+      FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+      POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -80,11 +88,6 @@ jobs:
           EMAIL_SMTP_PORT: ${{ secrets.EMAIL_SMTP_PORT || '587' }}
           FORCE_FULL_REFRESH: ${{ github.event.inputs.force_full_refresh || 'false' }}
           CACHED_STOCKS: ${{ steps.cache-check.outputs.cached_stocks }}
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
-          ENABLE_NTFY: ${{ secrets.ENABLE_NTFY }}
-          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
-          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
         run: |
           echo "DEBUG: FMP_API_KEY is ${FMP_API_KEY:+set} (length: ${#FMP_API_KEY})"
           echo "DEBUG: POLYGON_API_KEY is ${POLYGON_API_KEY:+set} (length: ${#POLYGON_API_KEY})"
