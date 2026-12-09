@@ -26,7 +26,7 @@ _fetcher = YahooFinanceFetcher(cache_dir=str(CACHE_DIR))
 
 def next_trading_day_open(df: pd.DataFrame, scan_date: str) -> Tuple[Optional[pd.Timestamp], Optional[float]]:
     """Return (timestamp, open price) of the first bar strictly after scan_date."""
-    cutoff = pd.Timestamp(scan_date)
+    cutoff = pd.Timestamp(scan_date, tz='UTC')
     future = df[df.index > cutoff]
     if future.empty:
         return None, None
@@ -36,7 +36,7 @@ def next_trading_day_open(df: pd.DataFrame, scan_date: str) -> Tuple[Optional[pd
 
 def bars_after(df: pd.DataFrame, date) -> pd.DataFrame:
     """Bars strictly after the given date (inclusive of later days)."""
-    cutoff = pd.Timestamp(date)
+    cutoff = pd.Timestamp(date, tz='UTC')
     return df[df.index > cutoff]
 
 
