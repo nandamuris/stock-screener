@@ -644,11 +644,15 @@ def main():
         if earnings_blocked_count > 0:
             logger.info(f"Earnings filter blocked {earnings_blocked_count} stocks from buy signals")
 
+        logger.info(f"DEBUG: buy_signals={len(buy_signals)}, sell_signals={len(sell_signals)}")
+        logger.info(f"DEBUG: signal_rec={signal_rec}")
+
         # Report
         save_report(results, buy_signals, sell_signals, spy_analysis, breadth)
 
         # Send ntfy notifications (if enabled)
         enable_ntfy = os.getenv('ENABLE_NTFY', 'true').strip().lower() in ('true', '1', 'yes', '')
+        logger.info(f"NTFY check: ENABLE_NTFY={os.getenv('ENABLE_NTFY', 'NOT_SET')}, enable_ntfy={enable_ntfy}")
         if enable_ntfy:
             logger.info("Sending ntfy notifications...")
             try:
