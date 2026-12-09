@@ -408,13 +408,24 @@ class YahooFinanceFetcher:
             logger.debug(f"FMP API key not set for {ticker}")
             return None
 
-        # FMP daily endpoint
-        url = f"https://financialmodelingprep.com/stable/historical-price-full/{ticker}"
-        params = {}
+        # Try multiple FMP endpoints (new stable API, legacy v3, v4)
+        endpoints = [
+            f"https://financialmodelingprep.com/stable/historical-price-full/{ticker}",
+            f"https://financialmodelingprep.com/api/v3/historical-price-full/{ticker}",
+            f"https://financialmodelingprep.com/api/v4/historical-price-full/{ticker}",
+        ]
 
-        data = _fmp_request(url, params)
+        data = None
+        for url in endpoints:
+            data = _fmp_request(url, {})
+            if data is not None:
+                logger.debug(f"FMP succeeded with endpoint: {url}")
+                break
+            else:
+                logger.debug(f"FMP endpoint failed: {url}")
+
         if data is None:
-            logger.warning(f"FMP request returned None for {ticker}")
+            logger.warning(f"FMP request returned None for {ticker} (all endpoints)")
             return None
 
         historical = data.get('historical', [])
