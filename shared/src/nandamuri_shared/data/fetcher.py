@@ -44,6 +44,19 @@ PERIOD_MAP = {
     'max': None,  # handled specially below
 }
 
+# Multi-timeframe periods for phase alignment
+MULTI_TIMEFRAME_PERIODS = {
+    'daily': '2y',      # 2 years daily for Phase 1-4 classification
+    'weekly': '5y',     # 5 years weekly for trend confirmation
+    'monthly': '10y',   # 10 years monthly for secular trend
+}
+
+MULTI_TIMEFRAME_INTERVALS = {
+    'daily': '1d',
+    'weekly': '1wk',
+    'monthly': '1mo',
+}
+
 
 def _period_to_date_range(period: str) -> Tuple[str, str]:
     """Convert a yfinance period string to (from_date, to_date) in YYYY-MM-DD."""
@@ -670,6 +683,56 @@ class YahooFinanceFetcher:
         )
 
         return fundamentals_df, prices_df
+
+    def fetch_multi_timeframe(self, ticker: str) -> Dict[str, pd.DataFrame]:
+        """Fetch price history for multiple timeframes (daily, weekly, monthly).
+
+        Used for multi-timeframe phase alignment - requires daily 2 + weekly 2
+        for strongest signal confirmation.
+
+        Args:
+            ticker: Stock ticker symbol.
+
+        Returns:
+            Dict with keys 'daily', 'weekly', 'monthly' containing OHLCV DataFrames.
+        """
+        result = {}
+
+        for tf_name in ['daily', 'weekly', 'monthly']:
+            period = MULTI_TIMEFRAME_PERIODS[tf_name]
+            interval = MULTI_TIMEFRAME_INTERVALS[tf_name]
+            cache_path = self._get_cache_path(ticker, f'prices_{period}_{interval}')
+
+            # Check cache
+            if self._is_cache_valid(cache_path):
+                cached_data = self._load_from_cache(cache_path)
+                if cached_data is not None and isinstance(cached_data, pd.DataFrame):
+                    result[tf_name] = cached_data
+                    continue
+
+            # Fetch fresh
+            logger.info(f"Fetching {tf_name} price history for {ticker} (period={period}, interval={interval})")
+            stock = self._fetch_with_retry(ticker)
+
+            if stock is not None:
+                try:
+                    hist = stock.history(period=period, interval=interval)
+                    if not hist.empty:
+                        hist.columns = [col.capitalize() for col in hist.columns]
+                        if isinstance(hist.index, pd.DatetimeIndex):
+                            available_cols = ['Open', 'High', 'Low', 'Close', 'Volume']
+                            hist = hist[[col for col in available_cols if col in hist.columns]]
+                            self._save_to_cache(hist, cache_path)
+                            result[tf_name] = hist
+                            continue
+                except Exception as e:
+                    logger.warning(f"Yahoo {tf_name} fetch error for {ticker}: {e}")
+
+            # If Yahoo fails, use fallback (same logic as fetch_price_history but for specific period/interval)
+            # For simplicity, fall back to Yahoo only for now
+            result[tf_name] = pd.DataFrame()
+
+        return result
 
     def clear_cache(self, ticker: Optional[str] = None) -> None:
         """Clear cached data.

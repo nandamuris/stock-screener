@@ -20,13 +20,22 @@ from .phase_indicators import (
     detect_volatility_contraction,
     detect_breakout,
     validate_minervini_trend_template,
-    calculate_sma
+    calculate_sma,
+    get_multi_timeframe_phase,
+    get_sector_etf,
+    calculate_sector_relative_strength,
 )
 
 try:
     from nandamuri_shared.data.earnings_filter import earnings_filter
 except ImportError:
     earnings_filter = None
+
+try:
+    from .macro_regime import get_macro_regime, get_regime_adjusted_params
+except ImportError:
+    get_macro_regime = None
+    get_regime_adjusted_params = None
 
 logging.basicConfig(
     level=logging.INFO,
@@ -833,11 +842,92 @@ def score_buy_signal(
     score += vcp_bonus
     details['vcp_bonus'] = round(vcp_bonus, 2)
 
-    # Final score (out of 125: 40 technical + 40 fundamental + 15 R/R + 10 RS + 10 volume + 5 entry + 5 VCP)
-    final_score = max(0, min(score, 125))
+    # ========================================================================
+    # NEW: MULTI-TIMEFRAME ALIGNMENT (bonus/penalty)
+    # ========================================================================
+    mtf_bonus = 0
+    if get_multi_timeframe_phase is not None:
+        try:
+            from nandamuri_shared.data.fetcher import YahooFinanceFetcher
+            fetcher = YahooFinanceFetcher()
+            mtf_result = get_multi_timeframe_phase(fetcher, ticker)
+            details['multi_timeframe'] = mtf_result
 
-    # Determine if this is a valid buy signal (>= 60)
-    is_buy = final_score >= 60
+            alignment_score = mtf_result.get('alignment_score', 0)
+            if mtf_result.get('strong_alignment'):
+                mtf_bonus = 5
+                reasons.append(f"⭐ Multi-timeframe alignment: Daily 2 + Weekly 2 (score: {alignment_score})")
+            elif mtf_result.get('weak_alignment'):
+                mtf_bonus = 2
+                reasons.append(f"✓ Multi-timeframe: Daily 2 + Weekly 1 (score: {alignment_score})")
+            elif mtf_result.get('conflict'):
+                mtf_bonus = -5
+                reasons.append(f"⚠ Multi-timeframe conflict: Daily 2 but Weekly {mtf_result['weekly_phase']} (score: {alignment_score})")
+            else:
+                reasons.append(f"Multi-timeframe: Daily {mtf_result['daily_phase']}, Weekly {mtf_result['weekly_phase']} (score: {alignment_score})")
+        except Exception as e:
+            logger.debug(f"Multi-timeframe check failed for {ticker}: {e}")
+
+    score += mtf_bonus
+    details['mtf_bonus'] = mtf_bonus
+
+    # ========================================================================
+    # NEW: SECTOR-RELATIVE STRENGTH (bonus)
+    # ========================================================================
+    sector_bonus = 0
+    sector_rs_info = None
+    if fundamentals and 'sector' in fundamentals and calculate_sector_relative_strength is not None:
+        try:
+            from nandamuri_shared.data.fetcher import YahooFinanceFetcher
+            fetcher = YahooFinanceFetcher()
+            sector_rs_info = calculate_sector_relative_strength(
+                fetcher, ticker, fundamentals['sector'], current_price, price_data
+            )
+            details['sector_rs'] = sector_rs_info
+
+            if sector_rs_info.get('double_leadership'):
+                sector_bonus = 5
+                reasons.append(f"⭐ Double leadership: {ticker} leads {fundamentals['sector']} AND sector leads SPY")
+            elif sector_rs_info.get('leads_sector'):
+                sector_bonus = 2
+                reasons.append(f"✓ Leads sector: {ticker} outperforming {fundamentals['sector']} (slope: {sector_rs_info['sector_rs_slope']:.3f})")
+        except Exception as e:
+            logger.debug(f"Sector RS check failed for {ticker}: {e}")
+
+    score += sector_bonus
+    details['sector_bonus'] = sector_bonus
+
+    # ========================================================================
+    # NEW: MACRO REGIME ADAPTIVE THRESHOLDS
+    # ========================================================================
+    macro_regime = None
+    regime_params = None
+    if get_macro_regime is not None and get_regime_adjusted_params is not None:
+        try:
+            from nandamuri_shared.data.fetcher import YahooFinanceFetcher
+            fetcher = YahooFinanceFetcher()
+            macro_regime = get_macro_regime(fetcher)
+            regime_params = get_regime_adjusted_params(macro_regime['regime'])
+            details['macro_regime'] = macro_regime
+            details['regime_params'] = regime_params
+        except Exception as e:
+            logger.debug(f"Macro regime check failed: {e}")
+
+    # Use regime-adjusted minimum score if available
+    min_score_threshold = regime_params['min_score'] if regime_params else 60
+    min_rr = regime_params['min_rr'] if regime_params else 2.0
+
+    # Apply regime-adjusted R/R filter
+    rr_ratio = details.get('risk_reward_ratio', 0)
+    if rr_ratio < min_rr:
+        reasons.append(f"⚠ R/R {rr_ratio:.1f}:1 below regime minimum {min_rr}:1")
+        is_buy = False
+
+    # Final score (out of 135: 40 technical + 40 fundamental + 15 R/R + 10 RS + 10 volume + 5 entry + 5 VCP + 5 MTF + 5 sector)
+    final_score = max(0, min(score, 135))
+
+    # Determine if this is a valid buy signal (regime-adjusted threshold)
+    is_buy = final_score >= min_score_threshold and is_buy
 
     # Add Minervini template details
     details['minervini_template'] = minervini
@@ -849,7 +939,7 @@ def score_buy_signal(
     if is_buy and account_equity is not None and risk_per_trade is not None:
         stop_loss_price = details.get('stop_loss')
         if stop_loss_price and stop_loss_price > 0:
-            max_pos = max_position_size if max_position_size is not None else 0.20
+            max_pos = regime_params['max_position_size'] if regime_params else (max_position_size if max_position_size is not None else 0.20)
             position_sizing = calculate_position_size(
                 account_equity=account_equity,
                 risk_per_trade=risk_per_trade,
@@ -857,6 +947,10 @@ def score_buy_signal(
                 stop_loss=stop_loss_price,
                 max_position_size=max_pos
             )
+
+    # Add regime-adjusted trailing stop
+    trailing_stop_pct = regime_params['trailing_stop_pct'] if regime_params else 0.10
+    details['regime_trailing_stop_pct'] = trailing_stop_pct
 
     return {
         'ticker': ticker,
@@ -874,7 +968,9 @@ def score_buy_signal(
         'details': details,
         'position_sizing': position_sizing,
         'earnings_blackout': earnings_result,
-        'acknowledged': acknowledged
+        'acknowledged': acknowledged,
+        'macro_regime': macro_regime['regime'] if macro_regime else None,
+        'regime_adjusted_params': regime_params,
     }
 
 

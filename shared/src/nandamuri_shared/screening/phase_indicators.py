@@ -914,3 +914,218 @@ def detect_breakout(price_data: pd.DataFrame, current_price: float,
         'volume_confirmed': volume_confirmed,
         'volume_ratio': round(volume_ratio, 2) if len(volume) > 20 else 1.0
     }
+
+
+# Sector ETF mapping for sector-relative strength
+SECTOR_ETF_MAP = {
+    'Technology': 'XLK',
+    'Financial Services': 'XLF',
+    'Healthcare': 'XLV',
+    'Consumer Cyclical': 'XLY',
+    'Consumer Defensive': 'XLP',
+    'Industrials': 'XLI',
+    'Energy': 'XLE',
+    'Communication Services': 'XLC',
+    'Real Estate': 'XLRE',
+    'Utilities': 'XLU',
+    'Basic Materials': 'XLB',
+}
+
+def get_sector_etf(sector: str) -> str:
+    """Get sector ETF ticker for a given sector name."""
+    return SECTOR_ETF_MAP.get(sector, 'SPY')  # Default to SPY if sector unknown
+
+
+def calculate_sector_relative_strength(
+    fetcher,
+    ticker: str,
+    sector: str,
+    current_price: float,
+    price_data: pd.DataFrame
+) -> Dict[str, any]:
+    """Calculate Relative Strength vs sector ETF (not just SPY).
+
+    Args:
+        fetcher: YahooFinanceFetcher instance
+        ticker: Stock ticker
+        sector: Sector name (from fundamentals)
+        current_price: Current stock price
+        price_data: Stock's daily price data (for date alignment)
+
+    Returns:
+        Dict with sector RS metrics
+    """
+    sector_etf = get_sector_etf(sector)
+
+    if sector_etf == 'SPY':
+        return {
+            'sector_etf': 'SPY',
+            'sector_rs_slope': None,
+            'leads_sector': False,
+            'sector_leads_spy': False,
+            'double_leadership': False,
+            'note': 'Sector ETF not mapped, using SPY'
+        }
+
+    # Fetch sector ETF price data (same period as stock)
+    sector_data = fetcher.fetch_price_history(sector_etf, period='2y', interval='1d')
+
+    if sector_data.empty or len(sector_data) < 63:
+        return {
+            'sector_etf': sector_etf,
+            'sector_rs_slope': None,
+            'leads_sector': False,
+            'sector_leads_spy': False,
+            'double_leadership': False,
+            'note': f'Insufficient {sector_etf} data'
+        }
+
+    # Align dates - use stock's dates as reference
+    stock_dates = price_data.index
+    sector_close = sector_data['Close']
+
+    # Reindex sector to stock dates (forward fill)
+    sector_aligned = sector_close.reindex(stock_dates, method='ffill')
+
+    if sector_aligned.isna().all():
+        return {
+            'sector_etf': sector_etf,
+            'sector_rs_slope': None,
+            'leads_sector': False,
+            'sector_leads_spy': False,
+            'double_leadership': False,
+            'note': 'Date alignment failed'
+        }
+
+    # Calculate RS vs sector
+    stock_close = price_data['Close']
+    sector_rs = (stock_close / sector_aligned) * 100
+
+    # Sector RS slope (3-week / 15-day)
+    from .phase_indicators import calculate_slope
+    sector_rs_slope = calculate_slope(sector_rs, 15)
+
+    # Does stock lead sector?
+    leads_sector = sector_rs_slope > 0.03  # Positive slope = outperforming sector
+
+    # Now check if sector leads SPY
+    spy_data = fetcher.fetch_price_history('SPY', period='2y', interval='1d')
+    if not spy_data.empty and len(spy_data) >= 63:
+        spy_close = spy_data['Close'].reindex(stock_dates, method='ffill')
+        if not spy_close.isna().all():
+            sector_vs_spy = (sector_aligned / spy_close) * 100
+            sector_spy_slope = calculate_slope(sector_vs_spy, 15)
+            sector_leads_spy = sector_spy_slope > 0.03
+        else:
+            sector_leads_spy = False
+    else:
+        sector_leads_spy = False
+
+    # Double leadership = stock leads sector AND sector leads SPY
+    double_leadership = leads_sector and sector_leads_spy
+
+    return {
+        'sector_etf': sector_etf,
+        'sector_rs_slope': round(sector_rs_slope, 4),
+        'leads_sector': leads_sector,
+        'sector_leads_spy': sector_leads_spy,
+        'double_leadership': double_leadership,
+        'note': None
+    }
+
+
+def get_multi_timeframe_phase(fetcher, ticker: str) -> Dict[str, any]:
+    """Get phase classification across daily, weekly, monthly timeframes.
+
+    Requires alignment: daily Phase 2 + weekly Phase 2 = strong confirmation.
+    Monthly provides secular context.
+
+    Args:
+        fetcher: YahooFinanceFetcher instance
+        ticker: Stock ticker symbol
+
+    Returns:
+        Dict with phase info for each timeframe and alignment score
+    """
+    # Fetch multi-timeframe data
+    mtf_data = fetcher.fetch_multi_timeframe(ticker)
+
+    results = {}
+    phases = {}
+
+    for tf_name in ['daily', 'weekly', 'monthly']:
+        data = mtf_data.get(tf_name)
+        if data is None or data.empty or len(data) < 50:
+            results[tf_name] = {
+                'phase': 0,
+                'phase_name': 'Insufficient Data',
+                'confidence': 0,
+                'reason': f'Not enough {tf_name} data'
+            }
+            phases[tf_name] = 0
+            continue
+
+        current_price = data['Close'].iloc[-1]
+        phase_info = classify_phase(data, current_price)
+
+        results[tf_name] = {
+            'phase': phase_info['phase'],
+            'phase_name': phase_info['phase_name'],
+            'confidence': phase_info['confidence'],
+            'sma_50': phase_info.get('sma_50'),
+            'sma_200': phase_info.get('sma_200'),
+            'slope_50': phase_info.get('slope_50'),
+            'slope_200': phase_info.get('slope_200'),
+            'distance_from_50sma': phase_info.get('distance_from_50sma'),
+        }
+        phases[tf_name] = phase_info['phase']
+
+    # Calculate alignment
+    daily_phase = phases.get('daily', 0)
+    weekly_phase = phases.get('weekly', 0)
+    monthly_phase = phases.get('monthly', 0)
+
+    # Strong alignment: daily 2 + weekly 2 (both in confirmed uptrend)
+    strong_alignment = (daily_phase == 2 and weekly_phase == 2)
+
+    # Weak alignment: daily 2 + weekly 1 (daily breaking out of base)
+    weak_alignment = (daily_phase == 2 and weekly_phase == 1)
+
+    # Conflict: daily 2 but weekly 3/4 (short-term bounce in downtrend)
+    conflict = (daily_phase == 2 and weekly_phase in [3, 4])
+
+    # Monthly context
+    monthly_bullish = monthly_phase in [1, 2]
+    monthly_bearish = monthly_phase in [3, 4]
+
+    alignment_score = 0
+    if strong_alignment:
+        alignment_score = 100
+    elif weak_alignment:
+        alignment_score = 60
+    elif daily_phase == 2:
+        alignment_score = 40  # Daily only
+    elif daily_phase == 1:
+        alignment_score = 20  # Basing
+    else:
+        alignment_score = 0
+
+    # Boost if monthly confirms
+    if monthly_bullish and daily_phase == 2:
+        alignment_score = min(100, alignment_score + 15)
+    elif monthly_bearish and daily_phase == 2:
+        alignment_score = max(0, alignment_score - 20)
+
+    return {
+        'timeframes': results,
+        'phases': phases,
+        'daily_phase': daily_phase,
+        'weekly_phase': weekly_phase,
+        'monthly_phase': monthly_phase,
+        'strong_alignment': strong_alignment,
+        'weak_alignment': weak_alignment,
+        'conflict': conflict,
+        'alignment_score': alignment_score,
+        'monthly_bullish': monthly_bullish,
+        'monthly_bearish': monthly_bearish,
+    }
