@@ -1,1 +1,34 @@
-[]
+[
+  {
+    "ticker": "WELL",
+    "signal_date": "2026-06-24",
+    "entry_date": "2026-06-24",
+    "entry_price": 218.85,
+    "shares": 0.9138679460817912,
+    "cost_basis": 200.0,
+    "stop_loss": 209.04,
+    "target": 285.32,
+    "score": 112.7,
+    "status": "open",
+    "mark_date": "2026-12-08",
+    "mark_price": 254.4,
+    "unrealized_pnl": 32.48800548320769,
+    "unrealized_pnl_pct": 16.244002741603847
+  },
+  {
+    "ticker": "SMP",
+    "signal_date": "2026-11-10",
+    "entry_date": "2026-11-10",
+    "entry_price": 44.31,
+    "shares": 4.513653802753328,
+    "cost_basis": 200.0,
+    "stop_loss": 40.19,
+    "target": 58.059999999999995,
+    "score": 111.8,
+    "status": "open",
+    "mark_date": "2026-12-08",
+    "mark_price": 43.8,
+    "unrealized_pnl": -2.3019634394042208,
+    "unrealized_pnl_pct": -1.1509817197021155
+  }
+]
