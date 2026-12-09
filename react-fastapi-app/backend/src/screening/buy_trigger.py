@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import numpy as np
 
-from .phase_indicators import (
+from nandamuri_shared.screening.phase_indicators import (
     calculate_sma,
     calculate_rs_slope,
     find_base_high,
@@ -23,7 +23,7 @@ from .phase_indicators import (
     detect_breakout,
     calculate_volume_ratio,
 )
-from .signal_engine import score_buy_signal
+from nandamuri_shared.screening.signal_engine import score_buy_signal
 
 logger = logging.getLogger(__name__)
 

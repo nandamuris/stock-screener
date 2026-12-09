@@ -18,18 +18,16 @@ from typing import NamedTuple
 import pandas as pd
 import numpy as np
 
-from .phase_indicators import (
+from nandamuri_shared.screening.phase_indicators import (
     calculate_sma,
     calculate_slope,
     detect_volatility_contraction,
     find_base_high,
     find_pivot_high,
-    find_pivot_high,
-    find_base_high,
     calculate_volume_ratio,
 )
 
-from .signal_engine import score_sell_signal, calculate_stop_loss
+from nandamuri_shared.screening.signal_engine import score_sell_signal, calculate_stop_loss
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +92,10 @@ class SellEngine:
         """Get recent price data for a ticker."""
         with self.db_context.get_db() as db:
             result = db.execute(
-                "SELECT date, close FROM price_history WHERE stock_id = (SELECT id FROM stocks WHERE ticker = :ticker) ORDER BY date DESC LIMIT 60",
+                "SELECT date, open, high, low, close, volume FROM price_history WHERE stock_id = (SELECT id FROM stocks WHERE ticker = :ticker) ORDER BY date DESC LIMIT 60",
                 {"ticker": ticker.upper()}
             )
-            df = pd.DataFrame(result.fetchall(), columns=["date", "close"])
+            df = pd.DataFrame(result.fetchall(), columns=["date", "open", "high", "low", "close", "volume"])
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date").sort_index()
             return df
@@ -131,7 +129,7 @@ class SellEngine:
 
         return False
 
-    def _detect_time_stop(self, position: Dict, current_date: datetime) -> bool:
+    def _detect_time_stop(self, position: Dict, current_date: datetime, current_price: float) -> bool:
         """Check if 15-20 days have passed since entry with <5% gain."""
         days_open = (current_date - position["entry_date"]).days
         days_held = days_open
@@ -238,7 +236,7 @@ class SellEngine:
                 )
 
         # 4. SELL_TIME_STOP
-        if self._detect_time_stop(position, current_date):
+        if self._detect_time_stop(position, current_date, current_price):
             actions.append(
                 ExitAction(
                     ticker=ticker,

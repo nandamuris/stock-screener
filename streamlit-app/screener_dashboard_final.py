@@ -2117,7 +2117,7 @@ for i, name in enumerate(["SPX","NDX","DJI","VIX"]):
                     <span style="font-size:0.55rem;font-family:var(--font-mono);color:{color};font-weight:700;">{curr:,.2f} <span style="font-size:0.45rem;">({pct:+.2f}%)</span></span>
                 </div>
                 <div style="padding:0 2px 0px;">""", unsafe_allow_html=True)
-            st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False}, key=f"sparkline_{i}")
+            st.plotly_chart(fig, width='stretch', config={'displayModeBar': False}, key=f"sparkline_{i}")
             st.markdown("</div></div>", unsafe_allow_html=True)
         else:
             st.markdown(f"""<div class="terminal-card" style="margin-bottom:1px;"><div class="terminal-card-header" style="padding:1px 4px;">
@@ -2159,7 +2159,7 @@ if 'sector' in df.columns:
         xaxis_title="Avg % vs SMA50 (Sector Breadth)", yaxis_title="", font=dict(color=T['text'], size=10)
     )
     with st.expander("📊 **Sector Rotation & Breadth Leaderboard**", expanded=False):
-        st.plotly_chart(fig_sec, use_container_width=True, key="sector_breadth")
+        st.plotly_chart(fig_sec, width='stretch', key="sector_breadth")
 
 
 # ============================================================
@@ -2250,7 +2250,7 @@ with st.sidebar:
             }, 60000);
         </script>
         """, unsafe_allow_html=True)
-        if st.button("🔄 Refresh Now", use_container_width=True, key="live_refresh_btn"):
+        if st.button("🔄 Refresh Now", width='stretch', key="live_refresh_btn"):
             st.cache_data.clear()
             st.rerun()
 
@@ -2284,7 +2284,7 @@ with st.sidebar:
             label = next((label for label, key in TERMINAL_SECTIONS if key == section_key), section_key)
             is_active = st.session_state.active_section == section_key
             btn_style = "primary" if is_active else "secondary"
-            if st.button(label, key=f"nav_{section_key}", use_container_width=True, type=btn_style):
+            if st.button(label, key=f"nav_{section_key}", width='stretch', type=btn_style):
                 st.session_state.active_section = section_key
                 st.rerun()
         st.markdown("")
@@ -2361,7 +2361,7 @@ if active == 'pre_market':
             return ''
 
         st.dataframe(pm_display.style.map(style_gap, subset=['gap_pct']).format(na_rep="—"),
-                     use_container_width=True, height=400, hide_index=True)
+                     width='stretch', height=400, hide_index=True)
     else:
         st.info("No pre-market data available. Market may be closed or no data for selected tickers.")
 
@@ -2388,16 +2388,16 @@ if active == 'quick_actions':
 
     q_col1, q_col2 = st.columns(2)
     with q_col1:
-        if st.button("🔄 Refresh Data", key="qa_refresh_main", use_container_width=True, type="primary"):
+        if st.button("🔄 Refresh Data", key="qa_refresh_main", width='stretch', type="primary"):
             st.cache_data.clear(); st.rerun()
-        if st.button("📊 Export CSV", key="qa_export_csv_main", use_container_width=True):
+        if st.button("📊 Export CSV", key="qa_export_csv_main", width='stretch'):
             csv = df.to_csv(index=False)
             st.download_button("Download CSV", data=csv, file_name=f"screen_{datetime.now().strftime('%Y%m%d')}.csv", mime="text/csv", key="qa_csv_dl_main")
     with q_col2:
-        if st.button("🌙 Toggle Theme", key="qa_theme_main", use_container_width=True):
+        if st.button("🌙 Toggle Theme", key="qa_theme_main", width='stretch'):
             st.session_state.theme = "light" if st.session_state.theme == "dark" else "dark"
             st.rerun()
-        if st.button("📈 Live Mode", key="qa_live_main", use_container_width=True):
+        if st.button("📈 Live Mode", key="qa_live_main", width='stretch'):
             st.session_state['live_mode'] = not st.session_state.get('live_mode', False)
             st.rerun()
 
@@ -2510,7 +2510,7 @@ if active == 'watchlist':
             sq_avail = [c for c in sq_cols if c in squeeze_candidates.columns]
             st.dataframe(squeeze_candidates[sq_avail].style.format({
                 'current_price': fmt_price, 'target_mean': fmt_price, 'buy_score': fmt_ratio, 'short_pct': lambda x: f"{x:.1f}%"
-            }, na_rep="—"), use_container_width=True, hide_index=True)
+            }, na_rep="—"), width='stretch', hide_index=True)
         else:
             st.info("No high short interest buy candidates found.")
 
@@ -2552,14 +2552,14 @@ if active == 'watchlist':
 
         fig = candlestick_chart(chart_tk, df, strat, iv, inds)
         if fig:
-            st.plotly_chart(fig, use_container_width=True, key="main_chart")
+            st.plotly_chart(fig, width='stretch', key="main_chart")
 
         st.markdown('</div></div>', unsafe_allow_html=True)
 
         # Sector Heatmap below chart (right column)
         st.markdown('<div class="terminal-card"><div class="terminal-card-header"><span class="terminal-card-title">Sector Heatmap</span></div>', unsafe_allow_html=True)
         st.markdown('<div class="terminal-card-body">', unsafe_allow_html=True)
-        st.plotly_chart(treemap(df), use_container_width=True, key="sector_heatmap")
+        st.plotly_chart(treemap(df), width='stretch', key="sector_heatmap")
         st.markdown('</div></div>', unsafe_allow_html=True)
 
     st.markdown("---")
@@ -2600,7 +2600,7 @@ if active == 'watchlist':
     if 'live_change_pct' in avail: fmt['live_change_pct'] = lambda x: f"{x:+.2f}%" if pd.notna(x) else "—"
 
     st.dataframe(filt[avail].style.map(style_sig, subset=['signal']).format(fmt, na_rep="—"),
-                 use_container_width=True, height=400, hide_index=True)
+                 width='stretch', height=400, hide_index=True)
 
     e1, e2, _ = st.columns([1,1,4])
     with e1:
@@ -2618,14 +2618,14 @@ if active == 'compare':
         with p1:
             cp = st.selectbox("Period", ["1mo","3mo","6mo","1y","2y","5y"], index=2, key="cper")
             ci = st.selectbox("Interval", ["1d","1wk","1mo"], index=0, key="cint")
-        st.plotly_chart(comparison_chart(cmp_tks, cp, ci), use_container_width=True, key="compare_chart")
+        st.plotly_chart(comparison_chart(cmp_tks, cp, ci), width='stretch', key="compare_chart")
         ccols = ['ticker','name','signal','current_price','phase','score','rr_ratio','short_pct','buy_score','sell_score']
         cav = [c for c in ccols if c in df.columns]
         cdf = df[df['ticker'].isin(cmp_tks)][cav].set_index('ticker').loc[cmp_tks].reset_index()
         cfmt = {c: fmt_price for c in ['current_price'] if c in cav}
         cfmt.update({c: fmt_ratio for c in ['rr_ratio','score','buy_score','sell_score'] if c in cav})
         if 'short_pct' in cav: cfmt['short_pct'] = lambda x: f"{x:.1f}%" if pd.notna(x) else "—"
-        st.dataframe(cdf.style.map(style_sig, subset=['signal']).format(cfmt, na_rep="—"), use_container_width=True, hide_index=True)
+        st.dataframe(cdf.style.map(style_sig, subset=['signal']).format(cfmt, na_rep="—"), width='stretch', hide_index=True)
 
 # ----- ANALYTICS -----
 if active == 'analytics':
@@ -2639,7 +2639,7 @@ if active == 'analytics':
                                text=pcv.values, textposition='auto'))
         fig.update_layout(template=T['plotly'], height=330, margin=dict(l=0,r=0,t=10,b=0),
                           paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-        st.plotly_chart(fig, use_container_width=True, key="phase_dist")
+        st.plotly_chart(fig, width='stretch', key="phase_dist")
 
     with ar:
         st.markdown('<div class="section-title">Score Distribution</div>', unsafe_allow_html=True)
@@ -2648,7 +2648,7 @@ if active == 'analytics':
         fig.add_trace(go.Histogram(x=df['sell_score'].fillna(0), name='Sell', nbinsx=20, marker_color=T['red'], opacity=0.75))
         fig.update_layout(template=T['plotly'], height=330, barmode='overlay', margin=dict(l=0,r=0,t=10,b=0),
                           paper_bgcolor=T['bg'], font=dict(color=T['bright']), legend=dict(orientation="h", y=1.02, x=1, xanchor="right"))
-        st.plotly_chart(fig, use_container_width=True, key="score_dist")
+        st.plotly_chart(fig, width='stretch', key="score_dist")
 
 # ----- PORTFOLIO -----
 if active == 'portfolio':
@@ -2708,7 +2708,7 @@ if active == 'portfolio':
 
         if portfolio_rows:
             port_df = pd.DataFrame(portfolio_rows)
-            st.dataframe(port_df, use_container_width=True, hide_index=True)
+            st.dataframe(port_df, width='stretch', hide_index=True)
 
             # Summary metrics in styled cards
             total_allocated = sum(float(r['Position $'].replace('$', '').replace(',', '')) for r in portfolio_rows)
@@ -2751,7 +2751,7 @@ if active == 'catalysts':
         sq_avail = [c for c in sq_cols if c in squeeze_candidates.columns]
         st.dataframe(squeeze_candidates[sq_avail].style.format({
             'current_price': fmt_price, 'target_mean': fmt_price, 'buy_score': fmt_ratio, 'short_pct': lambda x: f"{x:.1f}%"
-        }, na_rep="—"), use_container_width=True, hide_index=True)
+        }, na_rep="—"), width='stretch', hide_index=True)
     else:
         st.info("No high short interest buy candidates found.")
 
@@ -2931,7 +2931,7 @@ if active == 'gap_scanner':
 
         st.dataframe(
             gap_df[['ticker', 'gap_type', 'gap_pct', 'prev_close', 'open', 'high', 'low', 'close', 'volume', 'vol_ratio', 'gap_filled']].style.map(style_gap_type, subset=['gap_type']).map(style_gap_filled, subset=['gap_filled']).format(fmt_gap, na_rep="—"),
-            use_container_width=True, height=500, hide_index=True
+            width='stretch', height=500, hide_index=True
         )
     else:
         st.info(f"No gaps found meeting criteria (Min Gap: {gap_min}%, Min Vol Ratio: {gap_vol_min}x)")
@@ -2988,7 +2988,7 @@ if active == 'correlation':
                 paper_bgcolor=T['bg'],
                 font=dict(color=T['bright'], size=10)
             )
-            st.plotly_chart(fig, use_container_width=True, key="corr_matrix")
+            st.plotly_chart(fig, width='stretch', key="corr_matrix")
 
             # Top pairs
             pairs = []
@@ -3008,7 +3008,7 @@ if active == 'correlation':
             ))
             fig_pairs.update_layout(template=T['plotly'], height=400, title="Highest Correlated Pairs",
                                     paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig_pairs, use_container_width=True, key="corr_top_pairs")
+            st.plotly_chart(fig_pairs, width='stretch', key="corr_top_pairs")
         else:
             st.error("Could not compute correlation matrix.")
     else:
@@ -3095,7 +3095,7 @@ if active == 'trade_journal':
 
         st.dataframe(
             disp_df[['ticker', 'direction', 'entry_date', 'exit_date', 'entry_price', 'exit_price', 'shares', 'strategy', 'pnl', 'pnl_pct', 'mae', 'mfe', 'notes']].style.map(style_pnl, subset=['pnl']),
-            use_container_width=True, height=400, hide_index=True
+            width='stretch', height=400, hide_index=True
         )
 
         # P&L chart
@@ -3106,7 +3106,7 @@ if active == 'trade_journal':
         ))
         fig.update_layout(template=T['plotly'], height=300, title="Cumulative P&L",
                           paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-        st.plotly_chart(fig, use_container_width=True, key="trade_pnl_chart")
+        st.plotly_chart(fig, width='stretch', key="trade_pnl_chart")
     else:
         st.info("No trades recorded yet. Add your first trade above!")
 
@@ -3273,7 +3273,7 @@ if active == 'analyst_estimates':
                 analyst_df[['ticker', 'curr_price', 'target_mean', 'target_high', 'target_low', 'upside_pct', 'num_analysts',
                             'eps_current', 'eps_next', 'eps_forward', 'recommendation', 'earnings_date',
                             'upgrades', 'downgrades', 'initiations', 'reiterations']].style.map(style_rec, subset=['recommendation']).map(style_upside, subset=['upside_pct']).format(fmt_an, na_rep="—"),
-                use_container_width=True, height=500, hide_index=True
+                width='stretch', height=500, hide_index=True
             )
 
             # Recommendation trend chart
@@ -3286,7 +3286,7 @@ if active == 'analyst_estimates':
             fig.add_trace(go.Bar(x=trend_data.index, y=trend_data['reiterations'], name='Reiterations', marker_color=T['yellow']))
             fig.update_layout(template=T['plotly'], height=300, barmode='group', title="Analyst Actions (4mo)",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="analyst_trends")
+            st.plotly_chart(fig, width='stretch', key="analyst_trends")
         else:
             st.info("No analyst data available for selected tickers.")
     else:
@@ -3406,7 +3406,7 @@ if active == 'short_interest':
             st.dataframe(
                 short_df[['ticker', 'signal', 'curr_price', 'short_pct', 'short_ratio', 'shares_short',
                           'short_change_pct', 'inst_pct', 'insider_pct']].style.map(style_sig, subset=['signal']).map(style_short, subset=['short_pct']).map(style_change, subset=['short_change_pct']).format(fmt_sh, na_rep="—"),
-                use_container_width=True, height=500, hide_index=True
+                width='stretch', height=500, hide_index=True
             )
 
             # Short squeeze candidates
@@ -3416,7 +3416,7 @@ if active == 'short_interest':
                 st.warning(f"⚠️ {len(squeeze_df)} BUY signals with high short interest (>10%) and days to cover >5!")
                 st.dataframe(
                     squeeze_df[['ticker', 'signal', 'curr_price', 'short_pct', 'short_ratio', 'short_change_pct', 'inst_pct']].style.map(style_sig, subset=['signal']).format(fmt_sh, na_rep="—"),
-                    use_container_width=True, hide_index=True
+                    width='stretch', hide_index=True
                 )
             else:
                 st.info("No BUY signals meet short squeeze criteria (Short >10%, Days to Cover >5).")
@@ -3433,7 +3433,7 @@ if active == 'short_interest':
             fig.update_layout(template=T['plotly'], height=400, title="Short Interest vs Days to Cover",
                               xaxis_title="Short % of Float", yaxis_title="Days to Cover",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="short_scatter")
+            st.plotly_chart(fig, width='stretch', key="short_scatter")
         else:
             st.info("No short interest data available for selected tickers.")
     else:
@@ -3498,13 +3498,13 @@ if active == 'seasonality':
                                   yaxis=dict(title="Avg Return %", gridcolor=T['grid']),
                                   yaxis2=dict(title="Win Rate %", overlaying='y', side='right', range=[0,100], showgrid=False),
                                   paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-                st.plotly_chart(fig, use_container_width=True, key="seasonality_monthly_tab1")
+                st.plotly_chart(fig, width='stretch', key="seasonality_monthly_tab1")
 
                 st.dataframe(monthly[['month_name', 'avg_return', 'volatility', 'win_rate', 'count']].style.format({
                     'avg_return': lambda x: f"{x*100:+.2f}%",
                     'volatility': lambda x: f"{x*100:.2f}%",
                     'win_rate': lambda x: f"{x:.1f}%",
-                }), use_container_width=True, hide_index=True)
+                }), width='stretch', hide_index=True)
 
             elif view == "Weekly":
                 weekly = season_data['weekly'].reset_index()
@@ -3520,7 +3520,7 @@ if active == 'seasonality':
                                   yaxis=dict(title="Avg Return %", gridcolor=T['grid']),
                                   yaxis2=dict(title="Win Rate %", overlaying='y', side='right', range=[0,100], showgrid=False),
                                   paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-                st.plotly_chart(fig, use_container_width=True, key="seasonality_weekly_tab1")
+                st.plotly_chart(fig, width='stretch', key="seasonality_weekly_tab1")
 
             else:  # Day of Week
                 dow = season_data['dow'].reset_index()
@@ -3537,13 +3537,13 @@ if active == 'seasonality':
                                   yaxis=dict(title="Avg Return %", gridcolor=T['grid']),
                                   yaxis2=dict(title="Win Rate %", overlaying='y', side='right', range=[0,100], showgrid=False),
                                   paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-                st.plotly_chart(fig, use_container_width=True, key="seasonality_dow_tab1")
+                st.plotly_chart(fig, width='stretch', key="seasonality_dow_tab1")
 
                 st.dataframe(dow.style.format({
                     'avg_return': lambda x: f"{x*100:+.2f}%",
                     'volatility': lambda x: f"{x*100:.2f}%",
                     'win_rate': lambda x: f"{x:.1f}%",
-                }), use_container_width=True, hide_index=True)
+                }), width='stretch', hide_index=True)
         else:
             st.info(f"Insufficient data for {season_ticker}")
 
@@ -3584,13 +3584,13 @@ if active == 'sector_view':
                               yaxis2=dict(title="vs SPY %", overlaying='y', side='right', showgrid=False),
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']),
                               margin=dict(l=0,r=0,t=30,b=0))
-            st.plotly_chart(fig, use_container_width=True, key="sector_perf_tab1")
+            st.plotly_chart(fig, width='stretch', key="sector_perf_tab1")
 
             # Table
             sector_disp = sector_df.reset_index().rename(columns={'index': 'Sector'})
             sector_disp['return'] = sector_disp['return'].apply(lambda x: f"{x:+.2f}%")
             sector_disp['vs_spy'] = sector_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
-            st.dataframe(sector_disp, use_container_width=True, hide_index=True)
+            st.dataframe(sector_disp, width='stretch', hide_index=True)
 
     with sec_tab2:
         st.markdown("### 🛡️ TIPS ETFs (Inflation-Protected Treasuries)")
@@ -3627,12 +3627,12 @@ if active == 'sector_view':
                               yaxis=dict(title="Return %", gridcolor=T['grid']),
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']),
                               margin=dict(l=0,r=0,t=30,b=0))
-            st.plotly_chart(fig, use_container_width=True, key="tips_perf")
+            st.plotly_chart(fig, width='stretch', key="tips_perf")
 
             tips_disp = tips_df.reset_index().rename(columns={'index': 'ETF'})
             tips_disp['return'] = tips_disp['return'].apply(lambda x: f"{x:+.2f}%")
             tips_disp['price'] = tips_disp['price'].apply(lambda x: f"${x:.2f}")
-            st.dataframe(tips_disp, use_container_width=True, hide_index=True)
+            st.dataframe(tips_disp, width='stretch', hide_index=True)
         else:
             st.info("No TIPS ETF data available.")
 
@@ -3683,13 +3683,13 @@ if active == 'sector_view':
                               yaxis2=dict(title="vs SPY %", overlaying='y', side='right', showgrid=False),
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']),
                               margin=dict(l=0,r=0,t=30,b=0))
-            st.plotly_chart(fig, use_container_width=True, key="macro_perf")
+            st.plotly_chart(fig, width='stretch', key="macro_perf")
 
             macro_disp = macro_df.reset_index().rename(columns={'index': 'Asset Class'})
             macro_disp['return'] = macro_disp['return'].apply(lambda x: f"{x:+.2f}%")
             macro_disp['vs_spy'] = macro_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
             macro_disp['price'] = macro_disp['price'].apply(lambda x: f"${x:.2f}")
-            st.dataframe(macro_disp, use_container_width=True, hide_index=True)
+            st.dataframe(macro_disp, width='stretch', hide_index=True)
         else:
             st.info("No macro ETF data available.")
 
@@ -3751,7 +3751,7 @@ if active == 'sector_view':
                               yaxis2=dict(title="vs SPY %", overlaying='y', side='right', showgrid=False),
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']),
                               margin=dict(l=0,r=0,t=30,b=0))
-            st.plotly_chart(fig, use_container_width=True, key="div_perf")
+            st.plotly_chart(fig, width='stretch', key="div_perf")
 
             # Legend for categories
             st.markdown("""
@@ -3766,7 +3766,7 @@ if active == 'sector_view':
             div_disp['vs_spy'] = div_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
             div_disp['price'] = div_disp['price'].apply(lambda x: f"${x:.2f}")
             div_disp = div_disp[['ETF', 'category', 'return', 'vs_spy', 'price', 'etf']].rename(columns={'etf': 'Ticker'})
-            st.dataframe(div_disp, use_container_width=True, hide_index=True)
+            st.dataframe(div_disp, width='stretch', hide_index=True)
         else:
             st.info("No dividend ETF data available.")
 
@@ -3863,7 +3863,7 @@ if active == 'sector_view':
                 paper_bgcolor=T['bg'],
                 font=dict(color=T['bright'], size=9)
             )
-            st.plotly_chart(fig, use_container_width=True, key="cross_asset_corr")
+            st.plotly_chart(fig, width='stretch', key="cross_asset_corr")
 
             # Top/Bottom correlated pairs with SPY
             if 'S&P 500' in corr_matrix.columns:
@@ -3874,12 +3874,12 @@ if active == 'sector_view':
                 with c1:
                     st.markdown("**Highest Positive Correlation**")
                     high_corr = spy_corr.tail(10)[::-1]
-                    st.dataframe(high_corr.apply(lambda x: f"{x:.2f}").reset_index().rename(columns={'index': 'Asset', 'S&P 500': 'Correlation'}), use_container_width=True, hide_index=True)
+                    st.dataframe(high_corr.apply(lambda x: f"{x:.2f}").reset_index().rename(columns={'index': 'Asset', 'S&P 500': 'Correlation'}), width='stretch', hide_index=True)
 
                 with c2:
                     st.markdown("**Lowest / Negative Correlation**")
                     low_corr = spy_corr.head(10)
-                    st.dataframe(low_corr.apply(lambda x: f"{x:.2f}").reset_index().rename(columns={'index': 'Asset', 'S&P 500': 'Correlation'}), use_container_width=True, hide_index=True)
+                    st.dataframe(low_corr.apply(lambda x: f"{x:.2f}").reset_index().rename(columns={'index': 'Asset', 'S&P 500': 'Correlation'}), width='stretch', hide_index=True)
         else:
             st.error("Could not compute correlation matrix.")
 
@@ -3891,7 +3891,7 @@ if active == 'watchlists':
     wl_cols = st.columns(4)
     for i, (name, criteria) in enumerate(WATCHLIST_GROUPS.items()):
         with wl_cols[i % 4]:
-            if st.button(name, use_container_width=True, key=f"wl_{i}"):
+            if st.button(name, width='stretch', key=f"wl_{i}"):
                 st.session_state['wl_group'] = name
                 st.session_state['wl_criteria'] = criteria
                 st.success(f"Loaded: {name}")
@@ -3938,7 +3938,7 @@ if active == 'watchlists':
             return f'color:{T["yellow"]}'
 
         st.dataframe(wl_df[avail].style.map(style_sig, subset=['signal']).format(wl_fmt, na_rep="—"),
-                     use_container_width=True, height=400, hide_index=True)
+                     width='stretch', height=400, hide_index=True)
     else:
         st.info("Click a watchlist group button above to load filtered results.")
 
@@ -3993,7 +3993,7 @@ if active == 'trade_plan':
         tp_invalidation = st.text_area("Invalidation Condition", height=80, key="tp_inv")
 
         st.markdown("---")
-        if st.button("📋 Generate Trade Plan", type="primary", use_container_width=True, key="tp_gen"):
+        if st.button("📋 Generate Trade Plan", type="primary", width='stretch', key="tp_gen"):
             t2_str = f"{tp_rr2:.2f}" if tp_target2 else "N/A"
             plan = f"""
 TRADE PLAN — {tp_ticker} ({tp_dir})
@@ -4072,7 +4072,7 @@ if active == 'risk_dashboard':
             fig.add_hline(y=risk_max_sec, line_dash="dash", line_color=T['yellow'], annotation_text=f"Limit: {risk_max_sec}%")
             fig.update_layout(template=T['plotly'], height=300, title="Sector Exposure %",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="sector_exposure_risk_tab1")
+            st.plotly_chart(fig, width='stretch', key="sector_exposure_risk_tab1")
 
             # Position table
             pos_disp = pos_df[['ticker', 'sector', 'entry', 'stop', 'shares', 'value', 'pct', 'rr']].copy()
@@ -4081,7 +4081,7 @@ if active == 'risk_dashboard':
             pos_disp['value'] = pos_disp['value'].apply(fmt_price)
             pos_disp['pct'] = pos_disp['pct'].apply(lambda x: f"{x:.1f}%")
             pos_disp['rr'] = pos_disp['rr'].apply(fmt_ratio)
-            st.dataframe(pos_disp, use_container_width=True, hide_index=True)
+            st.dataframe(pos_disp, width='stretch', hide_index=True)
         else:
             st.info("No positions fit risk parameters.")
     else:
@@ -4093,13 +4093,13 @@ if active == 'risk_dashboard':
                           yaxis2=dict(title="vs SPY %", overlaying='y', side='right', showgrid=False),
                           paper_bgcolor=T['bg'], font=dict(color=T['bright']),
                           margin=dict(l=0,r=0,t=30,b=0))
-        st.plotly_chart(fig, use_container_width=True, key="sector_perf_tab2")
+        st.plotly_chart(fig, width='stretch', key="sector_perf_tab2")
 
         # Table
         sector_disp = sector_df.reset_index().rename(columns={'index': 'Sector'})
         sector_disp['return'] = sector_disp['return'].apply(lambda x: f"{x:+.2f}%")
         sector_disp['vs_spy'] = sector_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
-        st.dataframe(sector_disp, use_container_width=True, hide_index=True)
+        st.dataframe(sector_disp, width='stretch', hide_index=True)
 
         if show_corr:
             st.markdown('<div class="section-title">Sector ETF Correlation Matrix</div>', unsafe_allow_html=True)
@@ -4113,7 +4113,7 @@ if active == 'risk_dashboard':
                 ))
                 fig.update_layout(template=T['plotly'], height=500,
                                   paper_bgcolor=T['bg'], font=dict(color=T['bright'], size=10))
-                st.plotly_chart(fig, use_container_width=True, key="sector_corr_tab2")
+                st.plotly_chart(fig, width='stretch', key="sector_corr_tab2")
 
 
 # ----- EARNINGS CALENDAR -----
@@ -4170,7 +4170,7 @@ if active == 'earnings_calendar':
             return ''
 
         st.dataframe(earnings_df[avail].style.map(style_surprise, subset=['avg_surprise_pct']).map(style_consistency, subset=['surprise_consistency']).format(ec_fmt, na_rep="—"),
-                     use_container_width=True, height=500, hide_index=True)
+                     width='stretch', height=500, hide_index=True)
 
         # Summary
         this_week = earnings_df[earnings_df['days_until'] <= 7]
@@ -4242,7 +4242,7 @@ if active == 'market_regime':
         fig.add_hline(y=30, line_dash="dot", line_color=T['red'], annotation_text="High Vol")
         fig.update_layout(template=T['plotly'], height=250,
                           yaxis_title="VIX Level", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-        st.plotly_chart(fig, use_container_width=True, key="vix_term_structure")
+        st.plotly_chart(fig, width='stretch', key="vix_term_structure")
 
         # Yield Curve
         st.markdown('<div class="section-title">Yield Curve (10Y - 2Y)</div>', unsafe_allow_html=True)
@@ -4260,7 +4260,7 @@ if active == 'market_regime':
                    'threshold': {'line': {'color': "white", 'width': 4}, 'thickness': 0.75, 'value': 0}}
         ))
         fig.update_layout(template=T['plotly'], height=250, paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-        st.plotly_chart(fig, use_container_width=True, key="yield_curve_gauge")
+        st.plotly_chart(fig, width='stretch', key="yield_curve_gauge")
 
         # Regime interpretation
         st.markdown('<div class="section-title">Regime Interpretation</div>', unsafe_allow_html=True)
@@ -4373,7 +4373,7 @@ if active == 'insider_congress':
 
         st.dataframe(
             insider_df.sort_values('filing_date', ascending=False)[avail].style.map(style_txn, subset=['transaction']).format(fmt_insider, na_rep="—"),
-            use_container_width=True, height=500, hide_index=True
+            width='stretch', height=500, hide_index=True
         )
 
         # Chart: Insider sentiment by ticker
@@ -4390,7 +4390,7 @@ if active == 'insider_congress':
             ))
             fig.update_layout(template=T['plotly'], height=300, title="Insider Net Buy/Sell Sentiment",
                               xaxis_title="Net Sentiment (Buy - Sell / Total)", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="insider_sentiment")
+            st.plotly_chart(fig, width='stretch', key="insider_sentiment")
     else:
         if 'error' in insider_df.columns:
             st.error(f"Error: {insider_df['error'].iloc[0]}")
@@ -4497,7 +4497,7 @@ if active == 'rating_changes':
 
         st.dataframe(
             rating_df.sort_values('date', ascending=False)[avail].style.map(style_action, subset=['action']).format(fmt_rating, na_rep="—"),
-            use_container_width=True, height=500, hide_index=True
+            width='stretch', height=500, hide_index=True
         )
 
         # Chart: Rating changes over time
@@ -4509,7 +4509,7 @@ if active == 'rating_changes':
                 fig.add_trace(go.Bar(x=daily.index, y=daily[col], name=col, marker_color=color))
             fig.update_layout(template=T['plotly'], height=300, title="Rating Changes Over Time",
                               barmode='stack', paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="rating_timeline")
+            st.plotly_chart(fig, width='stretch', key="rating_timeline")
     else:
         if 'error' in rating_df.columns:
             st.error(f"Error: {rating_df['error'].iloc[0]}")
@@ -4615,7 +4615,7 @@ if active == 'corr_heatmap':
                 paper_bgcolor=T['bg'],
                 font=dict(color=T['bright'], size=10)
             )
-            st.plotly_chart(fig, use_container_width=True, key="corr_heatmap")
+            st.plotly_chart(fig, width='stretch', key="corr_heatmap")
 
             # Top correlated pairs
             st.markdown('<div class="section-title">Highest Correlated Pairs</div>', unsafe_allow_html=True)
@@ -4636,7 +4636,7 @@ if active == 'corr_heatmap':
             ))
             fig_pairs.update_layout(template=T['plotly'], height=400, title="Top 15 Correlated Pairs",
                                     xaxis_title="Correlation", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig_pairs, use_container_width=True, key="corr_top_pairs_hm")
+            st.plotly_chart(fig_pairs, width='stretch', key="corr_top_pairs_hm")
 
             # Diversification suggestion
             st.markdown('<div class="section-title">Diversification Analysis</div>', unsafe_allow_html=True)
@@ -4661,7 +4661,7 @@ if active == 'corr_heatmap':
                     clusters = fcluster(linkage_matrix, t=0.7, criterion='distance')
 
                     cluster_df = pd.DataFrame({'ticker': corr_matrix.columns, 'cluster': clusters})
-                    st.dataframe(cluster_df.sort_values('cluster'), use_container_width=True, hide_index=True)
+                    st.dataframe(cluster_df.sort_values('cluster'), width='stretch', hide_index=True)
                     st.caption("Assets in same cluster move similarly. Pick one from each cluster for diversification.")
                 except ImportError:
                     st.caption("Install scipy for hierarchical clustering: `pip install scipy`")
@@ -4869,7 +4869,7 @@ if active == 'supertrend':
 
         st.dataframe(
             st_df[avail].style.map(style_dir, subset=['direction']).map(style_signal, subset=['buy_signal']).format(fmt_st, na_rep="—"),
-            use_container_width=True, height=600, hide_index=True
+            width='stretch', height=600, hide_index=True
         )
 
         # Export
@@ -4901,7 +4901,7 @@ if active == 'supertrend':
                         'supertrend': fmt_price,
                         'dist_pct': lambda x: f"{x:+.1f}%",
                     }, na_rep="—"),
-                    use_container_width=True, hide_index=True
+                    width='stretch', hide_index=True
                 )
 
         # Chart for selected ticker
@@ -4983,7 +4983,7 @@ if active == 'supertrend':
                         paper_bgcolor=T['bg'], font=dict(color=T['bright']),
                         xaxis=dict(gridcolor=T['grid']), yaxis=dict(gridcolor=T['grid'])
                     )
-                    st.plotly_chart(fig, use_container_width=True, key="st_chart")
+                    st.plotly_chart(fig, width='stretch', key="st_chart")
             except Exception as e:
                 st.error(f"Chart error: {e}")
     else:
@@ -5171,7 +5171,7 @@ if active == 'position_mgmt':
                               title=f"{mgmt_ticker} — {trail_name} Trailing Stop",
                               xaxis_rangeslider_visible=False,
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="trailing_chart")
+            st.plotly_chart(fig, width='stretch', key="trailing_chart")
 
     # Partial Exit Rules
     st.markdown('<div class="section-title">Partial Exit (Scale-Out) Rules</div>', unsafe_allow_html=True)
@@ -5217,7 +5217,7 @@ if active == 'position_mgmt':
                 'Gain %': f"{pct_gain:+.1f}%",
                 'Action': action
             })
-        st.dataframe(pd.DataFrame(scale_data), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(scale_data), width='stretch', hide_index=True)
 
     # Hold Time Estimates
     st.markdown('<div class="section-title">Expected Hold Duration (Historical Phase Statistics)</div>', unsafe_allow_html=True)
@@ -5240,7 +5240,7 @@ if active == 'position_mgmt':
         ]
     }
     hold_df = pd.DataFrame(hold_data)
-    st.dataframe(hold_df, use_container_width=True, hide_index=True)
+    st.dataframe(hold_df, width='stretch', hide_index=True)
 
     # Current phase guidance
     if phase:
@@ -5274,19 +5274,27 @@ if active == 'position_mgmt':
 # ============================================================
 # STOCK DETAIL TAB
 # ============================================================
+def _extract_scalar(val, default='—'):
+    """Extract scalar value from yfinance - handles lists and None"""
+    if val is None:
+        return default
+    if isinstance(val, (list, tuple)):
+        return val[0] if val else default
+    return val
+
 def get_stock_data(ticker):
     """Get comprehensive stock data for a ticker"""
     try:
         ticker_obj = yf.Ticker(ticker)
         info = ticker_obj.info
 
-        # Basic info
-        current_price = info.get('currentPrice', info.get('regularMarketPrice', '—'))
-        prev_close = info.get('previousClose', '—')
-        day_range = info.get('dayRange', '—')
-        market_cap = info.get('marketCap', '—')
-        pe_ratio = info.get('trailingPE', '—')
-        eps = info.get('trailingEps', '—')
+        # Basic info - handle yfinance returning lists
+        current_price = _extract_scalar(info.get('currentPrice') or info.get('regularMarketPrice'))
+        prev_close = _extract_scalar(info.get('previousClose'))
+        day_range = _extract_scalar(info.get('dayRange'))
+        market_cap = _extract_scalar(info.get('marketCap'))
+        pe_ratio = _extract_scalar(info.get('trailingPE'))
+        eps = _extract_scalar(info.get('trailingEps'))
 
         # Sentiment (derived from screener data)
         stock_signal = df[df['ticker'] == ticker].iloc[0] if ticker in df['ticker'].values else None
@@ -5306,33 +5314,34 @@ def get_stock_data(ticker):
         volume_ratio = stock_signal.get('volume_ratio') if stock_signal is not None and 'volume_ratio' in stock_signal else '—'
 
         # Fundamental metrics
-        revenue_qoq = info.get('revenueQoqGrowth', '—')
-        revenue_yoy = info.get('revenueYoYGrowth', '—')
-        gross_margin = info.get('grossMargin', '—')
-        operating_margin = info.get('operatingMargin', '—')
-        profit_margin = info.get('profitMargin', '—')
+        revenue_qoq = _extract_scalar(info.get('revenueQoqGrowth'))
+        revenue_yoy = _extract_scalar(info.get('revenueYoYGrowth'))
+        gross_margin = _extract_scalar(info.get('grossMargin'))
+        operating_margin = _extract_scalar(info.get('operatingMargin'))
+        profit_margin = _extract_scalar(info.get('profitMargin'))
 
         # Analyst estimates
-        target_mean = info.get('targetMeanPrice', '—')
-        target_median = info.get('targetMedianPrice', '—')
-        target_high = info.get('targetHighPrice', '—')
-        target_low = info.get('targetLowPrice', '—')
-        num_analysts = info.get('numberOfAnalystEstimates', '—')
-        recommendation = info.get('recommendationMean', 'N/A')
+        target_mean = _extract_scalar(info.get('targetMeanPrice'))
+        target_median = _extract_scalar(info.get('targetMedianPrice'))
+        target_high = _extract_scalar(info.get('targetHighPrice'))
+        target_low = _extract_scalar(info.get('targetLowPrice'))
+        num_analysts = _extract_scalar(info.get('numberOfAnalystEstimates'))
+        recommendation = _extract_scalar(info.get('recommendationMean'), 'N/A')
 
         # Short interest
-        short_pct = info.get('shortPercentOfFloat', 0) * 100 if info.get('shortPercentOfFloat') else 0
-        short_ratio = info.get('shortRatio', '—')
+        short_pct_raw = _extract_scalar(info.get('shortPercentOfFloat'))
+        short_pct = short_pct_raw * 100 if isinstance(short_pct_raw, (int, float)) and short_pct_raw else 0
+        short_ratio = _extract_scalar(info.get('shortRatio'))
 
         # Earnings
-        earnings_date = info.get('earningsDate')
+        earnings_date = _extract_scalar(info.get('earningsDate'))
         if earnings_date and hasattr(earnings_date, 'strftime'):
             earnings_date = earnings_date.strftime('%Y-%m-%d')
 
         # Company info
-        name = info.get('shortName', info.get('longName', '—'))
-        sector = info.get('sector', 'Unknown')
-        industry = info.get('industry', '—')
+        name = _extract_scalar(info.get('shortName') or info.get('longName'))
+        sector = _extract_scalar(info.get('sector'), 'Unknown')
+        industry = _extract_scalar(info.get('industry'))
 
         return {
             'ticker': ticker,
@@ -5361,7 +5370,8 @@ def get_stock_data(ticker):
             'short_pct': short_pct,
             'short_ratio': short_ratio,
             'earnings_date': earnings_date,
-            'name': name,
+            'sector': sector,
+            'industry': industry,
             'sector': sector,
             'industry': industry
         }
@@ -5511,7 +5521,7 @@ if active == 'stock_detail':
                         hovermode='x unified',
                         legend=dict(orientation="h", y=1.02, x=1, xanchor="right")
                     )
-                    st.plotly_chart(fig, use_container_width=True, key="stock_detail_chart")
+                    st.plotly_chart(fig, width='stretch', key="stock_detail_chart")
 
                     # Volume subchart
                     if 'Volume' in price_chart.columns:
@@ -5532,7 +5542,7 @@ if active == 'stock_detail':
                             yaxis=dict(gridcolor=T['grid'], visible=False),
                             showlegend=False
                         )
-                        st.plotly_chart(fig_vol, use_container_width=True, key="stock_detail_vol")
+                        st.plotly_chart(fig_vol, width='stretch', key="stock_detail_vol")
 
                 # Fundamentals section
                 st.markdown("### 📊 Fundamentals")
@@ -5688,14 +5698,14 @@ if active == 'perf_attribution':
             fig.update_layout(template=T['plotly'], height=400,
                               title="Sector Contribution to Return", xaxis_title="Contribution %",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="perf_attr_sector")
+            st.plotly_chart(fig, width='stretch', key="perf_attr_sector")
 
             # Sector table
             st.dataframe(sec_df[['weight', 'return', 'contribution']].style.format({
                 'weight': lambda x: f"{x:.1%}",
                 'return': lambda x: f"{x*100:+.2f}%",
                 'contribution': lambda x: f"{x*100:+.2f}%"
-            }), use_container_width=True)
+            }), width='stretch')
 
         # Beta exposure
         betas = attr.get('betas', {})
@@ -5713,7 +5723,7 @@ if active == 'perf_attribution':
             fig.add_hline(y=1, line_dash="dash", line_color=T['blue'], annotation_text="Market Beta = 1")
             fig.update_layout(template=T['plotly'], height=300,
                               title="Market Beta by Position", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="perf_attr_beta")
+            st.plotly_chart(fig, width='stretch', key="perf_attr_beta")
 
         st.metric("Portfolio Return", f"{attr['port_ret']*100:+.2f}%")
     else:
@@ -5816,7 +5826,7 @@ if active == 'alerts':
 
             st.dataframe(
                 alert_df[avail].style.map(style_triggered, subset=['triggered']).map(style_enabled, subset=['enabled']).format({'value': lambda x: f"{x:.2f}" if pd.notna(x) else "—"}, na_rep="—"),
-                use_container_width=True, hide_index=True
+                width='stretch', hide_index=True
             )
 
             # Clear triggered
@@ -6112,7 +6122,7 @@ if active == 'options_flow':
                           annotation_text=f"Spot: {opt_data['spot']:.2f}")
             fig.update_layout(template=T['plotly'], height=400, barmode='overlay',
                               title="Options Volume by Strike", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="opt_vol_strike")
+            st.plotly_chart(fig, width='stretch', key="opt_vol_strike")
 
         # IV Smile (if available)
         if 'impliedVolatility' in calls.columns and 'impliedVolatility' in puts.columns:
@@ -6134,7 +6144,7 @@ if active == 'options_flow':
             fig.update_layout(template=T['plotly'], height=350,
                               title="IV Smile", yaxis_title="Implied Volatility %",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="opt_iv_smile")
+            st.plotly_chart(fig, width='stretch', key="opt_iv_smile")
 
         # Unusual Activity (high volume/OI ratio)
         st.markdown("### 🔍 Unusual Activity (Volume/OI > 2)")
@@ -6152,7 +6162,7 @@ if active == 'options_flow':
                 st.dataframe(unusual_calls[avail].style.format({
                     'lastPrice': lambda x: f"${x:.2f}", 'vol_oi': lambda x: f"{x:.1f}",
                     'impliedVolatility': lambda x: f"{x*100:.1f}%"
-                }, na_rep="—"), use_container_width=True, hide_index=True)
+                }, na_rep="—"), width='stretch', hide_index=True)
 
             if not unusual_puts.empty:
                 st.markdown("**Unusual Put Activity**")
@@ -6161,7 +6171,7 @@ if active == 'options_flow':
                 st.dataframe(unusual_puts[avail].style.format({
                     'lastPrice': lambda x: f"${x:.2f}", 'vol_oi': lambda x: f"{x:.1f}",
                     'impliedVolatility': lambda x: f"{x*100:.1f}%"
-                }, na_rep="—"), use_container_width=True, hide_index=True)
+                }, na_rep="—"), width='stretch', hide_index=True)
     else:
         st.info("No options data available for this ticker. Some tickers may not have listed options.")
 
@@ -6224,7 +6234,7 @@ if active == 'news_sentiment':
 
             st.dataframe(sent_df.style.map(sentiment_color, subset=['avg_sentiment']).format({
                 'avg_sentiment': lambda x: f"{x:+.3f}"
-            }, na_rep="—"), use_container_width=True)
+            }, na_rep="—"), width='stretch')
 
             # Sentiment chart
             fig = go.Figure()
@@ -6241,7 +6251,7 @@ if active == 'news_sentiment':
             fig.update_layout(template=T['plotly'], height=400,
                               title="News Sentiment Score", yaxis_title="Polarity (-1 to +1)",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="news_sent_chart")
+            st.plotly_chart(fig, width='stretch', key="news_sent_chart")
         else:
             st.info("No news data or textblob not installed. Install with: `pip install textblob`")
     else:
@@ -6343,7 +6353,7 @@ if active == 'monte_carlo':
             fig.update_layout(template=T['plotly'], height=400,
                               title=f"{mc_ticker} - Return Distribution ({mc_days}d, {mc_sims} sims)",
                               xaxis_title="Return %", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="mc_dist")
+            st.plotly_chart(fig, width='stretch', key="mc_dist")
 
             # Sample paths
             paths = mc_result['paths'][:20]  # Show first 20 paths
@@ -6358,7 +6368,7 @@ if active == 'monte_carlo':
             fig.update_layout(template=T['plotly'], height=350,
                               title="Sample Price Paths", xaxis_title="Days", yaxis_title="Price",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="mc_paths")
+            st.plotly_chart(fig, width='stretch', key="mc_paths")
         else:
             st.error("Could not run simulation. Try different parameters.")
 
@@ -6453,7 +6463,7 @@ if active == 'backtest':
         ))
         fig.update_layout(template=T['plotly'], height=350,
                           title="Equity Curve", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-        st.plotly_chart(fig, use_container_width=True, key="bt_equity")
+        st.plotly_chart(fig, width='stretch', key="bt_equity")
 
         st.info("Note: This is a demonstration. Real backtesting requires point-in-time data, survivorship bias correction, transaction costs, and walk-forward validation.")
 
@@ -6550,7 +6560,7 @@ if active == 'risk_analytics':
         fig.update_layout(template=T['plotly'], height=400,
                           title=f"Portfolio Return Distribution ({risk_horizon}d Horizon)",
                           xaxis_title="Return %", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-        st.plotly_chart(fig, use_container_width=True, key="var_dist")
+        st.plotly_chart(fig, width='stretch', key="var_dist")
 
         # Stress scenarios
         st.markdown("### 🧪 Stress Scenarios")
@@ -6571,7 +6581,7 @@ if active == 'risk_analytics':
             stress_results.append({'Scenario': name, 'Portfolio Impact': f"{port_shock*100:+.1f}%", 'Est. Loss': f"${loss:,.0f}"})
 
         stress_df = pd.DataFrame(stress_results)
-        st.dataframe(stress_df, use_container_width=True, hide_index=True)
+        st.dataframe(stress_df, width='stretch', hide_index=True)
     else:
         st.info("Need at least 2 tickers with sufficient history for VaR calculation.")
 
@@ -6640,7 +6650,7 @@ if active == 'corr_regimes':
                               title=f"Rolling {rolling_window}-Day Average Correlation",
                               yaxis_title="Correlation", yaxis_range=[-0.2, 1.1],
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="cr_rolling")
+            st.plotly_chart(fig, width='stretch', key="cr_rolling")
 
             # Individual pairs
             st.markdown("### Individual Pair Correlations")
@@ -6656,7 +6666,7 @@ if active == 'corr_regimes':
                     fig.update_layout(template=T['plotly'], height=200,
                                       title=col, yaxis_title="Corr", yaxis_range=[-0.5, 1],
                                       paper_bgcolor=T['bg'], font=dict(color=T['bright'], size=9))
-                    st.plotly_chart(fig, use_container_width=True, key=f"cr_pair_{col}")
+                    st.plotly_chart(fig, width='stretch', key=f"cr_pair_{col}")
 
             # Current regime
             latest = rolling_df['Avg_Corr'].iloc[-1]
@@ -6763,7 +6773,7 @@ if active == 'earnings_analysis':
                 'day0_ret': lambda x: f"{x:+.2f}%",
                 'post_10d_ret': lambda x: f"{x:+.2f}%",
                 'total_20d': lambda x: f"{x:+.2f}%"
-            }), use_container_width=True, hide_index=True)
+            }), width='stretch', hide_index=True)
 
             # Chart
             fig = go.Figure()
@@ -6773,7 +6783,7 @@ if active == 'earnings_analysis':
             fig.update_layout(template=T['plotly'], height=400, barmode='group',
                               title=f"{earn_ticker} - Earnings Price Action", yaxis_title="Return %",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="ea_chart")
+            st.plotly_chart(fig, width='stretch', key="ea_chart")
 
             # Surprise analysis (if available)
             st.markdown("### 📊 Surprise History")
@@ -6852,12 +6862,12 @@ if active == 'futures_crypto':
             fig.update_layout(template=T['plotly'], height=400,
                               title=f"Futures Performance ({fut_period})", yaxis_title="Return %",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="fut_chart")
+            st.plotly_chart(fig, width='stretch', key="fut_chart")
 
             fut_disp = fut_df.reset_index().rename(columns={'index': 'Contract'})
             fut_disp['return'] = fut_disp['return'].apply(lambda x: f"{x:+.2f}%")
             fut_disp['price'] = fut_disp['price'].apply(lambda x: f"${x:,.2f}")
-            st.dataframe(fut_disp, use_container_width=True, hide_index=True)
+            st.dataframe(fut_disp, width='stretch', hide_index=True)
 
             # Overnight gap check
             st.markdown("### 🌙 Overnight Session")
@@ -6896,12 +6906,12 @@ if active == 'futures_crypto':
             fig.update_layout(template=T['plotly'], height=350,
                               title=f"Crypto Performance ({crypto_period})", yaxis_title="Return %",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="crypto_chart")
+            st.plotly_chart(fig, width='stretch', key="crypto_chart")
 
             crypto_disp = crypto_df.reset_index().rename(columns={'index': 'Asset'})
             crypto_disp['return'] = crypto_disp['return'].apply(lambda x: f"{x:+.2f}%")
             crypto_disp['price'] = crypto_disp['price'].apply(lambda x: f"${x:,.2f}")
-            st.dataframe(crypto_disp, use_container_width=True, hide_index=True)
+            st.dataframe(crypto_disp, width='stretch', hide_index=True)
 
             # BTC correlation with SPY
             st.markdown("### ₿ BTC vs SPY Correlation")
@@ -7228,14 +7238,14 @@ if active == 'portfolio_opt':
         fig.update_layout(template=T['plotly'], height=400,
                           title="Optimal Weights", xaxis_title="Weight %",
                           paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-        st.plotly_chart(fig, use_container_width=True, key="opt_weights_chart")
+        st.plotly_chart(fig, width='stretch', key="opt_weights_chart")
 
         # Weights table
         w_disp = weights[weights > 0.001].sort_values(ascending=False).reset_index()
         w_disp.columns = ['Ticker', 'Weight']
         w_disp['Weight'] = w_disp['Weight'].apply(lambda x: f"{x*100:.2f}%")
         w_disp['$ Value'] = w_disp['Weight'].apply(lambda x: f"${float(x.strip('%'))/100 * 100000:,.0f}")  # Assume $100k
-        st.dataframe(w_disp, use_container_width=True, hide_index=True)
+        st.dataframe(w_disp, width='stretch', hide_index=True)
 
         # Risk contribution
         mu, cov = get_returns_matrix(opt_tickers, opt_lookback)
@@ -7256,7 +7266,7 @@ if active == 'portfolio_opt':
             fig.update_layout(template=T['plotly'], height=300,
                               title="Risk Contribution (TRC %)", xaxis_title="% of Total Risk",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="opt_risk_contrib")
+            st.plotly_chart(fig, width='stretch', key="opt_risk_contrib")
 
         # Export
         if st.button("📥 Export Weights CSV", key="opt_export"):
@@ -7385,7 +7395,7 @@ if active == 'factor_models':
             ))
             fig.update_layout(template=T['plotly'], height=350, title="Factor Correlations",
                               paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="fm_factor_corr")
+            st.plotly_chart(fig, width='stretch', key="fm_factor_corr")
 
             # Factor stats
             st.markdown("### 📈 Factor Statistics (Annualized)")
@@ -7400,7 +7410,7 @@ if active == 'factor_models':
                 'Mean': lambda x: f"{x*100:+.2f}%",
                 'Vol': lambda x: f"{x*100:.2f}%",
                 'Sharpe': lambda x: f"{x:.2f}"
-            }), use_container_width=True)
+            }), width='stretch')
 
             # Run regressions
             with st.spinner("Running factor regressions..."):
@@ -7436,7 +7446,7 @@ if active == 'factor_models':
 
                 st.dataframe(
                     alpha_df.style.map(alpha_style, subset=['Alpha']).format(fmt_cols, na_rep="—"),
-                    use_container_width=True, hide_index=True
+                    width='stretch', hide_index=True
                 )
 
                 # Alpha chart
@@ -7452,7 +7462,7 @@ if active == 'factor_models':
                 fig.update_layout(template=T['plotly'], height=400,
                                   title="Annualized Alpha by Ticker", yaxis_title="Alpha %",
                                   paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-                st.plotly_chart(fig, use_container_width=True, key="fm_alpha_chart")
+                st.plotly_chart(fig, width='stretch', key="fm_alpha_chart")
 
                 # Factor exposure heatmap
                 st.markdown("### 🔥 Factor Exposure Heatmap")
@@ -7470,7 +7480,7 @@ if active == 'factor_models':
                 ))
                 fig.update_layout(template=T['plotly'], height=max(400, len(fm_tickers) * 25),
                                   title="Factor Betas", paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-                st.plotly_chart(fig, use_container_width=True, key="fm_beta_heatmap")
+                st.plotly_chart(fig, width='stretch', key="fm_beta_heatmap")
 
                 # Portfolio factor exposure
                 if len(fm_tickers) > 1:
@@ -7501,7 +7511,7 @@ if active == 'factor_models':
                         fig.update_layout(template=T['plotly'], height=300,
                                           title="Factor Contribution to Return", xaxis_title="Contribution %",
                                           paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-                        st.plotly_chart(fig, use_container_width=True, key="fm_factor_contrib")
+                        st.plotly_chart(fig, width='stretch', key="fm_factor_contrib")
 
             else:
                 st.info("Insufficient data for factor regressions.")
@@ -7543,7 +7553,7 @@ if active == 'execution_engine':
             max_chase = st.slider("Max Chase Above Pivot (%)", 1.0, 5.0, 3.0, step=0.5, key="exec_max_chase")
             volume_pace = st.slider("Volume Pace Threshold (x avg)", 1.0, 2.0, 1.4, step=0.1, key="exec_vol_pace")
 
-            if st.button("🔄 Reinitialize Engine", use_container_width=True, key="reinit_engine"):
+            if st.button("🔄 Reinitialize Engine", width='stretch', key="reinit_engine"):
                 st.session_state.execution_engine = ExecutionEngine(
                     account_equity=account_equity,
                     max_positions=max_positions,
@@ -7624,7 +7634,7 @@ if active == 'execution_engine':
                     lambda x: 'background-color: #3fb9502e; color: #3fb950' if x == "✅" else ('background-color: #f851492e; color: #f85149' if x == "❌" else ''),
                     subset=['Partial', 'BE']
                 ),
-                use_container_width=True,
+                width='stretch',
                 hide_index=True
             )
 
@@ -7721,7 +7731,7 @@ if active == 'execution_engine':
                                 fig.add_hline(y=0, line_dash="dash", line_color=T['text'])
                                 fig.update_layout(template=T['plotly'], height=250, title="Distance to Sell Triggers (%)",
                                                   paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-                                st.plotly_chart(fig, use_container_width=True, key=f"sell_dist_{ticker}")
+                                st.plotly_chart(fig, width='stretch', key=f"sell_dist_{ticker}")
                     except Exception as e:
                         st.warning(f"Could not analyze {ticker}: {e}")
 
@@ -7769,7 +7779,7 @@ if active == 'execution_engine':
                     price_data_dict[ticker] = price_data
 
             # Process signals through execution engine
-            if st.button("⚡ Execute Signal Processing", type="primary", use_container_width=True, key="exec_process"):
+            if st.button("⚡ Execute Signal Processing", type="primary", width='stretch', key="exec_process"):
                 with st.spinner("Processing signals through Execution Engine..."):
                     exec_signals = engine.process_signals(
                         signals=signals,

@@ -12,10 +12,10 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from core.config import settings
 from core.database import init_db, close_db, get_db
-from screening.sell_engine import create_sell_engine
-from screening.buy_trigger import create_buy_trigger_engine
-from screening.signal_engine import score_buy_signal
-from screening.phase_indicators import classify_phase, calculate_relative_strength
+# from src.screening.sell_engine import create_sell_engine
+from src.screening.buy_trigger import create_buy_trigger_engine
+from nandamuri_shared.screening.signal_engine import score_buy_signal
+from nandamuri_shared.screening.phase_indicators import classify_phase, calculate_relative_strength
 import pandas as pd
 import json
 from pathlib import Path
@@ -615,7 +615,7 @@ async def get_open_paper_trades():
 @app.get("/api/v1/sell/exit-signals")
 async def get_exit_signals(db=Depends(get_db)):
     """Get all sell exit signals for open positions using the state-tracked sell engine."""
-    from screening.sell_engine import create_sell_engine
+    # from screening.sell_engine import create_sell_engine
     from models.sql import Stock
 
     sell_engine = create_sell_engine(db)
@@ -645,7 +645,7 @@ async def get_exit_signals(db=Depends(get_db)):
 @app.post("/api/v1/sell/exit-signals/{ticker}")
 async def get_exit_signal_for_ticker(ticker: str, db=Depends(get_db)):
     """Get sell exit signals for a specific ticker."""
-    from screening.sell_engine import create_sell_engine
+    # from screening.sell_engine import create_sell_engine
 
     sell_engine = create_sell_engine(db)
     actions = sell_engine.analyze_exit_rules(ticker)

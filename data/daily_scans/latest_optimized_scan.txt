@@ -1,17 +1,17 @@
 ================================================================================
 OPTIMIZED FULL MARKET SCAN - ALL US STOCKS
 Scan Date: 2026-12-04
-Generated: 2026-12-04 14:12:13
+Generated: 2026-12-04 23:32:34
 ================================================================================
 
 SCANNING STATISTICS
 --------------------------------------------------------------------------------
 Total Universe: 303 stocks
 Analyzed: 273 stocks
-Processing Time: 2.6 minutes
-Actual TPS: 1.96
+Processing Time: 2.5 minutes
+Actual TPS: 1.98
 🟡 Error Rate: 3.63%
-🟢 Buy Signals: 80
+🟢 Buy Signals: 79
 🔴 Sell Signals: 51
 
 
@@ -43,7 +43,7 @@ Interpretation:
 
 
 ================================================================================
-🟢 TOP BUY SIGNALS (Score >= 70) - 80 Total
+🟢 TOP BUY SIGNALS (Score >= 70) - 79 Total
 ================================================================================
 
 
@@ -1697,12 +1697,12 @@ Overall Assessment:
 
 
 ================================================================================
-ADDITIONAL BUYS (30 more)
+ADDITIONAL BUYS (29 more)
 ================================================================================
 
 MSCI, HLT, MAR, CAH, NSC, CL, TMO, LIN, GRMN, MSI
 ACN, MTD, J, SIRI, NDAQ, DAL, JNJ, TRV, WTW, BLK
-VRTX, PSA, PYPL, PYPL, AMZN, PTC, PPG, KMI, SPG, PGR
+VRTX, PSA, PYPL, PYPL, PTC, PPG, KMI, SPG, PGR
 
 
 ================================================================================

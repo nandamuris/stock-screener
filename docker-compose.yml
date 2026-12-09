@@ -10,7 +10,7 @@ services:
       POSTGRES_USER: screener
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
-      - ${EXTERNAL_DRIVE_PATH:-/Volumes/External}/stock-screener/postgres:/var/lib/postgresql/data
+      - ./docker-data/postgres:/var/lib/postgresql/data
       - ./react-fastapi-app/backend/init-scripts:/docker-entrypoint-initdb.d:ro
     ports:
       - "5432:5432"
@@ -26,7 +26,7 @@ services:
     container_name: stock-screener-redis
     command: redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy allkeys-lru
     volumes:
-      - ${EXTERNAL_DRIVE_PATH:-/Volumes/External}/stock-screener/redis:/data
+      - ./docker-data/redis:/data
     ports:
       - "6379:6379"
     healthcheck:
@@ -47,12 +47,13 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app
+      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
     ports:
-      - "8501:8501"
+      - "8502:8501"
     volumes:
       - ./streamlit-app:/app
       - ./shared:/app/shared
+      - ./data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -72,12 +73,13 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
       - JWT_SECRET=${JWT_SECRET}
-      - PYTHONPATH=/app
+      - PYTHONPATH=/app:/app/shared/src
     ports:
       - "8001:8000"
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -96,11 +98,12 @@ services:
       - REDIS_URL=${REDIS_URL}
       - NTFY_TOPIC=${NTFY_TOPIC}
       - NTFY_SERVER=${NTFY_SERVER}
-      - PYTHONPATH=/app:/app/shared/src
+      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
       - ACCOUNT_EQUITY=${ACCOUNT_EQUITY:-100000}
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
       - ./data:/app/data
     depends_on:
       postgres:
@@ -118,10 +121,11 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app:/app/shared/src
+      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
       - ./data:/app/data
     depends_on:
       postgres:
@@ -139,10 +143,11 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app:/app/shared/src
+      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
       - ./data:/app/data
     depends_on:
       postgres:
@@ -161,10 +166,11 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-      - PYTHONPATH=/app:/app/shared/src
+      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
+      - ./data:/app/data
       - ./data:/app/data
     depends_on:
       postgres:

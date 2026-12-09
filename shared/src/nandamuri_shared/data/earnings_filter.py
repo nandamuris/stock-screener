@@ -99,7 +99,14 @@ class EarningsFilter:
                 'allow_trade': True
             }
 
-        days_to_earnings = (earnings_date - reference_date).days
+        # Handle timezone comparison safely
+        try:
+            if hasattr(earnings_date, 'tzinfo') and earnings_date.tzinfo is not None:
+                if reference_date.tzinfo is None:
+                    earnings_date = earnings_date.replace(tzinfo=None)
+            days_to_earnings = (earnings_date - reference_date).days
+        except Exception:
+            days_to_earnings = 999
 
         # Check if earnings is within blackout window (before or after)
         if abs(days_to_earnings) <= self.blackout_days:
