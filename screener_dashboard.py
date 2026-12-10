@@ -14,6 +14,19 @@ import json
 import os
 from pathlib import Path
 
+# Import new engine modules
+try:
+    from shared.src.nandamuri_shared.screening.streamlit_integration import (
+        render_engine_tabs,
+        render_active_engine_section,
+        ENGINE_AVAILABLE,
+        IMPORT_ERROR,
+    )
+    ENGINE_AVAILABLE = True
+except ImportError as e:
+    ENGINE_AVAILABLE = False
+    IMPORT_ERROR = str(e)
+
 # Page config
 st.set_page_config(
     page_title="Minervini Screener Dashboard",
@@ -238,7 +251,22 @@ if df is not None:
     st.divider()
 
     # ========== TABS ==========
-    tab1, tab2, tab3, tab4 = st.tabs(["📊 Signals Table", "📈 Charts", "🎯 Phase Analysis", "⚙️ Criteria Breakdown"])
+    # Get watchlist tickers for engine tabs
+    watchlist_tickers = df['ticker'].tolist() if 'ticker' in df.columns else []
+
+    # Get engine sections if available
+    if ENGINE_AVAILABLE:
+        engine_sections = render_engine_tabs(T={}, df=df)  # T dict for colors, can be empty
+    else:
+        engine_sections = []
+
+    # Build tab list with engine sections
+    tab_names = ["📊 Signals Table", "📈 Charts", "🎯 Phase Analysis", "⚙️ Criteria Breakdown"]
+    for name, _ in engine_sections:
+        tab_names.append(name)
+
+    tabs = st.tabs(tab_names)
+    tab1, tab2, tab3, tab4 = tabs[0], tabs[1], tabs[2], tabs[3]
 
     with tab1:
         display_cols = ['ticker', 'price', 'phase', 'passed', 'rs_rating', 'stop_loss', 'target', 'rr_ratio', 'signal']
@@ -427,6 +455,35 @@ else:
         sample.to_csv(output_dir / f"scan_{datetime.now().strftime('%Y%m%d')}.csv", index=False)
         st.success(f"Sample data saved to {output_dir}")
         st.rerun()
+
+# ========== ENGINE TABS (New Advanced Modules) ==========
+if ENGINE_AVAILABLE and df is not None:
+    st.divider()
+    st.subheader("🚀 Advanced Engine Modules")
+
+    # Color theme dict for engine tabs
+    T = {
+        'green': '#2ea043',
+        'yellow': '#d29922',
+        'red': '#f85149',
+        'blue': '#58a6ff',
+        'purple': '#a371f7',
+        'bright': '#e6edf3',
+        'bg': '#0d1117',
+        'plotly': 'plotly_dark',
+    }
+
+    # Render each engine tab in an expander
+    for section_name, section_key in engine_sections:
+        with st.expander(section_name, expanded=False):
+            render_active_engine_section(T, df, section_key, watchlist_tickers)
+elif ENGINE_AVAILABLE and df is None:
+    st.info("📊 Advanced engine modules available — run a scan to activate them")
+
+if not ENGINE_AVAILABLE:
+    st.divider()
+    st.warning(f"⚠️ Advanced engine modules not available: {IMPORT_ERROR}")
+    st.caption("Ensure `shared/src/nandamuri_shared` is in your Python path")
 
 st.divider()
 st.caption("📈 Minervini Trend Template Screener Dashboard | Not financial advice")

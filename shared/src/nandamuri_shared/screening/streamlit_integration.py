@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any
 
 # Import engine modules
+IMPORT_ERROR = None
 try:
     from nandamuri_shared.screening.phase_indicators import (
         get_multi_timeframe_phase,
@@ -48,7 +49,7 @@ try:
     from nandamuri_shared.data.fetcher import YahooFinanceFetcher
     from nandamuri_shared.data.fundamentals_fetcher import fetch_quarterly_financials, analyze_fundamentals_for_signal
     from nandamuri_shared.screening.phase_indicators import (
-        calculate_relative_stristance,
+        calculate_relative_strength,
         calculate_sma,
         detect_vcp_pattern,
     )
@@ -787,7 +788,7 @@ def render_engine_tabs(T, df):
         ("🏭 Sector Relative Strength", "sector_rs"),
         ("🌍 Macro Regime Dashboard", "macro_regime"),
         ("🎯 Adaptive Thresholds", "adaptive_thresholds"),
-        ("🧪 Walk-Forward Backtest", "backtest"),
+        ("🧪 Walk-Forward Backtest", "backtest_engine"),
     ]
 
     return ENGINE_SECTIONS
@@ -803,5 +804,5 @@ def render_active_engine_section(T, df, active_section, watchlist_tickers):
         render_macro_regime_tab(T)
     elif active_section == 'adaptive_thresholds':
         render_adaptive_thresholds_tab(T, df, watchlist_tickers)
-    elif active_section == 'backtest':
+    elif active_section in ('backtest', 'backtest_engine'):
         render_backtest_tab(T)

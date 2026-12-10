@@ -20,6 +20,19 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent / "shared" / "src"))
 from nandamuri_shared.data.lazy_fetchers import *
 
+# Import new engine modules
+try:
+    from nandamuri_shared.screening.streamlit_integration import (
+        render_engine_tabs,
+        render_active_engine_section,
+        ENGINE_AVAILABLE,
+        IMPORT_ERROR,
+    )
+    ENGINE_AVAILABLE = True
+except ImportError as e:
+    ENGINE_AVAILABLE = False
+    IMPORT_ERROR = str(e)
+
 # Optional PDF support
 try:
     from fpdf import FPDF
@@ -2244,6 +2257,12 @@ TERMINAL_SECTIONS = [
     ("🎯 Portfolio Opt", "portfolio_opt"),
     ("📐 Factor Models", "factor_models"),
     ("🎯 Trade Workflow", "trade_workflow"),
+    # NEW: Advanced Engine Modules
+    ("📊 Multi-Timeframe Phase", "multiframe_phase"),
+    ("🏭 Sector Relative Strength", "sector_rs"),
+    ("🌍 Macro Regime Dashboard", "macro_regime"),
+    ("🎯 Adaptive Thresholds", "adaptive_thresholds"),
+    ("🧪 Walk-Forward Backtest", "backtest_engine"),
 ]
 
 # Initialize active section
@@ -2309,7 +2328,8 @@ with st.sidebar:
         "📊 Core Analysis": ["pre_market", "watchlist", "compare", "analytics", "portfolio", "catalysts", "news", "gap_scanner", "correlation", "trade_journal", "quick_actions"],
         "📈 Market Data": ["econ_calendar", "analyst_estimates", "short_interest", "seasonality", "sector_view", "watchlists", "earnings_calendar", "market_regime"],
         "🔍 Research": ["insider_congress", "rating_changes", "corr_heatmap", "supertrend", "position_mgmt", "stock_detail", "perf_attribution", "alerts", "options_flow", "news_sentiment"],
-        "🧪 Quantitative": ["monte_carlo", "backtest", "risk_analytics", "corr_regimes", "earnings_analysis", "futures_crypto"],
+        "🧪 Quantitative": ["monte_carlo", "backtest", "risk_analytics", "corr_regimes", "earnings_analysis", "futures_crypto",
+                           "multiframe_phase", "sector_rs", "macro_regime", "adaptive_thresholds", "backtest_engine"],
         "🎯 Portfolio Tools": ["portfolio_opt", "factor_models", "trade_plan", "risk_dashboard", "trade_workflow", "execution_engine"],
     }
 
@@ -7853,4 +7873,70 @@ if active == 'execution_engine':
 
     else:
         st.info("Execution engine modules not found. Please ensure they are properly installed.")
+
+# ============================================================
+# NEW ENGINE MODULES (Advanced Analytics)
+# ============================================================
+
+# Multi-Timeframe Phase
+if active == 'multiframe_phase':
+    st.markdown('<div class="section-title">📊 Multi-Timeframe Phase Confirmation</div>', unsafe_allow_html=True)
+    st.caption("Daily / Weekly / Monthly phase alignment for high-conviction setups.")
+
+    if not ENGINE_AVAILABLE:
+        st.error(f"Engine not available: {IMPORT_ERROR}")
+    else:
+        watchlist_tickers = df['ticker'].tolist() if 'ticker' in df.columns else []
+        if watchlist_tickers:
+            render_active_engine_section(T, df, 'multiframe_phase', watchlist_tickers)
+        else:
+            st.info("Add tickers to watchlist to analyze multi-timeframe phase")
+
+# Sector Relative Strength
+if active == 'sector_rs':
+    st.markdown('<div class="section-title">🏭 Sector-Relative Strength</div>', unsafe_allow_html=True)
+    st.caption("Stock vs Sector ETF vs SPY — Double Leadership detection.")
+
+    if not ENGINE_AVAILABLE:
+        st.error(f"Engine not available: {IMPORT_ERROR}")
+    else:
+        watchlist_tickers = df['ticker'].tolist() if 'ticker' in df.columns else []
+        if watchlist_tickers:
+            render_active_engine_section(T, df, 'sector_rs', watchlist_tickers)
+        else:
+            st.info("Add tickers to watchlist to analyze sector RS")
+
+# Macro Regime Dashboard
+if active == 'macro_regime':
+    st.markdown('<div class="section-title">🌍 Macro Regime Dashboard</div>', unsafe_allow_html=True)
+    st.caption("Yield curve, credit spreads, VIX term structure, DXY, SPY weekly RSI — regime-adapted parameters.")
+
+    if not ENGINE_AVAILABLE:
+        st.error(f"Engine not available: {IMPORT_ERROR}")
+    else:
+        render_active_engine_section(T, df, 'macro_regime', [])
+
+# Adaptive Thresholds
+if active == 'adaptive_thresholds':
+    st.markdown('<div class="section-title">🎯 Adaptive Thresholds</div>', unsafe_allow_html=True)
+    st.caption("Regime-adjusted signal scoring with position sizing.")
+
+    if not ENGINE_AVAILABLE:
+        st.error(f"Engine not available: {IMPORT_ERROR}")
+    else:
+        watchlist_tickers = df['ticker'].tolist() if 'ticker' in df.columns else []
+        if watchlist_tickers:
+            render_active_engine_section(T, df, 'adaptive_thresholds', watchlist_tickers)
+        else:
+            st.info("Add tickers to watchlist to analyze adaptive thresholds")
+
+# Walk-Forward Backtest
+if active == 'backtest_engine':
+    st.markdown('<div class="section-title">🧪 Walk-Forward Backtest Framework</div>', unsafe_allow_html=True)
+    st.caption("Walk-forward windows, Monte Carlo confidence intervals, regime-stratified results.")
+
+    if not ENGINE_AVAILABLE:
+        st.error(f"Engine not available: {IMPORT_ERROR}")
+    else:
+        render_active_engine_section(T, df, 'backtest', [])
 
