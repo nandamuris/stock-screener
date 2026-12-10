@@ -49,7 +49,7 @@ services:
       - REDIS_URL=${REDIS_URL}
       - PYTHONPATH=/app:/app/shared/src:/app/shared/src
     ports:
-      - "8502:8501"
+      - "8503:8501"
     volumes:
       - ./streamlit-app:/app
       - ./shared:/app/shared

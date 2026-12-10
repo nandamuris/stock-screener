@@ -1615,10 +1615,22 @@ def apply_live_prices(df, live_data):
 @st.cache_data(ttl=300, show_spinner="Loading universe & financials...")
 def load_universe():
     # Use project root for paths (works from any working directory)
+    # In Docker: /app/screener_dashboard_final.py -> /app/data/
+    # Local: streamlit-app/screener_dashboard_final.py -> ../data/
     project_root = Path(__file__).resolve().parent.parent
-    csv_path = project_root / 'data' / 'daily_scans' / 'latest_full_universe.csv'
-    json_path = project_root / 'data' / 'daily_scans' / 'latest.json'
+
+    # Try /app/data/ first (Docker volume mount), then project-relative paths
+    csv_path = Path('/app/data/daily_scans/latest_full_universe.csv')
+    json_path = Path('/app/data/daily_scans/latest.json')
+    if not csv_path.exists():
+        csv_path = project_root / 'data' / 'daily_scans' / 'latest_full_universe.csv'
     if not csv_path.exists(): return None, None
+
+    if not json_path.exists():
+        json_path = Path('/app/data/daily_scans/latest.json')
+    if not json_path.exists():
+        json_path = project_root / 'data' / 'daily_scans' / 'latest.json'
+    if not json_path.exists(): return None, None
 
     df = pd.read_csv(csv_path)
     df['signal'] = '🟡 HOLD'
@@ -1633,6 +1645,12 @@ def load_universe():
         mtimes['json'] = datetime.fromtimestamp(json_path.stat().st_mtime)
 
         buys = d.get('buys', []); sells = d.get('sells', [])
+        has_json_signals = len(buys) > 0 or len(sells) > 0
+    else:
+        has_json_signals = False
+
+    # If JSON has signals, use them; otherwise fall back to CSV signal columns
+    if has_json_signals:
         df.loc[df['ticker'].isin([b['ticker'] for b in buys]), 'signal'] = '🟢 BUY'
         df.loc[df['ticker'].isin([s['ticker'] for s in sells]), 'signal'] = '🔴 SELL'
 
@@ -1652,6 +1670,24 @@ def load_universe():
                 df.at[idx[0], 'score'] = s.get('score')
                 df.at[idx[0], 'rs_slope'] = s.get('breakdown_level')
                 df.at[idx[0], 'top_reason'] = f"Severity: {s.get('severity','')}"
+    else:
+        # Fallback: Use CSV signal columns (buy_signal, sell_signal, buy_score, sell_score)
+        if 'buy_signal' in df.columns:
+            df.loc[df['buy_signal'] == True, 'signal'] = '🟢 BUY'
+        if 'sell_signal' in df.columns:
+            df.loc[df['sell_signal'] == True, 'signal'] = '🔴 SELL'
+        # Copy scores from CSV
+        if 'buy_score' in df.columns:
+            df.loc[df['signal'] == '🟢 BUY', 'score'] = df.loc[df['signal'] == '🟢 BUY', 'buy_score']
+        if 'sell_score' in df.columns:
+            df.loc[df['signal'] == '🔴 SELL', 'score'] = df.loc[df['signal'] == '🔴 SELL', 'sell_score']
+        # Set default reason based on signal
+        df.loc[df['signal'] == '🟢 BUY', 'top_reason'] = df.loc[df['signal'] == '🟢 BUY'].apply(
+            lambda r: f"Score: {r.get('buy_score', 0):.1f}" if pd.notna(r.get('buy_score')) else "Signal from CSV", axis=1
+        )
+        df.loc[df['signal'] == '🔴 SELL', 'top_reason'] = df.loc[df['signal'] == '🔴 SELL'].apply(
+            lambda r: f"Score: {r.get('sell_score', 0):.1f}" if pd.notna(r.get('sell_score')) else "Signal from CSV", axis=1
+        )
 
     # Assign default reason for HOLD signals (those not BUY or SELL)
     hold_mask = df['signal'] == '🟡 HOLD'
@@ -4086,34 +4122,6 @@ if active == 'risk_dashboard':
             st.info("No positions fit risk parameters.")
     else:
         st.info("No BUY signals available for risk analysis.")
-
-
-        fig.update_layout(template=T['plotly'], height=400,
-                          yaxis=dict(title="Return %", gridcolor=T['grid']),
-                          yaxis2=dict(title="vs SPY %", overlaying='y', side='right', showgrid=False),
-                          paper_bgcolor=T['bg'], font=dict(color=T['bright']),
-                          margin=dict(l=0,r=0,t=30,b=0))
-        st.plotly_chart(fig, width='stretch', key="sector_perf_tab2")
-
-        # Table
-        sector_disp = sector_df.reset_index().rename(columns={'index': 'Sector'})
-        sector_disp['return'] = sector_disp['return'].apply(lambda x: f"{x:+.2f}%")
-        sector_disp['vs_spy'] = sector_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
-        st.dataframe(sector_disp, width='stretch', hide_index=True)
-
-        if show_corr:
-            st.markdown('<div class="section-title">Sector ETF Correlation Matrix</div>', unsafe_allow_html=True)
-            etf_tickers = list(SECTOR_ETFS.values()) + ['SPY']
-            corr = calculate_correlation_matrix(etf_tickers, sec_period)
-            if corr is not None:
-                fig = go.Figure(go.Heatmap(
-                    z=corr.values, x=corr.columns, y=corr.index,
-                    colorscale='RdBu', zmid=0, zmin=-1, zmax=1,
-                    colorbar=dict(title="Correlation", thickness=10)
-                ))
-                fig.update_layout(template=T['plotly'], height=500,
-                                  paper_bgcolor=T['bg'], font=dict(color=T['bright'], size=10))
-                st.plotly_chart(fig, width='stretch', key="sector_corr_tab2")
 
 
 # ----- EARNINGS CALENDAR -----

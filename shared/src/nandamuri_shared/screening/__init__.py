@@ -61,6 +61,15 @@ from .backtest import (
     run_backtest,
     format_backtest_results,
 )
+from .streamlit_integration import (
+    render_engine_tabs,
+    render_active_engine_section,
+    render_multiframe_phase_tab,
+    render_sector_rs_tab,
+    render_macro_regime_tab,
+    render_adaptive_thresholds_tab,
+    render_backtest_tab,
+)
 
 __all__ = [
     "calculate_value_score",
@@ -109,4 +118,11 @@ __all__ = [
     "BacktestEngine",
     "run_backtest",
     "format_backtest_results",
+    "render_engine_tabs",
+    "render_active_engine_section",
+    "render_multiframe_phase_tab",
+    "render_sector_rs_tab",
+    "render_macro_regime_tab",
+    "render_adaptive_thresholds_tab",
+    "render_backtest_tab",
 ]

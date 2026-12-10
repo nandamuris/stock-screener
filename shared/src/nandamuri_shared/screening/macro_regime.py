@@ -18,7 +18,7 @@ from typing import Dict, Optional
 import pandas as pd
 import yfinance as yf
 
-from .phase_indicators import calculate_rsi
+from .indicators import calculate_rsi
 
 logging.basicConfig(
     level=logging.INFO,
