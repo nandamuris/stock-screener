@@ -33,6 +33,22 @@ except ImportError as e:
     ENGINE_AVAILABLE = False
     IMPORT_ERROR = str(e)
 
+# Import AG Grid components
+try:
+    from aggrid_components import render_signals_grid, render_full_signals_grid
+    AGGRID_AVAILABLE = True
+except ImportError as e:
+    AGGRID_AVAILABLE = False
+    AGGRID_ERROR = str(e)
+
+# Import Finviz-style treemap
+try:
+    from treemap_components import render_finviz_treemap, set_treemap_data
+    TREEMAP_AVAILABLE = True
+except ImportError as e:
+    TREEMAP_AVAILABLE = False
+    TREEMAP_ERROR = str(e)
+
 # Optional PDF support
 try:
     from fpdf import FPDF
@@ -42,7 +58,7 @@ except ImportError:
     FPDF = None
 
 # ============================================================
-# CONFIG + TERMINAL THEME
+# DESIGN TOKEN SYSTEM — Semantic, systematic, extensible
 # ============================================================
 st.set_page_config(
     page_title="Nandamuri Alpha Terminal",
@@ -51,66 +67,562 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Add a top header bar with title and quick access
-def render_top_bar():
-    """Render top header bar with title only"""
-    st.markdown("""
-    <style>
-    .top-bar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 32px;
-        background: var(--t-header);
-        border-bottom: 1px solid var(--t-border);
-        display: flex;
-        align-items: center;
-        padding: 0 0.75rem;
-        z-index: 1000;
-        justify-content: center;
-    }
-    .top-bar-title {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: var(--t-bright);
-        letter-spacing: 0.5px;
-    }
-    .main-content-padding {
-        padding-top: 40px;
-    }
-    </style>
-    <div class="top-bar">
-        <div class="top-bar-title">🖥️ Nandamuri Alpha Terminal</div>
-    </div>
-    <div class="main-content-padding"></div>
-    """, unsafe_allow_html=True)
+# ── Design Tokens (Single source of truth for all visual decisions) ──
+DESIGN_TOKENS = {
+    # Color palette — semantic, not decorative
+    "color": {
+        # Base surfaces
+        "bg": {"dark": "#0d1117", "light": "#ffffff"},
+        "bg-elevated": {"dark": "#161b22", "light": "#f6f8fa"},
+        "bg-hover": {"dark": "#21262d", "light": "#eaeef2"},
+        "bg-active": {"dark": "#30363d", "light": "#d0d7de"},
 
-THEMES = {
-    "dark": {
-        "name": "Terminal Dark", "icon": "🌙",
-        "bg": "#1c2128", "card": "#22272e", "header": "#2d333b",
-        "border": "#444c56", "text": "#adbac7", "bright": "#cdd9e1",
-        "green": "#3fb950", "red": "#f85149", "blue": "#539bf5",
-        "yellow": "#dbab09", "purple": "#a371f7", "cyan": "#39c5cf",
-        "plotly": "plotly_dark", "grid": "#444c56",
+        # Borders & dividers
+        "border": {"dark": "#30363d", "light": "#d0d7de"},
+        "border-strong": {"dark": "#484f58", "light": "#8b949e"},
+
+        # Text hierarchy
+        "text-primary": {"dark": "#e6edf3", "light": "#1f2328"},
+        "text-secondary": {"dark": "#8b949e", "light": "#57606a"},
+        "text-muted": {"dark": "#6e7681", "light": "#6e7681"},
+        "text-inverse": {"dark": "#0d1117", "light": "#ffffff"},
+
+        # Semantic signals (meaning-driven, not just green/red)
+        "signal": {
+            "buy": {"dark": "#00d4aa", "light": "#009670"},      # Strong momentum up
+            "sell": {"dark": "#ff6b6b", "light": "#cc3333"},      # Strong momentum down
+            "hold": {"dark": "#ffb74d", "light": "#b8860b"},      # Neutral/caution
+            "risk-on": {"dark": "#00b8d4", "light": "#0097a7"},   # Macro supportive
+            "risk-off": {"dark": "#ff9800", "light": "#e65100"},  # Macro caution
+            "liquidity-high": {"dark": "#81c784", "light": "#2e7d32"}, # Easy execution
+            "liquidity-low": {"dark": "#e57373", "light": "#c62828"},  # Slippage risk
+            "catalyst": {"dark": "#ce93d8", "light": "#7b1fa2"},       # Earnings/event
+            "breakout": {"dark": "#64b5f6", "light": "#1565c0"},       # Technical breakout
+        },
+
+        # Market data specific
+        "market": {
+            "spy": {"dark": "#58a6ff", "light": "#0969da"},
+            "vix": {"dark": "#f7816e", "light": "#cf222e"},
+            "dxy": {"dark": "#a371f7", "light": "#8250df"},
+            "tnx": {"dark": "#d29922", "light": "#9a6700"},
+        },
+
+        # Chart series
+        "chart": {
+            "up": {"dark": "#00d4aa", "light": "#009670"},
+            "down": {"dark": "#ff6b6b", "light": "#cc3333"},
+            "volume": {"dark": "#58a6ff44", "light": "#0969da44"},
+            "vwap": {"dark": "#ffd600", "light": "#b8860b"},
+            "sma20": {"dark": "#58a6ff", "light": "#0969da"},
+            "sma50": {"dark": "#a371f7", "light": "#8250df"},
+            "sma200": {"dark": "#f7816e", "light": "#cf222e"},
+        }
     },
-    "light": {
-        "name": "Terminal Light", "icon": "☀️",
-        "bg": "#ffffff", "card": "#f6f8fa", "header": "#eaeef2",
-        "border": "#d0d7de", "text": "#57606a", "bright": "#1f2328",
-        "green": "#1a7f37", "red": "#cf222e", "blue": "#0969da",
-        "yellow": "#9a6700", "purple": "#8250df", "cyan": "#0694a2",
-        "plotly": "plotly_white", "grid": "#e1e4e8",
+
+    # Spacing scale (8px base unit)
+    "space": {
+        "0": "0",
+        "1": "4px",    # 0.5 unit
+        "2": "8px",    # 1 unit
+        "3": "12px",   # 1.5 units
+        "4": "16px",   # 2 units
+        "5": "24px",   # 3 units
+        "6": "32px",   # 4 units
+        "8": "48px",   # 6 units
+        "10": "64px",  # 8 units
+    },
+
+    # Typography scale
+    "typography": {
+        "fontFamilies": {
+            "mono": "'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
+            "sans": "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+            "display": "'Space Grotesk', 'Inter', -apple-system, sans-serif",
+        },
+        "fontSizes": {
+            "xs": "0.625rem",    # 10px
+            "sm": "0.75rem",     # 12px
+            "base": "0.875rem",  # 14px
+            "lg": "1rem",        # 16px
+            "xl": "1.125rem",    # 18px
+            "2xl": "1.25rem",    # 20px
+            "3xl": "1.5rem",     # 24px
+            "4xl": "2rem",       # 32px
+        },
+        "fontWeights": {
+            "normal": "400",
+            "medium": "500",
+            "semibold": "600",
+            "bold": "700",
+        },
+        "lineHeights": {
+            "tight": "1.1",
+            "normal": "1.5",
+            "relaxed": "1.75",
+        },
+        "letterSpacing": {
+            "tight": "-0.02em",
+            "normal": "0",
+            "wide": "0.05em",
+            "wider": "0.1em",
+        },
+    },
+
+    # Border radius
+    "radius": {
+        "none": "0",
+        "sm": "3px",
+        "base": "4px",
+        "md": "6px",
+        "lg": "8px",
+        "xl": "12px",
+        "full": "9999px",
+    },
+
+    # Shadows
+    "shadow": {
+        "sm": "0 1px 2px rgba(0,0,0,0.05)",
+        "base": "0 1px 3px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06)",
+        "md": "0 4px 6px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.06)",
+        "lg": "0 10px 15px rgba(0,0,0,0.1), 0 4px 6px rgba(0,0,0,0.05)",
+        "xl": "0 20px 25px rgba(0,0,0,0.15), 0 10px 10px rgba(0,0,0,0.04)",
+        "glow-green": "0 0 12px rgba(0,212,170,0.4)",
+        "glow-red": "0 0 12px rgba(255,107,107,0.4)",
+        "glow-blue": "0 0 12px rgba(88,166,255,0.4)",
+    },
+
+    # Transitions
+    "transition": {
+        "fast": "150ms ease",
+        "base": "200ms ease",
+        "slow": "300ms ease",
+    },
+
+    # Z-index layers
+    "zIndex": {
+        "dropdown": "100",
+        "sticky": "200",
+        "modal": "300",
+        "popover": "400",
+        "tooltip": "500",
+        "toast": "600",
+        "header": "1000",
+    },
+
+    # Breakpoints
+    "breakpoint": {
+        "sm": "640px",
+        "md": "768px",
+        "lg": "1024px",
+        "xl": "1280px",
+        "2xl": "1536px",
     },
 }
+
+# ── Theme Resolution ──
+def resolve_tokens(theme: str = "dark") -> dict:
+    """Flatten design tokens for a specific theme into CSS variables."""
+    tokens = DESIGN_TOKENS
+    resolved = {}
+
+    # Colors
+    for category, values in tokens["color"].items():
+        if isinstance(values, dict) and ("dark" in values or "light" in values):
+            # Semantic color with theme variants
+            key = f"--t-{category.replace('_', '-')}"
+            resolved[key] = values[theme]
+        elif isinstance(values, dict):
+            # Nested semantic colors (signal, market, chart)
+            for sub_key, sub_values in values.items():
+                if isinstance(sub_values, dict) and ("dark" in sub_values or "light" in sub_values):
+                    resolved[f"--t-{category}-{sub_key}"] = sub_values[theme]
+
+    # Spacing
+    for key, value in tokens["space"].items():
+        resolved[f"--space-{key}"] = value
+
+    # Typography
+    for key, value in tokens["typography"]["fontFamilies"].items():
+        resolved[f"--font-{key}"] = value
+    for key, value in tokens["typography"]["fontSizes"].items():
+        resolved[f"--text-{key}"] = value
+    for key, value in tokens["typography"]["fontWeights"].items():
+        resolved[f"--weight-{key}"] = value
+    for key, value in tokens["typography"]["lineHeights"].items():
+        resolved[f"--leading-{key}"] = value
+    for key, value in tokens["typography"]["letterSpacing"].items():
+        resolved[f"--tracking-{key}"] = value
+
+    # Radius
+    for key, value in tokens["radius"].items():
+        resolved[f"--radius-{key}"] = value
+
+    # Shadows
+    for key, value in tokens["shadow"].items():
+        resolved[f"--shadow-{key}"] = value
+
+    # Transitions
+    for key, value in tokens["transition"].items():
+        resolved[f"--transition-{key}"] = value
+
+    # Z-index
+    for key, value in tokens["zIndex"].items():
+        resolved[f"--z-{key}"] = value
+
+    return resolved
+
+# ── Theme State ──
 if "theme" not in st.session_state:
     st.session_state.theme = "dark"
-T = THEMES[st.session_state.theme]
+THEME = st.session_state.theme
+TOKENS = resolve_tokens(THEME)
 
-# Render top header bar
-render_top_bar()
+# Convenience accessors (backward compatible with existing T dict)
+T = {
+    "bg": TOKENS["--t-bg"],
+    "card": TOKENS["--t-bg-elevated"],
+    "header": TOKENS["--t-bg-hover"],
+    "border": TOKENS["--t-border"],
+    "text": TOKENS["--t-text-secondary"],
+    "bright": TOKENS["--t-text-primary"],
+    "green": TOKENS["--t-signal-buy"],
+    "red": TOKENS["--t-signal-sell"],
+    "blue": TOKENS["--t-market-spy"],
+    "yellow": TOKENS["--t-market-tnx"],
+    "purple": TOKENS["--t-market-dxy"],
+    "cyan": TOKENS["--t-market-vix"],
+    "plotly": "plotly_dark" if THEME == "dark" else "plotly_white",
+    "grid": TOKENS["--t-border-strong"],
+    # Semantic signals
+    "signal-buy": TOKENS["--t-signal-buy"],
+    "signal-sell": TOKENS["--t-signal-sell"],
+    "signal-hold": TOKENS["--t-signal-hold"],
+    "signal-risk-on": TOKENS["--t-signal-risk-on"],
+    "signal-risk-off": TOKENS["--t-signal-risk-off"],
+    "signal-liquidity-high": TOKENS["--t-signal-liquidity-high"],
+    "signal-liquidity-low": TOKENS["--t-signal-liquidity-low"],
+    "signal-catalyst": TOKENS["--t-signal-catalyst"],
+    "signal-breakout": TOKENS["--t-signal-breakout"],
+}
 
+# ============================================================
+# INLINE: Design tokens + Bloomberg header (avoids importlib issues)
+# ============================================================
+
+# Apply design tokens to :root (from header_and_tokens module logic)
+theme = st.session_state.get('theme', 'dark')
+
+# Design tokens (inline for reliability)
+DESIGN_TOKENS = {
+    "color": {
+        "bg": {"dark": "#0d1117", "light": "#ffffff"},
+        "bg-elevated": {"dark": "#161b22", "light": "#f6f8fa"},
+        "bg-hover": {"dark": "#21262d", "light": "#eaeef2"},
+        "bg-active": {"dark": "#30363d", "light": "#d0d7de"},
+        "border": {"dark": "#30363d", "light": "#d0d7de"},
+        "border-strong": {"dark": "#484f58", "light": "#8b949e"},
+        "text-primary": {"dark": "#e6edf3", "light": "#1f2328"},
+        "text-secondary": {"dark": "#8b949e", "light": "#57606a"},
+        "text-muted": {"dark": "#6e7681", "light": "#6e7681"},
+        "text-inverse": {"dark": "#0d1117", "light": "#ffffff"},
+        "signal": {
+            "buy": {"dark": "#00d4aa", "light": "#009670"},
+            "sell": {"dark": "#ff6b6b", "light": "#cc3333"},
+            "hold": {"dark": "#ffb74d", "light": "#b8860b"},
+            "risk-on": {"dark": "#00b8d4", "light": "#0097a7"},
+            "risk-off": {"dark": "#ff9800", "light": "#e65100"},
+            "liquidity-high": {"dark": "#81c784", "light": "#2e7d32"},
+            "liquidity-low": {"dark": "#e57373", "light": "#c62828"},
+            "catalyst": {"dark": "#ce93d8", "light": "#7b1fa2"},
+            "breakout": {"dark": "#64b5f6", "light": "#1565c0"},
+        },
+        "market": {
+            "spy": {"dark": "#58a6ff", "light": "#0969da"},
+            "vix": {"dark": "#f7816e", "light": "#cf222e"},
+            "dxy": {"dark": "#a371f7", "light": "#8250df"},
+            "tnx": {"dark": "#d29922", "light": "#9a6700"},
+        },
+        "chart": {
+            "up": {"dark": "#00d4aa", "light": "#009670"},
+            "down": {"dark": "#ff6b6b", "light": "#cc3333"},
+            "volume": {"dark": "#58a6ff44", "light": "#0969da44"},
+            "vwap": {"dark": "#ffd600", "light": "#b8860b"},
+            "sma20": {"dark": "#58a6ff", "light": "#0969da"},
+            "sma50": {"dark": "#a371f7", "light": "#8250df"},
+            "sma200": {"dark": "#f7816e", "light": "#cf222e"},
+        }
+    },
+    "space": {"0": "0", "1": "4px", "2": "8px", "3": "12px", "4": "16px", "5": "24px", "6": "32px", "8": "48px", "10": "64px"},
+    "typography": {
+        "fontFamilies": {
+            "mono": "'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
+            "sans": "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+            "display": "'Space Grotesk', 'Inter', -apple-system, sans-serif",
+        },
+        "fontSizes": {"xs": "0.625rem", "sm": "0.75rem", "base": "0.875rem", "lg": "1rem", "xl": "1.125rem", "2xl": "1.25rem", "3xl": "1.5rem", "4xl": "2rem"},
+        "fontWeights": {"normal": "400", "medium": "500", "semibold": "600", "bold": "700"},
+        "lineHeights": {"tight": "1.1", "normal": "1.5", "relaxed": "1.75"},
+        "letterSpacing": {"tight": "-0.02em", "normal": "0", "wide": "0.05em", "wider": "0.1em"},
+    },
+    "radius": {"none": "0", "sm": "3px", "base": "4px", "md": "6px", "lg": "8px", "xl": "12px", "full": "9999px"},
+    "shadow": {
+        "sm": "0 1px 2px rgba(0,0,0,0.05)",
+        "base": "0 1px 3px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06)",
+        "md": "0 4px 6px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.06)",
+        "lg": "0 10px 15px rgba(0,0,0,0.1), 0 4px 6px rgba(0,0,0,0.05)",
+        "xl": "0 20px 25px rgba(0,0,0,0.15), 0 10px 10px rgba(0,0,0,0.04)",
+        "glow-green": "0 0 12px rgba(0,212,170,0.4)",
+        "glow-red": "0 0 12px rgba(255,107,107,0.4)",
+        "glow-blue": "0 0 12px rgba(88,166,255,0.4)",
+    },
+    "transition": {"fast": "150ms ease", "base": "200ms ease", "slow": "300ms ease"},
+    "zIndex": {"dropdown": "100", "sticky": "200", "modal": "300", "popover": "400", "tooltip": "500", "toast": "600", "header": "1000"},
+    "breakpoint": {"sm": "640px", "md": "768px", "lg": "1024px", "xl": "1280px", "2xl": "1536px"},
+}
+
+def resolve_tokens(theme: str = "dark") -> dict:
+    tokens = DESIGN_TOKENS
+    resolved = {}
+    for category, values in tokens["color"].items():
+        if isinstance(values, dict) and ("dark" in values or "light" in values):
+            key = f"--t-{category.replace('_', '-')}"
+            resolved[key] = values[theme]
+        elif isinstance(values, dict):
+            for sub_key, sub_values in values.items():
+                if isinstance(sub_values, dict) and ("dark" in sub_values or "light" in sub_values):
+                    resolved[f"--t-{category}-{sub_key}"] = sub_values[theme]
+    for key, value in tokens["space"].items():
+        resolved[f"--space-{key}"] = value
+    for key, value in tokens["typography"]["fontFamilies"].items():
+        resolved[f"--font-{key}"] = value
+    for key, value in tokens["typography"]["fontSizes"].items():
+        resolved[f"--text-{key}"] = value
+    for key, value in tokens["typography"]["fontWeights"].items():
+        resolved[f"--weight-{key}"] = value
+    for key, value in tokens["typography"]["lineHeights"].items():
+        resolved[f"--leading-{key}"] = value
+    for key, value in tokens["typography"]["letterSpacing"].items():
+        resolved[f"--tracking-{key}"] = value
+    for key, value in tokens["radius"].items():
+        resolved[f"--radius-{key}"] = value
+    for key, value in tokens["shadow"].items():
+        resolved[f"--shadow-{key}"] = value
+    for key, value in tokens["transition"].items():
+        resolved[f"--transition-{key}"] = value
+    for key, value in tokens["zIndex"].items():
+        resolved[f"--z-{key}"] = value
+    return resolved
+
+# Inject design token CSS variables
+tokens = resolve_tokens(theme)
+css_vars = "\n    ".join([f"{k}: {v};" for k, v in tokens.items()])
+st.markdown(f"""
+<style>
+:root {{
+    {css_vars}
+}}
+</style>
+""", unsafe_allow_html=True)
+
+# ============================================================
+# BLOOMBERG-STYLE LIVE MARKET HEADER BAR (inline)
+# ============================================================
+@st.cache_data(ttl=30, show_spinner=False)
+def get_market_snapshot():
+    try:
+        spy = yf.download('SPY', period='1d', interval='1m', progress=False, auto_adjust=True)
+        vix = yf.download('^VIX', period='1d', interval='1m', progress=False, auto_adjust=True)
+        dxy = yf.download('DX-Y.NYB', period='1d', interval='1m', progress=False, auto_adjust=True)
+        tnx = yf.download('^TNX', period='1d', interval='1m', progress=False, auto_adjust=True)
+        result = {}
+        for name, data in [('spy', spy), ('vix', vix), ('dxy', dxy), ('tnx', tnx)]:
+            if data is not None and not data.empty:
+                if isinstance(data.columns, pd.MultiIndex):
+                    data.columns = data.columns.get_level_values(0)
+                last = data['Close'].iloc[-1]
+                prev = data['Close'].iloc[0] if len(data) > 1 else last
+                change = ((last - prev) / prev) * 100
+                result[name] = {'price': float(last), 'change': float(change)}
+            else:
+                result[name] = {'price': 0.0, 'change': 0.0}
+        return result
+    except Exception:
+        return {'spy': {'price': 0.0, 'change': 0.0}, 'vix': {'price': 0.0, 'change': 0.0},
+                'dxy': {'price': 0.0, 'change': 0.0}, 'tnx': {'price': 0.0, 'change': 0.0}}
+
+market = get_market_snapshot()
+now_et = datetime.now()
+hour = now_et.hour
+minute = now_et.minute
+
+if 4 <= hour < 9:
+    session = "PRE-MARKET"
+    session_color = "var(--t-signal-catalyst)"
+    session_bg = "rgba(206,147,216,0.15)"
+elif 9 <= hour < 16 or (hour == 16 and minute == 0):
+    session = "LIVE"
+    session_color = "var(--t-signal-buy)"
+    session_bg = "rgba(0,212,170,0.15)"
+elif 16 <= hour < 20:
+    session = "AFTER-HOURS"
+    session_color = "var(--t-signal-risk-off)"
+    session_bg = "rgba(255,152,0,0.15)"
+else:
+    session = "CLOSED"
+    session_color = "var(--t-text-muted)"
+    session_bg = "transparent"
+
+time_str = now_et.strftime('%H:%M:%S ET')
+
+def format_tile(label, key, price_fmt=None):
+    data = market.get(key, {'price': 0.0, 'change': 0.0})
+    price = data['price']
+    change = data['change']
+    if price_fmt:
+        price_str = price_fmt(price)
+    elif key == 'tnx':
+        price_str = f"{price:.2f}%"
+    elif key == 'vix':
+        price_str = f"{price:.2f}"
+    elif key == 'dxy':
+        price_str = f"{price:.2f}"
+    else:
+        price_str = f"${price:,.2f}"
+    change_color = "var(--t-signal-buy)" if change >= 0 else "var(--t-signal-sell)"
+    change_sign = "+" if change >= 0 else ""
+    change_str = f"{change_sign}{change:.2f}%"
+    flash_class = "flash-green" if change > 0 else ("flash-red" if change < 0 else "")
+    return f"""
+    <div class="market-tile {flash_class}" data-symbol="{key.upper()}">
+        <div class="market-label">{label}</div>
+        <div class="market-price">{price_str}</div>
+        <div class="market-change" style="color: {change_color};">{change_str}</div>
+    </div>
+    """
+
+# Simple formatter for TNX (MUST be defined BEFORE the f-string below)
+def fmt_tnx(x): return f"{x:.2f}%"
+
+html = f"""
+<style>
+.market-header {{
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 52px;
+    background: var(--t-bg-elevated);
+    border-bottom: 1px solid var(--t-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-4);
+    z-index: var(--z-header);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    gap: var(--space-6);
+}}
+.market-header-left {{
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+}}
+.market-header-center {{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-width: 0;
+}}
+.market-header-right {{
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+}}
+.market-title {{
+    font-family: var(--font-display);
+    font-weight: var(--weight-bold);
+    font-size: var(--text-lg);
+    color: var(--t-text-primary);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+}}
+.market-tiles {{ display: flex; gap: var(--space-3); min-width: 0; }}
+.market-tile {{
+    background: var(--t-bg);
+    border: 1px solid var(--t-border);
+    border-radius: var(--radius-base);
+    padding: var(--space-1) var(--space-3);
+    min-width: 100px;
+    text-align: center;
+    transition: all var(--transition-fast);
+    position: relative;
+    overflow: hidden;
+}}
+.market-tile::before {{
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}}
+.market-tile.flash-green::before {{ background: linear-gradient(90deg, transparent, rgba(0,212,170,0.3), transparent); opacity: 1; animation: flashPulse 1s ease-out; }}
+.market-tile.flash-red::before {{ background: linear-gradient(90deg, transparent, rgba(255,107,107,0.3), transparent); opacity: 1; animation: flashPulse 1s ease-out; }}
+@keyframes flashPulse {{ 0% {{ opacity: 0.8; }} 100% {{ opacity: 0; }} }}
+.market-label {{ font-size: var(--text-xs); color: var(--t-text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1px; }}
+.market-price {{ font-weight: var(--weight-semibold); color: var(--t-text-primary); font-size: var(--text-sm); }}
+.market-change {{ font-size: var(--text-xs); font-weight: var(--weight-medium); }}
+.market-session {{
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    background: {session_bg};
+    border: 1px solid {session_color};
+    border-radius: var(--radius-full);
+    color: {session_color};
+    font-weight: var(--weight-semibold);
+    font-size: var(--text-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}}
+.market-session::before {{
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: {session_color};
+    box-shadow: 0 0 8px {session_color};
+    animation: pulse 2s infinite;
+}}
+@keyframes pulse {{ 0%, 100% {{ opacity: 1; }} 50% {{ opacity: 0.5; }} }}
+.market-time {{ color: var(--t-text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }}
+.main-content-padding {{ padding-top: 64px; }}
+</style>
+<div class="market-header">
+    <div class="market-header-left">
+        <div class="market-tiles">
+            {format_tile('SPY', 'spy')}
+            {format_tile('VIX', 'vix')}
+            {format_tile('DXY', 'dxy')}
+            {format_tile('TNX', 'tnx', fmt_tnx)}
+        </div>
+    </div>
+    <div class="market-header-center">
+        <div class="market-title">Nandamuri Alpha Terminal</div>
+    </div>
+    <div class="market-header-right">
+        <div class="market-session">{session}</div>
+        <div class="market-time">{time_str}</div>
+    </div>
+</div>
+<div class="main-content-padding"></div>
+"""
+
+# Simple formatter for TNX (must be defined BEFORE the f-string that uses it)
+def fmt_tnx(x): return f"{x:.2f}%"
+
+# Use st.components.v1.html for reliable HTML rendering
+import streamlit.components.v1 as components
+components.html(html, height=50, scrolling=False)
 
 def get_css(t):
     return f"""
@@ -128,58 +640,113 @@ def get_css(t):
     --t-yellow: {t['yellow']};
     --t-purple: {t['purple']};
     --t-cyan: {t['cyan']};
-    --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    --font-mono: var(--font-mono);
+    --font-sans: var(--font-sans);
+    --font-display: var(--font-display);
+    --text-xs: var(--text-xs);
+    --text-sm: var(--text-sm);
+    --text-base: var(--text-base);
+    --text-lg: var(--text-lg);
+    --text-xl: var(--text-xl);
+    --text-2xl: var(--text-2xl);
+    --text-3xl: var(--text-3xl);
+    --text-4xl: var(--text-4xl);
+    --weight-normal: var(--weight-normal);
+    --weight-medium: var(--weight-medium);
+    --weight-semibold: var(--weight-semibold);
+    --weight-bold: var(--weight-bold);
+    --leading-tight: var(--leading-tight);
+    --leading-normal: var(--leading-normal);
+    --leading-relaxed: var(--leading-relaxed);
+    --tracking-tight: var(--tracking-tight);
+    --tracking-normal: var(--tracking-normal);
+    --tracking-wide: var(--tracking-wide);
+    --tracking-wider: var(--tracking-wider);
+    --radius-none: var(--radius-none);
+    --radius-sm: var(--radius-sm);
+    --radius-base: var(--radius-base);
+    --radius-md: var(--radius-md);
+    --radius-lg: var(--radius-lg);
+    --radius-xl: var(--radius-xl);
+    --radius-full: var(--radius-full);
+    --shadow-sm: var(--shadow-sm);
+    --shadow-base: var(--shadow-base);
+    --shadow-md: var(--shadow-md);
+    --shadow-lg: var(--shadow-lg);
+    --shadow-xl: var(--shadow-xl);
+    --shadow-glow-green: var(--shadow-glow-green);
+    --shadow-glow-red: var(--shadow-glow-red);
+    --shadow-glow-blue: var(--shadow-glow-blue);
+    --transition-fast: var(--transition-fast);
+    --transition-base: var(--transition-base);
+    --transition-slow: var(--transition-slow);
+    --z-dropdown: var(--z-dropdown);
+    --z-sticky: var(--z-sticky);
+    --z-modal: var(--z-modal);
+    --z-popover: var(--z-popover);
+    --z-tooltip: var(--z-tooltip);
+    --z-toast: var(--z-toast);
+    --z-header: var(--z-header);
+    --space-0: var(--space-0);
+    --space-1: var(--space-1);
+    --space-2: var(--space-2);
+    --space-3: var(--space-3);
+    --space-4: var(--space-4);
+    --space-5: var(--space-5);
+    --space-6: var(--space-6);
+    --space-8: var(--space-8);
+    --space-10: var(--space-10);
 }}
 .stApp {{ background-color: var(--t-bg); color: var(--t-text); }}
 
 /* TERMINAL CARDS */
 .terminal-card {{
-    background: var(--t-card);
+    background: var(--t-bg-elevated);
     border: 1px solid var(--t-border);
-    border-radius: 4px;
-    margin-bottom: 8px;
+    border-radius: var(--radius-base);
+    margin-bottom: var(--space-2);
     overflow: hidden;
 }}
 .terminal-card-header {{
-    background: var(--t-header);
-    padding: 5px 10px;
+    background: var(--t-bg-hover);
+    padding: var(--space-1) var(--space-3);
     border-bottom: 1px solid var(--t-border);
     display: flex; justify-content: space-between; align-items: center;
 }}
 .terminal-card-title {{
-    font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 0.8px; color: var(--t-bright);
+    font-size: var(--text-xs); font-weight: var(--weight-bold); text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--t-text-primary);
 }}
-.terminal-card-body {{ padding: 6px 8px; }}
+.terminal-card-body {{ padding: var(--space-1) var(--space-2); }}
 
 /* HEALTH BARS */
-.health-bar-container {{ display:flex; flex-direction:column; gap:3px; margin-bottom:8px; }}
-.health-bar-labels {{ display:flex; justify-content:space-between; font-size:0.65rem; font-weight:600; }}
-.health-bar-track {{ height:5px; background:var(--t-border); border-radius:3px; display:flex; overflow:hidden; }}
+.health-bar-container {{ display:flex; flex-direction:column; gap:var(--space-1); margin-bottom:var(--space-2); }}
+.health-bar-labels {{ display:flex; justify-content:space-between; font-size:var(--text-xs); font-weight:var(--weight-semibold); }}
+.health-bar-track {{ height:5px; background:var(--t-border); border-radius:var(--radius-sm); display:flex; overflow:hidden; }}
 .health-bar-fill {{ height:100%; }}
 
 /* TERMINAL TABLES */
-.term-table {{ width:100%; border-collapse:collapse; font-size:0.7rem; font-family:var(--font-mono); }}
-.term-table th {{ text-align:left; color:var(--t-text); border-bottom:1px solid var(--t-border); padding:3px 5px; font-weight:600; font-size:0.62rem; text-transform:uppercase; }}
-.term-table td {{ padding:3px 5px; border-bottom:1px solid {t['border']}33; }}
+.term-table {{ width:100%; border-collapse:collapse; font-size:var(--text-sm); font-family:var(--font-mono); }}
+.term-table th {{ text-align:left; color:var(--t-text-secondary); border-bottom:1px solid var(--t-border); padding:var(--space-1) var(--space-2); font-weight:var(--weight-semibold); font-size:var(--text-xs); text-transform:uppercase; }}
+.term-table td {{ padding:var(--space-1) var(--space-2); border-bottom:1px solid {t['border']}33; }}
 .term-table tr:hover {{ background:{t['blue']}1a; }}
-.term-ticker {{ color:var(--t-bright); font-weight:700; }}
-.term-up {{ color:var(--t-green); }}
-.term-down {{ color:var(--t-red); }}
-.term-signal {{ color:var(--t-blue); font-size:0.65rem; }}
-.term-reason {{ color:var(--t-text); font-size:0.62rem; opacity:0.85; }}
+.term-ticker {{ color:var(--t-text-primary); font-weight:var(--weight-bold); }}
+.term-up {{ color:var(--t-signal-buy); }}
+.term-down {{ color:var(--t-signal-sell); }}
+.term-signal {{ color:var(--t-market-spy); font-size:var(--text-xs); }}
+.term-reason {{ color:var(--t-text-secondary); font-size:var(--text-xs); opacity:0.85; }}
 
 /* SECTION TITLE */
 .section-title {{
-    font-size:0.8rem; font-weight:700; color:var(--t-bright);
-    margin:0.75rem 0 0.4rem; border-left:3px solid var(--t-blue); padding-left:8px;
+    font-size:var(--text-sm); font-weight:var(--weight-bold); color:var(--t-text-primary);
+    margin:var(--space-3) 0 var(--space-2); border-left:3px solid var(--t-market-spy); padding-left:var(--space-2);
 }}
 
 /* BADGES */
-.badge {{ display:inline-flex; align-items:center; padding:1px 5px; border-radius:3px; font-size:0.6rem; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; }}
-.badge-buy {{ background:{t['green']}2e; color:var(--t-green); border:1px solid {t['green']}55; }}
-.badge-sell {{ background:{t['red']}2e; color:var(--t-red); border:1px solid {t['red']}55; }}
-.badge-hold {{ background:{t['yellow']}2e; color:var(--t-yellow); border:1px solid {t['yellow']}55; }}
+.badge {{ display:inline-flex; align-items:center; padding:1px var(--space-2); border-radius:var(--radius-sm); font-size:var(--text-xs); font-weight:var(--weight-bold); text-transform:uppercase; letter-spacing:0.04em; }}
+.badge-buy {{ background:rgba(0,212,170,0.18); color:var(--t-signal-buy); border:1px solid rgba(0,212,170,0.35); }}
+.badge-sell {{ background:rgba(255,107,107,0.18); color:var(--t-signal-sell); border:1px solid rgba(255,107,107,0.35); }}
+.badge-hold {{ background:rgba(255,183,77,0.18); color:var(--t-signal-hold); border:1px solid rgba(255,183,77,0.35); }}
 
 /* STREAMLIT TABS STYLING */
 [data-baseweb="tab-list"] {{
@@ -2274,11 +2841,12 @@ with st.sidebar:
     # Compact top header with theme inline
     st.markdown(f"""
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-        <span style="font-size:0.8rem; font-weight:700; color:var(--t-bright);">{T['icon']} Nandamuri Alpha</span>
+        <span style="font-size:0.8rem; font-weight:700; color:var(--t-bright);">🖥️ Nandamuri Alpha</span>
     </div>
     """, unsafe_allow_html=True)
 
     # Theme toggle at top
+    THEMES = {"dark": {"name": "Terminal Dark", "icon": "🌙"}, "light": {"name": "Terminal Light", "icon": "☀️"}}
     new_theme = st.radio("Theme", options=["dark","light"], format_func=lambda x: THEMES[x]['name'],
                          index=0 if st.session_state.theme=="dark" else 1, horizontal=True, key="theme_sel_sidebar", label_visibility="collapsed")
     if new_theme != st.session_state.theme:
@@ -2474,38 +3042,47 @@ if active == 'quick_actions':
 
 # ----- WATCHLIST (Main Dashboard) -----
 if active == 'watchlist':
-    # --- TOP: MARKET SIGNALS TABLES ---
-    st.markdown('<div class="section-title">Top Buy Signals (Institutional Grade)</div>', unsafe_allow_html=True)
-    tb = df[df['signal']=='🟢 BUY'].sort_values('buy_score', ascending=False).head(16)
-    html_buy = '<table class="term-table"><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Score</th><th>Short%</th><th>Reason</th></tr>'
-    for _, r in tb.iterrows():
-        nm = str(r.get('name') or '')[:16]
-        short_s = f"{r['short_pct']:.1f}%" if pd.notna(r.get('short_pct')) and r['short_pct']>0 else "—"
-        html_buy += (f'<tr><td class="term-ticker">{r["ticker"]}</td>'
-                     f'<td class="term-reason" style="color:var(--t-bright)">{nm}</td>'
-                     f'<td>{r["current_price"]:.2f}</td>'
-                     f'<td class="term-up">{r["buy_score"]:.0f}</td>'
-                     f'<td>{short_s}</td>'
-                     f'<td class="term-reason">{str(r.get("top_reason") or "")[:24]}</td></tr>')
-    html_buy += '</table>'
-    st.markdown(f'<div class="terminal-card"><div class="terminal-card-body" style="padding:4px 6px;">{html_buy}</div></div>', unsafe_allow_html=True)
+    # --- TOP: MARKET SIGNALS TABLES (AG Grid Professional) ---
+    if AGGRID_AVAILABLE:
+        st.markdown('<div class="section-title">Top Buy Signals (Institutional Grade)</div>', unsafe_allow_html=True)
+        render_signals_grid(df, signal_type='BUY', grid_key='buy_signals_grid', height=350)
 
-    st.markdown('<div class="section-title">Top Sell Signals</div>', unsafe_allow_html=True)
-    ts = df[df['signal']=='🔴 SELL'].sort_values('sell_score', ascending=False).head(16)
-    html_sell = '<table class="term-table"><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Score</th><th>Chg</th><th>Reason</th><th>Signal</th></tr>'
-    for _, r in ts.iterrows():
-        chg = r.get('price_vs_sma50_pct', 0)
-        cls = "term-up" if chg >= 0 else "term-down"
-        nm = str(r.get('name') or '')[:16]
-        html_sell += (f'<tr><td class="term-ticker">{r["ticker"]}</td>'
-                      f'<td class="term-reason" style="color:var(--t-bright)">{nm}</td>'
-                      f'<td>{r["current_price"]:.2f}</td>'
-                      f'<td class="term-down">{r["sell_score"]:.0f}</td>'
-                      f'<td class="{cls}">{chg:+.1f}%</td>'
-                      f'<td class="term-reason">{str(r.get("top_reason") or "")[:24]}</td>'
-                      f'<td class="term-signal">SELL</td></tr>')
-    html_sell += '</table>'
-    st.markdown(f'<div class="terminal-card"><div class="terminal-card-body" style="padding:4px 6px;">{html_sell}</div></div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">Top Sell Signals</div>', unsafe_allow_html=True)
+        render_signals_grid(df, signal_type='SELL', grid_key='sell_signals_grid', height=350)
+    else:
+        st.warning(f"AG Grid not available: {AGGRID_ERROR}")
+        # Fallback to original HTML tables
+        st.markdown('<div class="section-title">Top Buy Signals (Institutional Grade)</div>', unsafe_allow_html=True)
+        tb = df[df['signal']=='🟢 BUY'].sort_values('buy_score', ascending=False).head(16)
+        html_buy = '<table class="term-table"><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Score</th><th>Short%</th><th>Reason</th></tr>'
+        for _, r in tb.iterrows():
+            nm = str(r.get('name') or '')[:16]
+            short_s = f"{r['short_pct']:.1f}%" if pd.notna(r.get('short_pct')) and r['short_pct']>0 else "—"
+            html_buy += (f'<tr><td class="term-ticker">{r["ticker"]}</td>'
+                         f'<td class="term-reason" style="color:var(--t-bright)">{nm}</td>'
+                         f'<td>{r["current_price"]:.2f}</td>'
+                         f'<td class="term-up">{r["buy_score"]:.0f}</td>'
+                         f'<td>{short_s}</td>'
+                         f'<td class="term-reason">{str(r.get("top_reason") or "")[:24]}</td></tr>')
+        html_buy += '</table>'
+        st.markdown(f'<div class="terminal-card"><div class="terminal-card-body" style="padding:4px 6px;">{html_buy}</div></div>', unsafe_allow_html=True)
+
+        st.markdown('<div class="section-title">Top Sell Signals</div>', unsafe_allow_html=True)
+        ts = df[df['signal']=='🔴 SELL'].sort_values('sell_score', ascending=False).head(16)
+        html_sell = '<table class="term-table"><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Score</th><th>Chg</th><th>Reason</th><th>Signal</th></tr>'
+        for _, r in ts.iterrows():
+            chg = r.get('price_vs_sma50_pct', 0)
+            cls = "term-up" if chg >= 0 else "term-down"
+            nm = str(r.get('name') or '')[:16]
+            html_sell += (f'<tr><td class="term-ticker">{r["ticker"]}</td>'
+                          f'<td class="term-reason" style="color:var(--t-bright)">{nm}</td>'
+                          f'<td>{r["current_price"]:.2f}</td>'
+                          f'<td class="term-down">{r["sell_score"]:.0f}</td>'
+                          f'<td class="{cls}">{chg:+.1f}%</td>'
+                          f'<td class="term-reason">{str(r.get("top_reason") or "")[:24]}</td>'
+                          f'<td class="term-signal">SELL</td></tr>')
+        html_sell += '</table>'
+        st.markdown(f'<div class="terminal-card"><div class="terminal-card-body" style="padding:4px 6px;">{html_sell}</div></div>', unsafe_allow_html=True)
 
     # --- MIDDLE: CHART + HEATMAP ---
     main_l, main_r = st.columns([1.5, 1], gap="medium")
@@ -2594,6 +3171,7 @@ if active == 'watchlist':
             </div>
             <div class="terminal-card-body">""", unsafe_allow_html=True)
 
+        # Strategy selector
         c1, c2, c3 = st.columns([1, 1, 1])
         with c1:
             strat = st.selectbox("Strategy", ["Day Trading","Swing Trading","Long-Term"], index=1, key="main_strat")
@@ -2606,16 +3184,37 @@ if active == 'watchlist':
             inds = st.multiselect("Indicators", ["Volume","RSI","MACD","Bollinger Bands","VWAP","RS Line","VWAP Bands","Pivot Points","Supply/Demand Zones","Momentum Sells"],
                                   default=["Volume","RSI","VWAP","RS Line","Supply/Demand Zones","Momentum Sells"], key="main_inds")
 
-        fig = candlestick_chart(chart_tk, df, strat, iv, inds)
-        if fig:
-            st.plotly_chart(fig, width='stretch', key="main_chart")
+        # Import and render professional chart
+        try:
+            from chart_components import render_professional_chart, render_chart_sync_handler
+            render_chart_sync_handler()  # Enable AG Grid -> Chart sync
+            fig = render_professional_chart(
+                ticker=chart_tk,
+                df=df,
+                strategy=strat,
+                timeframe=iv,
+                indicators=inds,
+                height=750,
+                key="main_chart"
+            )
+        except ImportError:
+            # Fallback to original chart
+            fig = candlestick_chart(chart_tk, df, strat, iv, inds)
+            if fig:
+                st.plotly_chart(fig, width='stretch', key="main_chart")
 
         st.markdown('</div></div>', unsafe_allow_html=True)
 
-        # Sector Heatmap below chart (right column)
-        st.markdown('<div class="terminal-card"><div class="terminal-card-header"><span class="terminal-card-title">Sector Heatmap</span></div>', unsafe_allow_html=True)
+        # Sector Heatmap below chart (right column) — Finviz Style
+        st.markdown('<div class="terminal-card"><div class="terminal-card-header"><span class="terminal-card-title">Sector Heatmap (Finviz Style)</span></div>', unsafe_allow_html=True)
         st.markdown('<div class="terminal-card-body">', unsafe_allow_html=True)
-        st.plotly_chart(treemap(df), width='stretch', key="sector_heatmap")
+        if TREEMAP_AVAILABLE:
+            # Set global data for treemap controls
+            set_treemap_data(df)
+            render_finviz_treemap(df, height=450, key="sector_heatmap")
+        else:
+            st.warning(f"Treemap not available: {TREEMAP_ERROR}")
+            st.plotly_chart(treemap(df), width='stretch', key="sector_heatmap")
         st.markdown('</div></div>', unsafe_allow_html=True)
 
     st.markdown("---")
