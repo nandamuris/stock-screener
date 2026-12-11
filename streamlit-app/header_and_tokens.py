@@ -8,6 +8,11 @@ import yfinance as yf
 import pandas as pd
 from datetime import datetime
 
+try:
+    import zoneinfo
+except ImportError:
+    import pytz as zoneinfo
+
 # ── Design Tokens (Complete, self-contained) ──
 DESIGN_TOKENS = {
     "color": {
@@ -176,15 +181,27 @@ def render_market_header():
 
     market = get_market_snapshot()
 
-    now_et = datetime.now()
+    # Get current time in Eastern Time (market hours are in ET)
+    try:
+        import zoneinfo
+        et_tz = zoneinfo.ZoneInfo("America/New_York")
+        now_et = datetime.now(et_tz)
+    except ImportError:
+        # Fallback for Python < 3.9
+        import pytz
+        et_tz = pytz.timezone("America/New_York")
+        now_et = datetime.now(et_tz)
+
     hour = now_et.hour
     minute = now_et.minute
 
-    if 4 <= hour < 9:
+    # Market hours in Eastern Time
+    # Pre-market: 4:00-9:30 ET, Regular: 9:30-16:00 ET, After-hours: 16:00-20:00 ET
+    if 4 <= hour < 9 or (hour == 9 and minute < 30):
         session = "PRE-MARKET"
         session_color = "var(--t-signal-catalyst)"
         session_bg = "rgba(206,147,216,0.15)"
-    elif 9 <= hour < 16 or (hour == 16 and minute == 0):
+    elif (hour == 9 and minute >= 30) or (9 < hour < 16) or (hour == 16 and minute == 0):
         session = "LIVE"
         session_color = "var(--t-signal-buy)"
         session_bg = "rgba(0,212,170,0.15)"
@@ -353,15 +370,27 @@ def render_market_header():
 
     market = get_market_snapshot()
 
-    now_et = datetime.now()
+    # Get current time in Eastern Time (market hours are in ET)
+    try:
+        import zoneinfo
+        et_tz = zoneinfo.ZoneInfo("America/New_York")
+        now_et = datetime.now(et_tz)
+    except ImportError:
+        # Fallback for Python < 3.9
+        import pytz
+        et_tz = pytz.timezone("America/New_York")
+        now_et = datetime.now(et_tz)
+
     hour = now_et.hour
     minute = now_et.minute
 
-    if 4 <= hour < 9:
+    # Market hours in Eastern Time
+    # Pre-market: 4:00-9:30 ET, Regular: 9:30-16:00 ET, After-hours: 16:00-20:00 ET
+    if 4 <= hour < 9 or (hour == 9 and minute < 30):
         session = "PRE-MARKET"
         session_color = "var(--t-signal-catalyst)"
         session_bg = "rgba(206,147,216,0.15)"
-    elif 9 <= hour < 16 or (hour == 16 and minute == 0):
+    elif (hour == 9 and minute >= 30) or (9 < hour < 16) or (hour == 16 and minute == 0):
         session = "LIVE"
         session_color = "var(--t-signal-buy)"
         session_bg = "rgba(0,212,170,0.15)"

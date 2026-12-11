@@ -201,6 +201,15 @@ def create_aggrid_options(df: pd.DataFrame, grid_key: str, frozen_cols: list = N
                 cellStyle={'color': 'var(--t-text-secondary)', 'fontSize': '0.65rem', 'whiteSpace': 'nowrap', 'overflow': 'hidden', 'textOverflow': 'ellipsis'},
                 tooltipField=col,
             )
+        elif col_lower in ['stop_loss', 'target']:
+            gb.configure_column(
+                col,
+                headerName=col.replace('_', ' ').title(),
+                width=90,
+                valueFormatter=JsCode("function(params) { return params.value ? '$' + params.value.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '—'; }"),
+                cellStyle=FLASH_GREEN_JS,
+                type=['numericColumn', 'rightAligned'],
+            )
         elif 'rr' in col_lower:
             gb.configure_column(
                 col,
@@ -229,10 +238,10 @@ def render_signals_grid(df: pd.DataFrame, signal_type: str = 'BUY', grid_key: st
     # Filter for signal type
     if signal_type == 'BUY':
         filtered = df[df['signal'] == '🟢 BUY'].sort_values('buy_score', ascending=False).head(20)
-        cols = ['ticker', 'name', 'current_price', 'buy_score', 'short_pct', 'top_reason']
+        cols = ['ticker', 'name', 'current_price', 'stop_loss', 'target', 'rr_ratio', 'buy_score', 'short_pct', 'top_reason']
     else:
         filtered = df[df['signal'] == '🔴 SELL'].sort_values('sell_score', ascending=False).head(20)
-        cols = ['ticker', 'name', 'current_price', 'sell_score', 'price_vs_sma50_pct', 'top_reason', 'signal']
+        cols = ['ticker', 'name', 'current_price', 'stop_loss', 'target', 'rr_ratio', 'sell_score', 'price_vs_sma50_pct', 'top_reason', 'signal']
 
     # Select available columns
     avail_cols = [c for c in cols if c in filtered.columns]
@@ -249,6 +258,9 @@ def render_signals_grid(df: pd.DataFrame, signal_type: str = 'BUY', grid_key: st
         'name': 'Company',
         'ticker': 'Ticker',
         'signal': 'Signal',
+        'stop_loss': 'Stop Loss',
+        'target': 'Target',
+        'rr_ratio': 'R/R',
     }
     grid_df = grid_df.rename(columns=rename_map)
 

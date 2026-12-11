@@ -16,6 +16,13 @@
     </nav>
   </header>
 
+  <div id="file-warning" style="display: none; background: #f8514933; color: #f85149; padding: 1rem; margin: 1rem; border: 1px solid #f85149; border-radius: 6px;">
+    <strong>⚠️ Browser Security Restriction:</strong> Data cannot be loaded when opening this file directly (file://).
+    Please run a local web server to view the dashboard.
+    <br/><br/>
+    <em>Try running:</em> <code>python3 -m http.server</code> in this directory and open <code>http://localhost:8000</code>
+  </div>
+
   <section id="sim" class="tab active">
     <div id="summary-cards" class="cards"></div>
     <div class="chart-wrap"><canvas id="equityChart"></canvas></div>
