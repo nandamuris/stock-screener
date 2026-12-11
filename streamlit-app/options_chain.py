@@ -3,6 +3,7 @@ Options Chain Panel for Nandamuri Alpha Terminal
 Greeks, IV, OI, flow data integrated into chart panel
 """
 import streamlit as st
+import plotly.graph_objects as go
 import pandas as pd
 import numpy as np
 import yfinance as yf
@@ -54,12 +55,14 @@ def fetch_options_chain(ticker: str) -> Dict:
                 puts = opt.puts
 
                 # Add computed fields
-                for df in [calls, puts]:
+                for right_name, df in [('call', calls), ('put', puts)]:
                     df['mid'] = (df['bid'] + df['ask']) / 2
                     df['spread'] = df['ask'] - df['bid']
                     df['spread_pct'] = (df['spread'] / df['mid'] * 100).replace([np.inf, -np.inf], 0)
-                    # moneyness
                     df['moneyness'] = (df['strike'] / current_price - 1) * 100
+                    # Initialize greeks (yfinance doesn't provide them reliably)
+                    for greek in ['delta', 'gamma', 'theta', 'vega']:
+                        df[greek] = 0.0
 
                 chain_data[exp] = {
                     'calls': calls,
@@ -219,7 +222,7 @@ def render_options_chain_panel(ticker: str = None):
             if show_greeks:
                 display_cols += ['delta', 'gamma', 'theta', 'vega']
 
-            display_df = calls_filtered[display_cols].copy()
+            display_df = calls_filtered[[c for c in display_cols if c in calls_filtered.columns]].copy()
             display_df.columns = [c.replace('impliedVolatility', 'IV').replace('openInterest', 'OI').replace('lastPrice', 'Last').replace('openInterest', 'OI').title() for c in display_df.columns]
 
             # Format
@@ -237,8 +240,15 @@ def render_options_chain_panel(ticker: str = None):
 
             # Highlight ATM
             def highlight_atm(row):
-                if abs(row['Strike'] - chain_data['current_price']) < 1:
-                    return ['background-color: rgba(0,212,170,0.15)'] * len(row)
+                try:
+                    # Handle formatted string or raw float
+                    strike_val = row['Strike']
+                    if isinstance(strike_val, str):
+                        strike_val = float(strike_val.replace('$', '').replace(',', ''))
+                    if abs(strike_val - chain_data['current_price']) < (chain_data['current_price'] * 0.01):
+                        return ['background-color: rgba(0,212,170,0.15)'] * len(row)
+                except:
+                    pass
                 return [''] * len(row)
 
             st.dataframe(
@@ -256,7 +266,7 @@ def render_options_chain_panel(ticker: str = None):
             if show_greeks:
                 display_cols += ['delta', 'gamma', 'theta', 'vega']
 
-            display_df = puts_filtered[display_cols].copy()
+            display_df = puts_filtered[[c for c in display_cols if c in puts_filtered.columns]].copy()
             display_df.columns = [c.replace('impliedVolatility', 'IV').replace('openInterest', 'OI').replace('lastPrice', 'Last').replace('openInterest', 'OI').title() for c in display_df.columns]
 
             for col in display_df.columns:
@@ -272,8 +282,14 @@ def render_options_chain_panel(ticker: str = None):
                     display_df[col] = display_df[col].apply(lambda x: f"{x:.4f}" if pd.notna(x) else "—")
 
             def highlight_atm(row):
-                if abs(row['Strike'] - chain_data['current_price']) < 1:
-                    return ['background-color: rgba(255,107,107,0.15)'] * len(row)
+                try:
+                    strike_val = row['Strike']
+                    if isinstance(strike_val, str):
+                        strike_val = float(strike_val.replace('$', '').replace(',', ''))
+                    if abs(strike_val - chain_data['current_price']) < (chain_data['current_price'] * 0.01):
+                        return ['background-color: rgba(255,107,107,0.15)'] * len(row)
+                except:
+                    pass
                 return [''] * len(row)
 
             st.dataframe(

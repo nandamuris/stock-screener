@@ -33,6 +33,32 @@ from nandamuri_shared.screening.streamlit_integration import (
     render_active_engine_section,
 )
 
+# Optional dashboard modules (safe-import: page shows setup hint if unavailable)
+try:
+    from alert_system import render_alert_manager
+    ALERTS_AVAILABLE = True
+except Exception as _e:
+    ALERTS_AVAILABLE = False
+    _ALERTS_ERR = str(_e)
+try:
+    from options_chain import render_options_chain_panel
+    OPTIONS_AVAILABLE = True
+except Exception as _e:
+    OPTIONS_AVAILABLE = False
+    _OPTIONS_ERR = str(_e)
+try:
+    from command_palette import render_command_palette, register_command_palette_shortcut
+    PALETTE_AVAILABLE = True
+except Exception as _e:
+    PALETTE_AVAILABLE = False
+    _PALETTE_ERR = str(_e)
+try:
+    from layout_manager import render_layout_manager
+    LAYOUT_AVAILABLE = True
+except Exception as _e:
+    LAYOUT_AVAILABLE = False
+    _LAYOUT_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -1042,6 +1068,67 @@ def treemap(df):
     return fig
 
 
+
+# --- TradingView-style candlestick styling (matches TV default: teal/red, faint grid, right $ axis) ---
+TV_UP = "#26a69a"
+TV_DOWN = "#ef5350"
+
+def tv_candle(fig, hist, row=None, col=None):
+    """Add a TradingView-style candlestick trace.
+
+    Pass row/col ONLY for make_subplots figures (candlestick_chart does).
+    Plain go.Figure() callers (SuperTrend, Position Mgmt) omit them.
+    """
+    params = dict(
+        x=hist.index, open=hist['Open'], high=hist['High'], low=hist['Low'], close=hist['Close'],
+        name='Price',
+        increasing_line_color=TV_UP, decreasing_line_color=TV_DOWN,
+        increasing_fillcolor=TV_UP, decreasing_fillcolor=TV_DOWN,
+        line=dict(width=1),
+        showlegend=False,
+    )
+    if row is not None and col is not None:
+        fig.add_trace(go.Candlestick(**params), row=row, col=col)
+    else:
+        fig.add_trace(go.Candlestick(**params))
+    return fig
+
+def tv_axes(fig, T, title=None, height=None, show_range=True, rows=1):
+    """Apply TradingView-style axes/layout to a candlestick figure."""
+    grid = T.get('grid', '#444c56')
+    faint = grid + "55" if len(str(grid)) == 7 else grid
+    layout = dict(
+        template=T['plotly'], hovermode='x unified', dragmode='pan',
+        paper_bgcolor=T['bg'], plot_bgcolor=T['bg'], font=dict(color=T['bright'], size=11, family='Inter, Arial, sans-serif'),
+        margin=dict(l=6, r=64, t=34, b=6),
+        legend=dict(orientation="h", y=1.06, x=0, xanchor="left", font=dict(size=11)),
+        xaxis=dict(gridcolor=faint, showgrid=False, zeroline=False, rangeslider=dict(visible=show_range, thickness=0.06)),
+        yaxis=dict(gridcolor=faint, showgrid=True, zeroline=False, side='right', tickprefix='$', tickformat=',.2f', title=""),
+    )
+    if title: layout['title'] = title
+    if height: layout['height'] = height
+    fig.update_layout(**layout)
+    # Subplot rows (volume/RSI/MACD): keep grid faint + right axis where present
+    # Only when caller says rows > 1 (candlestick_chart); plain figures skip this.
+    if rows > 1:
+        try:
+            for i in range(2, rows + 1):
+                fig.update_yaxes(gridcolor=faint, showgrid=True, zeroline=False, side='right', row=i, col=1)
+                fig.update_xaxes(showgrid=False, zeroline=False, row=i, col=1)
+        except Exception:
+            pass
+    return fig
+
+def tv_ohlc_legend(ticker, hist):
+    """One-line OHLC legend string in TradingView style."""
+    try:
+        o, h, l, c = hist['Open'].iloc[-1], hist['High'].iloc[-1], hist['Low'].iloc[-1], hist['Close'].iloc[-1]
+        chg = (c / hist['Close'].iloc[-2] - 1) * 100 if len(hist) > 1 else 0.0
+        col = TV_UP if c >= o else TV_DOWN
+        return f"<b>{ticker}</b> &nbsp; O {o:,.2f} &nbsp; H {h:,.2f} &nbsp; L {l:,.2f} &nbsp; C <span style='color:{col}'>{c:,.2f}</span> <span style='color:{col}'>({chg:+.2f}%)</span>"
+    except Exception:
+        return f"<b>{ticker}</b>"
+
 def candlestick_chart(ticker, df, strategy, interval, indicators):
     period_map = {"1m":"1d","5m":"5d","15m":"5d","1h":"1mo","1d":"6mo","1wk":"2y","1mo":"5y"}
     hist = yf.download(ticker, period=period_map.get(interval,"6mo"), interval=interval,
@@ -1054,11 +1141,11 @@ def candlestick_chart(ticker, df, strategy, interval, indicators):
     if not spy.empty and isinstance(spy.columns, pd.MultiIndex): spy.columns = spy.columns.get_level_values(0)
 
     if "Day" in strategy:
-        mas, fast, slow = [(9,'#58a6ff'),(20,'#39c5cf')], 9, 21
+        mas, fast, slow = [(9,'#2962ff'),(20,'#ff6d00')], 9, 21
     elif "Swing" in strategy:
-        mas, fast, slow = [(20,'#58a6ff'),(50,'#dbab09')], 20, 50
+        mas, fast, slow = [(20,'#2962ff'),(50,'#ff6d00')], 20, 50
     else:
-        mas, fast, slow = [(50,'#58a6ff'),(200,'#f85149')], 50, 200
+        mas, fast, slow = [(50,'#2962ff'),(200,'#ff6d00')], 50, 200
 
     has_rsi, has_macd, has_vol, has_rs = "RSI" in indicators, "MACD" in indicators, "Volume" in indicators, "RS Line" in indicators
     has_vwap = "VWAP Bands" in indicators
@@ -1068,19 +1155,17 @@ def candlestick_chart(ticker, df, strategy, interval, indicators):
 
     fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=row_heights)
 
-    fig.add_trace(go.Candlestick(x=hist.index, open=hist['Open'], high=hist['High'],
-                                 low=hist['Low'], close=hist['Close'], name='Price',
-                                 increasing_line_color=T['green'], decreasing_line_color=T['red']), row=1, col=1)
+    tv_candle(fig, hist, row=1, col=1)
 
     row_data = df[df['ticker']==ticker]
     if not row_data.empty:
         sig = row_data.iloc[0]['signal']
         if sig == '🟢 BUY':
             fig.add_annotation(x=hist.index[-1], y=hist['Close'].iloc[-1], text="BUY", showarrow=True,
-                               arrowhead=1, bgcolor=T['green'], font=dict(color="white", size=10), row=1, col=1)
+                               arrowhead=1, bgcolor=TV_UP, font=dict(color="white", size=10), row=1, col=1)
         elif sig == '🔴 SELL':
             fig.add_annotation(x=hist.index[-1], y=hist['Close'].iloc[-1], text="SELL", showarrow=True,
-                               arrowhead=1, bgcolor=T['red'], font=dict(color="white", size=10), row=1, col=1)
+                               arrowhead=1, bgcolor=TV_DOWN, font=dict(color="white", size=10), row=1, col=1)
 
     for m, col in mas:
         if len(hist) >= m:
@@ -1110,7 +1195,7 @@ def candlestick_chart(ticker, df, strategy, interval, indicators):
 
     current_row = 2
     if has_vol:
-        cols = [T['red'] if o>c else T['green'] for o,c in zip(hist['Open'], hist['Close'])]
+        cols = [TV_DOWN if o>c else TV_UP for o,c in zip(hist['Open'], hist['Close'])]
         fig.add_trace(go.Bar(x=hist.index, y=hist['Volume'], name='Vol', marker_color=cols), row=current_row, col=1); current_row += 1
 
     if has_rs and not spy.empty:
@@ -1134,10 +1219,7 @@ def candlestick_chart(ticker, df, strategy, interval, indicators):
         fig.add_trace(go.Scatter(x=hist.index, y=sig, name='Signal', line=dict(color=T['yellow'], width=1)), row=current_row, col=1)
         fig.add_trace(go.Bar(x=hist.index, y=macd-sig, name='Hist', marker_color=T['text']), row=current_row, col=1)
 
-    fig.update_layout(template=T['plotly'], title=f"{ticker} — {strategy} ({interval})", height=700,
-                      xaxis_rangeslider_visible=True, hovermode='x unified', dragmode='pan',
-                      margin=dict(l=0,r=50,t=40,b=0), paper_bgcolor=T['bg'], font=dict(color=T['bright']),
-                      xaxis=dict(gridcolor=T['grid']), yaxis=dict(gridcolor=T['grid']))
+    tv_axes(fig, T, title=f"{ticker} — {strategy} ({interval})", height=700, rows=rows)
     return fig
 
 
@@ -1258,10 +1340,10 @@ with st.sidebar:
     _nav_groups = [
         ("Main", ["🌅 Pre-Market", "📋 Watchlist", "🔍 Compare", "📊 Analytics"]),
         ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality"]),
-        ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal"]),
-        ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress"]),
+        ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal", "🔔 Alerts"]),
+        ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
-        ("Risk & Models", ["⚠️ Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail"]),
+        ("Risk & Models", ["⚠️ Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -1272,6 +1354,10 @@ with st.sidebar:
             st.button(_pg, key=f"nav::{_pg}", use_container_width=True,
                       type="primary" if st.session_state["active_page"] == _pg else "secondary",
                       on_click=lambda p=_pg: st.session_state.__setitem__("active_page", p))
+    # Command palette (sidebar toggle; overlay renders in main area below)
+    if PALETTE_AVAILABLE:
+        if st.checkbox("⌘ Command Palette", value=st.session_state.get("show_palette", False), key="show_palette"):
+            st.caption("Palette open — use the overlay below. Press ⌘K / Ctrl+K or uncheck to close.")
     _page = st.session_state["active_page"]
 
 
@@ -1522,6 +1608,12 @@ def style_sig(v):
     return f'color:{T["yellow"]}'
 
 _page = st.session_state.get("active_page", "🌅 Pre-Market")
+if PALETTE_AVAILABLE and st.session_state.get("show_palette", False):
+    try:
+        render_command_palette()
+        register_command_palette_shortcut()
+    except Exception as _pe:
+        st.warning(f"Command palette error: {_pe}")
 
 # ----- PRE-MARKET -----
 if _page == "🌅 Pre-Market":
@@ -4032,11 +4124,7 @@ elif _page == "📈 SuperTrend Weekly":
 
                     # Plot
                     fig = go.Figure()
-                    fig.add_trace(go.Candlestick(
-                        x=hist.index, open=hist['Open'], high=hist['High'],
-                        low=hist['Low'], close=hist['Close'],
-                        name='Price', increasing_line_color=T['green'], decreasing_line_color=T['red']
-                    ))
+                    tv_candle(fig, hist)
                     fig.add_trace(go.Scatter(
                         x=supertrend.index, y=supertrend, name='SuperTrend',
                         line=dict(color=T['cyan'], width=2)
@@ -4046,20 +4134,14 @@ elif _page == "📈 SuperTrend Weekly":
                     down_st = supertrend[direction == -1]
                     fig.add_trace(go.Scatter(
                         x=up_st.index, y=up_st, name='ST Uptrend',
-                        mode='lines', line=dict(color=T['green'], width=3), showlegend=False
+                        mode='lines', line=dict(color=TV_UP, width=2), showlegend=False
                     ))
                     fig.add_trace(go.Scatter(
                         x=down_st.index, y=down_st, name='ST Downtrend',
-                        mode='lines', line=dict(color=T['red'], width=3), showlegend=False
+                        mode='lines', line=dict(color=TV_DOWN, width=2), showlegend=False
                     ))
 
-                    fig.update_layout(
-                        template=T['plotly'], height=500,
-                        title=f"{chart_tk} — Weekly SuperTrend (ATR={st_atr_period}, Mult={st_multiplier})",
-                        xaxis_rangeslider_visible=False,
-                        paper_bgcolor=T['bg'], font=dict(color=T['bright']),
-                        xaxis=dict(gridcolor=T['grid']), yaxis=dict(gridcolor=T['grid'])
-                    )
+                    tv_axes(fig, T, title=f"{chart_tk} — Weekly SuperTrend (ATR={st_atr_period}, Mult={st_multiplier})", height=500, show_range=False)
                     st.plotly_chart(fig, use_container_width=True, key="st_chart")
             except Exception as e:
                 st.error(f"Chart error: {e}")
@@ -4216,11 +4298,7 @@ elif _page == "📋 Position Mgmt":
 
             # Chart with trailing stop
             fig = go.Figure()
-            fig.add_trace(go.Candlestick(
-                x=hist.index, open=hist['Open'], high=hist['High'],
-                low=hist['Low'], close=hist['Close'],
-                name='Price', increasing_line_color=T['green'], decreasing_line_color=T['red']
-            ))
+            tv_candle(fig, hist)
 
             if trail_method == "SuperTrend (Weekly)":
                 # Plot full supertrend line
@@ -4228,11 +4306,11 @@ elif _page == "📋 Position Mgmt":
                 down_st = st_vals[direction == -1]
                 fig.add_trace(go.Scatter(
                     x=up_st.index, y=up_st, name='ST Uptrend',
-                    mode='lines', line=dict(color=T['green'], width=3)
+                    mode='lines', line=dict(color=TV_UP, width=2)
                 ))
                 fig.add_trace(go.Scatter(
                     x=down_st.index, y=down_st, name='ST Downtrend',
-                    mode='lines', line=dict(color=T['red'], width=3)
+                    mode='lines', line=dict(color=TV_DOWN, width=2)
                 ))
             elif trail_method == "50 SMA":
                 fig.add_trace(go.Scatter(
@@ -4244,10 +4322,7 @@ elif _page == "📋 Position Mgmt":
                 fig.add_hline(y=current_trail, line_dash="dash", line_color=T['cyan'],
                               annotation_text=f"{trail_name}: {current_trail:.2f}")
 
-            fig.update_layout(template=T['plotly'], height=450,
-                              title=f"{mgmt_ticker} — {trail_name} Trailing Stop",
-                              xaxis_rangeslider_visible=False,
-                              paper_bgcolor=T['bg'], font=dict(color=T['bright']))
+            tv_axes(fig, T, title=f"{mgmt_ticker} — {trail_name} Trailing Stop", height=450, show_range=False)
             st.plotly_chart(fig, use_container_width=True, key="trailing_chart")
 
     # Partial Exit Rules
@@ -4385,33 +4460,23 @@ elif _page == "📈 Stock Detail":
                     fig = go.Figure()
                     fig.add_trace(go.Scatter(
                         x=price_chart.index, y=price_chart['Close'],
-                        line=dict(color=T['blue'], width=2),
+                        line=dict(color='#2962ff', width=2),
                         name=ticker,
                         mode='lines'
                     ))
                     fig.add_trace(go.Scatter(
                         x=price_chart.index,
                         y=price_chart['Close'].rolling(50).mean(),
-                        line=dict(color=T['yellow'], width=1, dash='dot'),
+                        line=dict(color='#ff6d00', width=1.2),
                         name='SMA 50'
                     ))
                     fig.add_trace(go.Scatter(
                         x=price_chart.index,
                         y=price_chart['Close'].rolling(200).mean(),
-                        line=dict(color=T['red'], width=1, dash='dot'),
+                        line=dict(color='#787b86', width=1.2),
                         name='SMA 200'
                     ))
-                    fig.update_layout(
-                        template=T['plotly'],
-                        height=500,
-                        margin=dict(l=0, r=0, t=40, b=0),
-                        paper_bgcolor=T['bg'],
-                        font=dict(color=T['bright']),
-                        xaxis=dict(gridcolor=T['grid']),
-                        yaxis=dict(gridcolor=T['grid']),
-                        hovermode='x unified',
-                        legend=dict(orientation="h", y=1.02, x=1, xanchor="right")
-                    )
+                    tv_axes(fig, T, title=f"{ticker} — 6M (SMA 50/200)", height=500, show_range=False)
                     st.plotly_chart(fig, use_container_width=True, key="stock_detail_chart")
 
                     # Volume subchart
@@ -4419,18 +4484,19 @@ elif _page == "📈 Stock Detail":
                         fig_vol = go.Figure()
                         fig_vol.add_trace(go.Bar(
                             x=price_chart.index, y=price_chart['Volume'],
-                            marker_color=[T['green'] if close > open else T['red']
+                            marker_color=[TV_UP if close >= open else TV_DOWN
                                           for close, open in zip(price_chart['Close'], price_chart['Open'])],
                             name='Volume'
                         ))
+                        _faint = T.get('grid', '#444c56') + "55"
                         fig_vol.update_layout(
                             template=T['plotly'],
                             height=100,
-                            margin=dict(l=0, r=0, t=0, b=0),
-                            paper_bgcolor=T['bg'],
-                            font=dict(color=T['bright'], size=8),
-                            xaxis=dict(gridcolor=T['grid'], visible=False),
-                            yaxis=dict(gridcolor=T['grid'], visible=False),
+                            margin=dict(l=6, r=64, t=6, b=6),
+                            paper_bgcolor=T['bg'], plot_bgcolor=T['bg'],
+                            font=dict(color=T['bright'], size=9),
+                            xaxis=dict(gridcolor=_faint, showgrid=False, zeroline=False, visible=False),
+                            yaxis=dict(gridcolor=_faint, showgrid=True, zeroline=False, side='right'),
                             showlegend=False
                         )
                         st.plotly_chart(fig_vol, use_container_width=True, key="stock_detail_vol")
@@ -4517,5 +4583,30 @@ elif _page == "🎯 Adaptive Thresholds":
 # ----- WALK-FORWARD BACKTEST -----
 elif _page == "🧪 Walk-Forward Backtest":
     render_backtest_tab(T)
+
+elif _page == "🔗 Options Chain":
+    st.markdown('<div class="section-title">Options Chain — Calls & Puts with Greeks</div>', unsafe_allow_html=True)
+    st.caption("Live chain via yfinance: expirations, strikes, bid/ask, OI, volume, IV and Black-Scholes Greeks (Δ Γ Θ Vega Rho).")
+    if OPTIONS_AVAILABLE:
+        _opt_tk = st.selectbox("Ticker", df['ticker'].unique().tolist(), key="opt_tk_page")
+        render_options_chain_panel(_opt_tk)
+    else:
+        st.warning(f"Options module unavailable: {_OPTIONS_ERR}. Ensure options_chain.py is present and scipy is installed.")
+
+elif _page == "🔔 Alerts":
+    st.markdown('<div class="section-title">Alert System — Price, RSI, Volume & MA-Cross Rules</div>', unsafe_allow_html=True)
+    st.caption("Create rules, check live prices, and review triggered alerts. Rules persist in session storage.")
+    if ALERTS_AVAILABLE:
+        render_alert_manager(df)
+    else:
+        st.warning(f"Alert module unavailable: {_ALERTS_ERR}. Ensure alert_system.py is present.")
+
+elif _page == "🖼️ Layout Manager":
+    st.markdown('<div class="section-title">Layout Manager — Panel Presets & Persistence</div>', unsafe_allow_html=True)
+    st.caption("Save, load and reset dashboard layout presets; toggle panel visibility and collapse state.")
+    if LAYOUT_AVAILABLE:
+        render_layout_manager()
+    else:
+        st.warning(f"Layout module unavailable: {_LAYOUT_ERR}. Ensure layout_manager.py is present.")
 
 st.markdown("---")
