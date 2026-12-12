@@ -110,4 +110,3 @@ jobs:
               -H "Tags: warning,stocks" \
               -d "GitHub Actions run #${{ github.run_number }} failed. Check logs: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi
-EOF
