@@ -149,12 +149,12 @@
     if (!summaryCards) return;
 
     const cards = [
-      ["누적 손익", formatUsd(summary.total_pnl), summary.total_pnl],
-      ["수익률", formatPercentage(summary.total_return_pct), summary.total_return_pct],
-      ["투입 자본", formatUsd(summary.invested_capital), 0],
-      ["승률", formatPercentage(summary.win_rate), summary.win_rate],
-      ["거래 / 보유", `${summary.num_trades} / ${summary.num_open}`, 0],
-      ["최대 낙폭", formatPercentage(summary.max_drawdown_pct), summary.max_drawdown_pct],
+      ["Cumulative P&L", formatUsd(summary.total_pnl), summary.total_pnl],
+      ["Return", formatPercentage(summary.total_return_pct), summary.total_return_pct],
+      ["Invested Capital", formatUsd(summary.invested_capital), 0],
+      ["Win Rate", formatPercentage(summary.win_rate), summary.win_rate],
+      ["Trades / Open", `${summary.num_trades} / ${summary.num_open}`, 0],
+      ["Max Drawdown", formatPercentage(summary.max_drawdown_pct), summary.max_drawdown_pct],
     ];
 
     summaryCards.innerHTML = cards.map(([label, val, signed]) => {
@@ -185,7 +185,7 @@
       data: {
         labels: equity.map((p) => p.date),
         datasets: [{
-          label: "누적 손익 ($)",
+          label: "Cumulative P&L ($)",
           data: equity.map((p) => p.pnl),
           borderColor: "#3fb950",
           backgroundColor: "rgba(63,185,80,.15)",
@@ -225,9 +225,9 @@
         entryPrice: p.entry_price,
         stopLoss: p.stop_loss,
         target: p.target,
-        status: "보유중",
+        status: "Open",
         current: p.mark_price,
-        currentLabel: `${p.mark_date} 종가`,
+        currentLabel: `${p.mark_date} close`,
         pnlPct: p.unrealized_pnl_pct,
         pnl: p.unrealized_pnl,
         badgeClass: "badge-open"
@@ -244,9 +244,9 @@
         entryPrice: t.entry_price,
         stopLoss: t.stop_loss,
         target: t.target,
-        status: isTarget ? "목표 청산" : "손절 청산",
+        status: isTarget ? "Target Hit" : "Stop Hit",
         current: t.exit_price,
-        currentLabel: `${t.exit_date} 청산`,
+        currentLabel: `${t.exit_date} exit`,
         pnlPct: t.pnl_pct,
         pnl: t.pnl,
         badgeClass: isTarget ? "badge-target" : "badge-stop"
@@ -261,7 +261,7 @@
     });
 
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9">아직 거래가 없습니다.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9">No trades yet.</td></tr>`;
       return;
     }
 
