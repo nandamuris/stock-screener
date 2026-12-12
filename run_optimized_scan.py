@@ -1,6 +1,3 @@
-import json
-import pandas as pd
-import json
 #!/usr/bin/env python3
 """Optimized full market scanner with parallel processing.
 
@@ -19,6 +16,20 @@ Usage:
     python run_optimized_scan.py --conservative  # Slower but safer (3 workers)
 """
 
+# --- bootstrap nandamuri_shared on sys.path so it runs anywhere ---
+import sys
+from pathlib import Path
+SHARED_SRC = Path(__file__).resolve().parent / "shared" / "src"
+if SHARED_SRC.exists():
+    sys.path.insert(0, str(SHARED_SRC))
+else:
+    # Fallback for when running from repo root in CI
+    fallback = Path.cwd() / "shared" / "src"
+    if fallback.exists():
+        sys.path.insert(0, str(fallback))
+
+import json
+import pandas as pd
 import argparse
 import logging
 import sys

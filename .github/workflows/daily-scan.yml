@@ -15,7 +15,6 @@ jobs:
     timeout-minutes: 90
     
     env:
-      # These will be set from GitHub Secrets
       FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
       ENABLE_NTFY: ${{ secrets.ENABLE_NTFY }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
@@ -44,7 +43,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r streamlit-app/requirements.txt
-          pip install pyyaml sqlalchemy psycopg2-binary scipy
+          pip install pyyaml sqlalchemy psycopg2-binary scipy yfinance python-dotenv requests
           
       - name: Verify installation
         run: |
@@ -55,8 +54,9 @@ jobs:
           mkdir -p data/daily_scans
           mkdir -p data/cache
           
-      - name: Run optimized scan
+      - name: Install shared package & run optimized scan
         run: |
+          pip install -e ./shared
           python run_optimized_scan.py --workers 10
         env:
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
@@ -93,7 +93,6 @@ jobs:
           echo "**Date:** ${{ github.event.repository.updated_at }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # Try to extract key metrics from latest.json
           if [ -f data/daily_scans/latest.json ]; then
             BUYS=$(jq -r '.counts.buy // 0' data/daily_scans/latest.json)
             SELLS=$(jq -r '.counts.sell // 0' data/daily_scans/latest.json)
@@ -107,7 +106,8 @@ jobs:
         run: |
           if [ -n "${{ secrets.NTFY_TOPIC }}" ]; then
             curl -X POST "https://ntfy.sh/${{ secrets.NTFY_TOPIC }}" \
-              -H "Title: ❌ Daily Stock Scan Failed" \
+              -H "Title: ❌ Daily Stock Stock Scan Failed" \
               -H "Tags: warning,stocks" \
               -d "GitHub Actions run #${{ github.run_number }} failed. Check logs: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi
+EOF
