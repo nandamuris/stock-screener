@@ -29,9 +29,7 @@ concurrency:
 jobs:
   build-deploy:
     runs-on: ubuntu-latest
-    # For workflow_run triggers, only deploy when the upstream run succeeded.
-    # push / workflow_dispatch always proceed.
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
