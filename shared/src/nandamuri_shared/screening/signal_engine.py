@@ -919,6 +919,7 @@ def score_buy_signal(
 
     # Apply regime-adjusted R/R filter
     rr_ratio = details.get('risk_reward_ratio', 0)
+    is_buy = True  # Initialize to True, will be set to False if checks fail
     if rr_ratio < min_rr:
         reasons.append(f"⚠ R/R {rr_ratio:.1f}:1 below regime minimum {min_rr}:1")
         is_buy = False

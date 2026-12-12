@@ -77,6 +77,24 @@ except Exception as _e:
     ADVANCED_SCREENER_AVAILABLE = False
     _ADV_SCREENER_ERR = str(_e)
 
+# Risk Dashboard - robust import with absolute path
+_RISK_DASHBOARD_PATH = Path(__file__).parent / "risk_dashboard.py"
+try:
+    if _RISK_DASHBOARD_PATH.exists():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("risk_dashboard", _RISK_DASHBOARD_PATH)
+        risk_dashboard_module = importlib.util.module_from_spec(spec)
+        sys.modules["risk_dashboard"] = risk_dashboard_module
+        spec.loader.exec_module(risk_dashboard_module)
+        integrate_risk_dashboard = risk_dashboard_module.integrate_risk_dashboard
+        RISK_DASHBOARD_AVAILABLE = True
+        _RISK_DASHBOARD_ERR = ""
+    else:
+        raise FileNotFoundError(f"Risk dashboard not found at {_RISK_DASHBOARD_PATH}")
+except Exception as _e:
+    RISK_DASHBOARD_AVAILABLE = False
+    _RISK_DASHBOARD_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -1046,6 +1064,25 @@ def load_universe():
                 'breakout','risk_amount','reward_amount','top_reason','name','sector','short_pct','target_mean','earnings_date']:
         if col not in df.columns: df[col] = None
 
+    # Try latest.json first, but fall back to previous scans if no signals
+    json_data = None
+    if json_path.exists():
+        with open(json_path) as f: d = json.load(f)
+        buys = d.get('buys', []); sells = d.get('sells', [])
+        if len(buys) == 0 and len(sells) == 0:
+            # Fall back to previous scan with signals
+            scan_dir = Path('data/daily_scans')
+            scan_files = sorted(scan_dir.glob('scan_*.json'), reverse=True)
+            for scan_file in scan_files:
+                try:
+                    with open(scan_file) as f: d = json.load(f)
+                    buys = d.get('buys', []); sells = d.get('sells', [])
+                    if len(buys) > 0 or len(sells) > 0:
+                        logger.info(f"Falling back to {scan_file.name} for signals ({len(buys)} buys, {len(sells)} sells)")
+                        break
+                except:
+                    continue
+
     if json_path.exists():
         with open(json_path) as f: d = json.load(f)
         mtimes['json'] = datetime.fromtimestamp(json_path.stat().st_mtime)
@@ -1181,6 +1218,8 @@ def tv_axes(fig, T, title=None, height=None, rows=1):
     ONLY to the bottom x-axis (xaxisN of the last row) — setting it on the
     shared/top axis of a subplot figure is what produced the stray
     miniature candlestick pane that crushed the Volume pane.
+
+    Handles both subplot figures (from make_subplots) and plain figures.
     """
     grid = T.get('grid', '#444c56')
     faint = grid + "55" if len(str(grid)) == 7 else grid
@@ -1196,12 +1235,33 @@ def tv_axes(fig, T, title=None, height=None, rows=1):
     if height:
         layout['height'] = height
     fig.update_layout(**layout)
-    # Right-side price axis on every row; faint grid; no x grid.
-    for i in range(1, rows + 1):
+
+    # Check if figure has subplot grid (make_subplots creates _grid_ref)
+    has_subplots = hasattr(fig, '_grid_ref') and fig._grid_ref is not None
+
+    if has_subplots and rows > 1:
+        # Subplot figure: use row/col parameters
+        for i in range(1, rows + 1):
+            fig.update_yaxes(gridcolor=faint, showgrid=True, zeroline=False,
+                             side='right', row=i, col=1)
+            fig.update_xaxes(showgrid=False, zeroline=False, row=i, col=1)
+        # Rangeslider on bottom axis only
+        try:
+            fig.update_layout(**{f"xaxis{rows}": dict(rangeslider=dict(visible=True, thickness=0.05))})
+        except Exception:
+            pass
+    else:
+        # Plain figure or single row: no row/col parameters
         fig.update_yaxes(gridcolor=faint, showgrid=True, zeroline=False,
-                         side='right', row=i, col=1)
-        fig.update_xaxes(showgrid=False, zeroline=False, row=i, col=1)
-    fig.update_yaxes(tickprefix='$', tickformat=',.2f', title="", row=1, col=1)
+                         side='right')
+        fig.update_xaxes(showgrid=False, zeroline=False)
+        # Rangeslider for single chart
+        fig.update_layout(xaxis=dict(rangeslider=dict(visible=True, thickness=0.05)))
+    # Apply tick formatting - use row/col only for subplots
+    if has_subplots:
+        fig.update_yaxes(tickprefix='$', tickformat=',.2f', title="", row=1, col=1)
+    else:
+        fig.update_yaxes(tickprefix='$', tickformat=',.2f', title="")
     # Rangeslider on the BOTTOM axis only, addressed by axis name: with
     # shared_xaxes the bottom row owns xaxis<rows>; row=bottom in
     # update_xaxes would resolve to the shared axis and redraw the stray
@@ -3482,78 +3542,11 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}
 
 # ----- RISK DASHBOARD -----
 elif _page == "⚠️ Risk Dashboard":
-    st.markdown('<div class="section-title">Portfolio Risk Dashboard</div>', unsafe_allow_html=True)
-    st.caption("Monitor portfolio-level risk: concentration, correlation, drawdown, sector exposure.")
-
-    risk_port_val = st.number_input("Portfolio Value ($)", min_value=1000, value=100000, step=1000, key="risk_pv")
-    risk_max_pos = st.slider("Max Single Position %", 5, 25, 10, key="risk_mp")
-    risk_max_sec = st.slider("Max Sector Exposure %", 10, 50, 30, key="risk_ms")
-
-    # Simulate portfolio from current BUY signals with position sizing
-    buy_cands = df[df['signal'] == '🟢 BUY'].sort_values('buy_score', ascending=False).head(15)
-    if not buy_cands.empty:
-        risk_amount = risk_port_val * 0.01  # 1% risk per trade
-        positions = []
-        for _, r in buy_cands.iterrows():
-            entry = r['current_price']
-            stop = r.get('stop_loss', entry * 0.92)
-            if pd.isna(stop) or stop <= 0: stop = entry * 0.92
-            risk_ps = entry - stop
-            if risk_ps > 0:
-                shares = int(risk_amount / risk_ps)
-                pos_val = shares * entry
-                pct = (pos_val / risk_port_val) * 100
-                if pct <= risk_max_pos:
-                    positions.append({
-                        'ticker': r['ticker'], 'sector': r.get('sector', 'Unknown'),
-                        'entry': entry, 'stop': stop, 'shares': shares,
-                        'value': pos_val, 'pct': pct, 'rr': r.get('rr_ratio', 0)
-                    })
-
-        if positions:
-            pos_df = pd.DataFrame(positions)
-
-            # Sector concentration
-            sec_exp = pos_df.groupby('sector')['value'].sum().reset_index()
-            sec_exp['pct'] = (sec_exp['value'] / risk_port_val * 100).round(1)
-
-            r1, r2, r3 = st.columns(3)
-            with r1:
-                total_alloc = pos_df['value'].sum()
-                st.metric("Total Allocated", fmt_price(total_alloc))
-                st.metric("Cash Reserve", fmt_price(risk_port_val - total_alloc))
-            with r2:
-                max_sec = sec_exp['pct'].max() if not sec_exp.empty else 0
-                st.metric("Max Sector Exp.", f"{max_sec:.1f}%")
-                st.metric("Limit", f"{risk_max_sec}%")
-                st.metric("Status", "⚠️ OVER" if max_sec > risk_max_sec else "✅ OK")
-            with r3:
-                avg_rr = pos_df['rr'].mean()
-                st.metric("Avg R:R", f"{avg_rr:.2f}")
-                st.metric("Positions", len(pos_df))
-
-            # Sector exposure chart
-            fig = go.Figure(go.Bar(x=sec_exp['sector'], y=sec_exp['pct'],
-                                    marker_color=[T['red'] if x > risk_max_sec else T['green'] for x in sec_exp['pct']]))
-            fig.add_hline(y=risk_max_sec, line_dash="dash", line_color=T['yellow'], annotation_text=f"Limit: {risk_max_sec}%")
-            fig.update_layout(template=T['plotly'], height=300, title="Sector Exposure %",
-                              paper_bgcolor=T['bg'], font=dict(color=T['bright']))
-            st.plotly_chart(fig, use_container_width=True, key="sector_exposure_risk_tab1")
-
-            # Position table
-            pos_disp = pos_df[['ticker', 'sector', 'entry', 'stop', 'shares', 'value', 'pct', 'rr']].copy()
-            pos_disp['entry'] = pos_disp['entry'].apply(fmt_price)
-            pos_disp['stop'] = pos_disp['stop'].apply(fmt_price)
-            pos_disp['value'] = pos_disp['value'].apply(fmt_price)
-            pos_disp['pct'] = pos_disp['pct'].apply(lambda x: f"{x:.1f}%")
-            pos_disp['rr'] = pos_disp['rr'].apply(fmt_ratio)
-            st.dataframe(pos_disp, use_container_width=True, hide_index=True)
-        else:
-            st.info("No positions fit risk parameters.")
+    if RISK_DASHBOARD_AVAILABLE:
+        integrate_risk_dashboard(df)
     else:
-        st.info("No BUY signals available for risk analysis.")
-
-
+        st.error("Risk Dashboard module not available")
+        st.caption(f"Error: {_RISK_DASHBOARD_ERR}")
 
 
 # ----- EARNINGS CALENDAR -----
