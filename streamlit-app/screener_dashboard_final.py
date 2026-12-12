@@ -16,6 +16,7 @@ from typing import Optional
 # Import new screening engine modules
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent / "shared" / "src"))
+sys.path.insert(0, str(Path(__file__).parent))  # Add streamlit-app directory for local modules
 from nandamuri_shared.screening.phase_indicators import (
     classify_phase,
     get_multi_timeframe_phase as calculate_multi_timeframe_alignment,
@@ -58,6 +59,23 @@ try:
 except Exception as _e:
     LAYOUT_AVAILABLE = False
     _LAYOUT_ERR = str(_e)
+# Advanced Screener - robust import with absolute path
+_ADV_SCREENER_PATH = Path(__file__).parent / "advanced_screener.py"
+try:
+    if _ADV_SCREENER_PATH.exists():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("advanced_screener", _ADV_SCREENER_PATH)
+        advanced_screener_module = importlib.util.module_from_spec(spec)
+        sys.modules["advanced_screener"] = advanced_screener_module
+        spec.loader.exec_module(advanced_screener_module)
+        integrate_advanced_screener = advanced_screener_module.integrate_advanced_screener
+        ADVANCED_SCREENER_AVAILABLE = True
+        _ADV_SCREENER_ERR = ""
+    else:
+        raise FileNotFoundError(f"Advanced screener not found at {_ADV_SCREENER_PATH}")
+except Exception as _e:
+    ADVANCED_SCREENER_AVAILABLE = False
+    _ADV_SCREENER_ERR = str(_e)
 
 # ============================================================
 # CONFIG + TERMINAL THEME
@@ -1559,7 +1577,7 @@ with st.sidebar:
     # To add a page: add its label here AND add an `elif _page == "<label>":` block in PAGE CONTENT below.
     _nav_groups = [
         ("Main", ["🌅 Pre-Market", "📋 Watchlist", "🔍 Compare", "📊 Analytics"]),
-        ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality"]),
+        ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality", "🔬 Advanced Screener"]),
         ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal", "🔔 Alerts"]),
         ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
@@ -3020,6 +3038,14 @@ elif _page == "📅 Seasonality":
                 }), use_container_width=True, hide_index=True)
         else:
             st.info(f"Insufficient data for {season_ticker}")
+
+# ----- ADVANCED SCREENER -----
+elif _page == "🔬 Advanced Screener":
+    if ADVANCED_SCREENER_AVAILABLE:
+        integrate_advanced_screener(df, T)
+    else:
+        st.error("Advanced Screener module not available")
+        st.caption(f"Error: {_ADV_SCREENER_ERR}")
 
 # ----- SECTOR VIEW -----
 elif _page == "🏭 Sector View":
