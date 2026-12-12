@@ -49,16 +49,27 @@ def calculate_volume_profile(hist: pd.DataFrame, bins: int = 50) -> Dict[str, An
     if len(hist) < 20:
         return {}
 
-    price_min = hist['Low'].min()
-    price_max = hist['High'].max()
+    # Clean NaN values first
+    clean = hist.dropna(subset=['Low', 'High', 'Volume'])
+    if len(clean) < 20:
+        return {}
+
+    price_min = float(clean['Low'].min())
+    price_max = float(clean['High'].max())
+
+    # Handle flat/no-range data
+    if not np.isfinite(price_min) or not np.isfinite(price_max) or price_max <= price_min:
+        return {}
+
     price_bins = np.linspace(price_min, price_max, bins + 1)
 
     volume_at_price = np.zeros(bins)
 
-    for _, row in hist.iterrows():
+    span = price_max - price_min
+    for _, row in clean.iterrows():
         # Distribute volume across the day's range
-        day_low_idx = max(0, int((row['Low'] - price_min) / (price_max - price_min) * bins))
-        day_high_idx = min(bins - 1, int((row['High'] - price_min) / (price_max - price_min) * bins))
+        day_low_idx = max(0, min(bins - 1, int((row['Low'] - price_min) / span * bins)))
+        day_high_idx = max(0, min(bins - 1, int((row['High'] - price_min) / span * bins)))
         if day_high_idx >= day_low_idx:
             vol_per_bin = row['Volume'] / (day_high_idx - day_low_idx + 1)
             volume_at_price[day_low_idx:day_high_idx + 1] += vol_per_bin

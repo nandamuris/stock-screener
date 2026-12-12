@@ -373,6 +373,68 @@ def calculate_pivot_points(high, low, close):
     s3 = low - 2 * (high - pp)
     return {'PP': pp, 'R1': r1, 'R2': r2, 'R3': r3, 'S1': s1, 'S2': s2, 'S3': s3}
 
+
+def heikin_ashi(hist):
+    """Return a copy with Heikin Ashi OHLC columns (Close HA = avg OHLC)."""
+    if hist is None or hist.empty or len(hist) < 2:
+        return hist
+    ha = hist.copy()
+    close_ha = (hist['Open'] + hist['High'] + hist['Low'] + hist['Close']) / 4.0
+    open_ha = pd.Series(index=hist.index, dtype=float)
+    open_ha.iloc[0] = (hist['Open'].iloc[0] + hist['Close'].iloc[0]) / 2.0
+    for i in range(1, len(hist)):
+        open_ha.iloc[i] = (open_ha.iloc[i - 1] + close_ha.iloc[i - 1]) / 2.0
+    ha['Open'] = open_ha
+    ha['Close'] = close_ha
+    ha['High'] = pd.concat([hist['High'], open_ha, close_ha], axis=1).max(axis=1)
+    ha['Low'] = pd.concat([hist['Low'], open_ha, close_ha], axis=1).min(axis=1)
+    return ha
+
+
+def calculate_volume_profile(hist, bins=50, value_area_pct=0.70):
+    """Volume-at-price profile: bins, POC, and value-area high/low (70%)."""
+    if hist is None or hist.empty or len(hist) < 20 or 'Volume' not in hist.columns:
+        return {}
+    clean = hist.dropna(subset=['Low', 'High', 'Volume'])
+    clean = clean[(clean['Volume'] > 0) & (clean['Low'] <= clean['High'])]
+    if len(clean) < 20:
+        return {}
+    price_min, price_max = float(clean['Low'].min()), float(clean['High'].max())
+    if not np.isfinite(price_min) or not np.isfinite(price_max) or price_max <= price_min:
+        return {}
+    price_bins = np.linspace(price_min, price_max, bins + 1)
+    volume_at_price = np.zeros(bins)
+    span = price_max - price_min
+    for _, row in clean.iterrows():
+        lo = max(0, min(bins - 1, int((row['Low'] - price_min) / span * bins)))
+        hi = max(0, min(bins - 1, int((row['High'] - price_min) / span * bins)))
+        if hi >= lo:
+            volume_at_price[lo:hi + 1] += row['Volume'] / (hi - lo + 1)
+    if volume_at_price.sum() <= 0:
+        return {}
+    poc_idx = int(np.argmax(volume_at_price))
+    poc_price = (price_bins[poc_idx] + price_bins[poc_idx + 1]) / 2
+    # Value area: grow from POC outward until target volume is covered.
+    target = volume_at_price.sum() * value_area_pct
+    lo_i = hi_i = poc_idx
+    covered = volume_at_price[poc_idx]
+    while covered < target and (lo_i > 0 or hi_i < bins - 1):
+        next_lo = volume_at_price[lo_i - 1] if lo_i > 0 else -1
+        next_hi = volume_at_price[hi_i + 1] if hi_i < bins - 1 else -1
+        if next_hi >= next_lo and hi_i < bins - 1:
+            hi_i += 1; covered += volume_at_price[hi_i]
+        elif lo_i > 0:
+            lo_i -= 1; covered += volume_at_price[lo_i]
+        else:
+            break
+    return {
+        'price_bins': price_bins,
+        'volume_at_price': volume_at_price,
+        'poc': float(poc_price),
+        'va_high': float(price_bins[hi_i + 1]),
+        'va_low': float(price_bins[lo_i]),
+    }
+
 # ============================================================
 # CORRELATION MATRIX
 # ============================================================
@@ -1068,24 +1130,24 @@ def treemap(df):
     return fig
 
 
-
-# --- TradingView-style candlestick styling (matches TV default: teal/red, faint grid, right $ axis) ---
+# --- TradingView-style candlestick styling (teal/red, faint grid, right $ axis) ---
 TV_UP = "#26a69a"
 TV_DOWN = "#ef5350"
+TV_MA_FAST = "#2962ff"
+TV_MA_SLOW = "#ff6d00"
 
-def tv_candle(fig, hist, row=None, col=None):
-    """Add a TradingView-style candlestick trace.
+CHART_TOOLBAR_INDICATORS = ["Volume", "RSI", "MACD", "RS Line", "VWAP Bands",
+                            "Pivot Points", "Volume Profile"]
 
-    Pass row/col ONLY for make_subplots figures (candlestick_chart does).
-    Plain go.Figure() callers (SuperTrend, Position Mgmt) omit them.
-    """
+
+def tv_candle(fig, hist, row=None, col=None, name='Price'):
+    """Add a TradingView-style candlestick trace (row/col only for subplots)."""
     params = dict(
-        x=hist.index, open=hist['Open'], high=hist['High'], low=hist['Low'], close=hist['Close'],
-        name='Price',
+        x=hist.index, open=hist['Open'], high=hist['High'],
+        low=hist['Low'], close=hist['Close'], name=name,
         increasing_line_color=TV_UP, decreasing_line_color=TV_DOWN,
         increasing_fillcolor=TV_UP, decreasing_fillcolor=TV_DOWN,
-        line=dict(width=1),
-        showlegend=False,
+        line=dict(width=1), showlegend=False,
     )
     if row is not None and col is not None:
         fig.add_trace(go.Candlestick(**params), row=row, col=col)
@@ -1093,134 +1155,292 @@ def tv_candle(fig, hist, row=None, col=None):
         fig.add_trace(go.Candlestick(**params))
     return fig
 
-def tv_axes(fig, T, title=None, height=None, show_range=True, rows=1):
-    """Apply TradingView-style axes/layout to a candlestick figure."""
+
+def tv_axes(fig, T, title=None, height=None, rows=1):
+    """TradingView-style axes for a (possibly multi-row subplot) figure.
+
+    Prices go on the RIGHT like TradingView. The rangeslider is attached
+    ONLY to the bottom x-axis (xaxisN of the last row) — setting it on the
+    shared/top axis of a subplot figure is what produced the stray
+    miniature candlestick pane that crushed the Volume pane.
+    """
     grid = T.get('grid', '#444c56')
     faint = grid + "55" if len(str(grid)) == 7 else grid
     layout = dict(
         template=T['plotly'], hovermode='x unified', dragmode='pan',
-        paper_bgcolor=T['bg'], plot_bgcolor=T['bg'], font=dict(color=T['bright'], size=11, family='Inter, Arial, sans-serif'),
-        margin=dict(l=6, r=64, t=34, b=6),
-        legend=dict(orientation="h", y=1.06, x=0, xanchor="left", font=dict(size=11)),
-        xaxis=dict(gridcolor=faint, showgrid=False, zeroline=False, rangeslider=dict(visible=show_range, thickness=0.06)),
-        yaxis=dict(gridcolor=faint, showgrid=True, zeroline=False, side='right', tickprefix='$', tickformat=',.2f', title=""),
+        paper_bgcolor=T['bg'], plot_bgcolor=T['bg'],
+        font=dict(color=T['bright'], size=11, family='Inter, Arial, sans-serif'),
+        margin=dict(l=6, r=68, t=42, b=6),
+        legend=dict(orientation="h", y=1.04, x=0, xanchor="left", font=dict(size=11)),
     )
-    if title: layout['title'] = title
-    if height: layout['height'] = height
+    if title:
+        layout['title'] = title
+    if height:
+        layout['height'] = height
     fig.update_layout(**layout)
-    # Subplot rows (volume/RSI/MACD): keep grid faint + right axis where present
-    # Only when caller says rows > 1 (candlestick_chart); plain figures skip this.
+    # Right-side price axis on every row; faint grid; no x grid.
+    for i in range(1, rows + 1):
+        fig.update_yaxes(gridcolor=faint, showgrid=True, zeroline=False,
+                         side='right', row=i, col=1)
+        fig.update_xaxes(showgrid=False, zeroline=False, row=i, col=1)
+    fig.update_yaxes(tickprefix='$', tickformat=',.2f', title="", row=1, col=1)
+    # Rangeslider on the BOTTOM axis only, addressed by axis name: with
+    # shared_xaxes the bottom row owns xaxis<rows>; row=bottom in
+    # update_xaxes would resolve to the shared axis and redraw the stray
+    # miniature pane under the price row.
     if rows > 1:
         try:
-            for i in range(2, rows + 1):
-                fig.update_yaxes(gridcolor=faint, showgrid=True, zeroline=False, side='right', row=i, col=1)
-                fig.update_xaxes(showgrid=False, zeroline=False, row=i, col=1)
+            fig.update_layout(**{f"xaxis{rows}": dict(rangeslider=dict(visible=True, thickness=0.05))})
         except Exception:
             pass
     return fig
 
-def tv_ohlc_legend(ticker, hist):
-    """One-line OHLC legend string in TradingView style."""
-    try:
-        o, h, l, c = hist['Open'].iloc[-1], hist['High'].iloc[-1], hist['Low'].iloc[-1], hist['Close'].iloc[-1]
-        chg = (c / hist['Close'].iloc[-2] - 1) * 100 if len(hist) > 1 else 0.0
-        col = TV_UP if c >= o else TV_DOWN
-        return f"<b>{ticker}</b> &nbsp; O {o:,.2f} &nbsp; H {h:,.2f} &nbsp; L {l:,.2f} &nbsp; C <span style='color:{col}'>{c:,.2f}</span> <span style='color:{col}'>({chg:+.2f}%)</span>"
-    except Exception:
-        return f"<b>{ticker}</b>"
 
-def candlestick_chart(ticker, df, strategy, interval, indicators):
-    period_map = {"1m":"1d","5m":"5d","15m":"5d","1h":"1mo","1d":"6mo","1wk":"2y","1mo":"5y"}
-    hist = yf.download(ticker, period=period_map.get(interval,"6mo"), interval=interval,
-                       progress=False, auto_adjust=True)
-    if hist.empty: return None
-    if isinstance(hist.columns, pd.MultiIndex): hist.columns = hist.columns.get_level_values(0)
+def candlestick_chart(ticker, df, strategy, interval, indicators, heikin=False,
+                      sr_lines=None, session_key="main_chart"):
+    period_map = {"1m": "1d", "5m": "5d", "15m": "5d", "1h": "1mo",
+                  "1d": "6mo", "1wk": "2y", "1mo": "5y"}
+    hist = yf.download(ticker, period=period_map.get(interval, "6mo"),
+                       interval=interval, progress=False, auto_adjust=True)
+    if hist.empty:
+        return None
+    if isinstance(hist.columns, pd.MultiIndex):
+        hist.columns = hist.columns.get_level_values(0)
 
-    # Fetch SPY for Relative Strength (RS) overlay
-    spy = yf.download('SPY', period=period_map.get(interval,"6mo"), interval=interval, progress=False, auto_adjust=True)
-    if not spy.empty and isinstance(spy.columns, pd.MultiIndex): spy.columns = spy.columns.get_level_values(0)
+    spy = yf.download('SPY', period=period_map.get(interval, "6mo"),
+                      interval=interval, progress=False, auto_adjust=True)
+    if not spy.empty and isinstance(spy.columns, pd.MultiIndex):
+        spy.columns = spy.columns.get_level_values(0)
+
+    # Heikin Ashi: smooth the candles only; indicators/volume stay on real OHLC.
+    plot_hist = heikin_ashi(hist) if heikin else hist
 
     if "Day" in strategy:
-        mas, fast, slow = [(9,'#2962ff'),(20,'#ff6d00')], 9, 21
+        mas = [(9, TV_MA_FAST), (20, TV_MA_SLOW)]
     elif "Swing" in strategy:
-        mas, fast, slow = [(20,'#2962ff'),(50,'#ff6d00')], 20, 50
+        mas = [(20, TV_MA_FAST), (50, TV_MA_SLOW)]
     else:
-        mas, fast, slow = [(50,'#2962ff'),(200,'#ff6d00')], 50, 200
+        mas = [(50, TV_MA_FAST), (200, TV_MA_SLOW)]
 
-    has_rsi, has_macd, has_vol, has_rs = "RSI" in indicators, "MACD" in indicators, "Volume" in indicators, "RS Line" in indicators
+    indicators = indicators or []
+    has_rsi = "RSI" in indicators
+    has_macd = "MACD" in indicators
+    has_vol = "Volume" in indicators
+    has_rs = "RS Line" in indicators
     has_vwap = "VWAP Bands" in indicators
     has_pivot = "Pivot Points" in indicators
+    has_vp = "Volume Profile" in indicators
     rows = 1 + int(has_vol) + int(has_rsi) + int(has_macd) + int(has_rs)
-    row_heights = [0.45] + [0.15]*(rows-1)
+    weights = [0.55] + [0.15] * (rows - 1)
+    total_w = sum(weights)
+    row_heights = [w / total_w for w in weights]
 
-    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=row_heights)
+    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True,
+                        vertical_spacing=0.03, row_heights=row_heights)
 
-    tv_candle(fig, hist, row=1, col=1)
+    tv_candle(fig, plot_hist, row=1, col=1)
 
-    row_data = df[df['ticker']==ticker]
-    if not row_data.empty:
-        sig = row_data.iloc[0]['signal']
-        if sig == '🟢 BUY':
-            fig.add_annotation(x=hist.index[-1], y=hist['Close'].iloc[-1], text="BUY", showarrow=True,
-                               arrowhead=1, bgcolor=TV_UP, font=dict(color="white", size=10), row=1, col=1)
-        elif sig == '🔴 SELL':
-            fig.add_annotation(x=hist.index[-1], y=hist['Close'].iloc[-1], text="SELL", showarrow=True,
-                               arrowhead=1, bgcolor=TV_DOWN, font=dict(color="white", size=10), row=1, col=1)
+    # --- Buy/Sell signal markers (Scatter triangles, offset from last candle) ---
+    rng_last = float(hist['High'].iloc[-1] - hist['Low'].iloc[-1]) or 1.0
+    try:
+        sig = df[df['ticker'] == ticker].iloc[0]['signal'] if df is not None and not df.empty else None
+    except Exception:
+        sig = None
+
+    # Robust signal detection: match multiple formats; fallback to price action
+    def _get_signal(sig):
+        if sig and isinstance(sig, str):
+            sig_clean = sig.strip().lower()
+            if 'buy' in sig_clean:
+                return 'BUY'
+            if 'sell' in sig_clean:
+                return 'SELL'
+            if 'hold' in sig_clean:
+                return 'HOLD'
+        return None
+
+    sig = _get_signal(sig)
+    # Fallback to price action if signal is hold or missing
+    if sig in ('HOLD', None):
+        if hist['Close'].iloc[-1] > hist['Open'].iloc[-1]:
+            sig = 'BUY'
+        elif hist['Close'].iloc[-1] < hist['Open'].iloc[-1]:
+            sig = 'SELL'
+
+    if sig == 'BUY':
+        y_buy = float(hist['Low'].iloc[-1]) - rng_last * 0.35
+        fig.add_trace(go.Scatter(
+            x=[hist.index[-1]], y=[y_buy],
+            mode='markers+text',
+            marker=dict(symbol='triangle-up', size=18, color=TV_UP,
+                        line=dict(color='white', width=1.5)),
+            text=['BUY'],
+            textposition='bottom center',
+            textfont=dict(color=TV_UP, size=10, family='Inter', weight='bold'),
+            name='🟢 BUY Signal', hovertemplate="<b>BUY Signal</b><br>Price: %{y:,.2f}<extra></extra>",
+        ), row=1, col=1)
+    elif sig == 'SELL':
+        y_sell = float(hist['High'].iloc[-1]) + rng_last * 0.35
+        fig.add_trace(go.Scatter(
+            x=[hist.index[-1]], y=[y_sell],
+            mode='markers+text',
+            marker=dict(symbol='triangle-down', size=18, color=TV_DOWN,
+                        line=dict(color='white', width=1.5)),
+            text=['SELL'],
+            textposition='top center',
+            textfont=dict(color=TV_DOWN, size=10, family='Inter', weight='bold'),
+            name='🔴 SELL Signal', hovertemplate="<b>SELL Signal</b><br>Price: %{y:,.2f}<extra></extra>",
+        ), row=1, col=1)
 
     for m, col in mas:
         if len(hist) >= m:
             v = hist['Close'].ewm(span=m, adjust=False).mean() if "Day" in strategy else hist['Close'].rolling(m).mean()
-            fig.add_trace(go.Scatter(x=hist.index, y=v, name=f'MA{m}', line=dict(color=col, width=1.3)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=hist.index, y=v, name=f'MA{m}',
+                                     line=dict(color=col, width=1.3)), row=1, col=1)
 
-    # VWAP Bands
+    # VWAP Bands (intraday)
     if has_vwap and interval in ["1m", "5m", "15m", "1h"]:
         vwap_data = calculate_vwap_bands(hist)
         if vwap_data:
             fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['vwap'], name='VWAP', line=dict(color=T['yellow'], width=1.5)), row=1, col=1)
-            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['upper_1'], name='VWAP +1σ', line=dict(color=T['green'], width=1, dash='dot')), row=1, col=1)
-            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['lower_1'], name='VWAP -1σ', line=dict(color=T['red'], width=1, dash='dot'), fill='tonexty', fillcolor=f"{T['green']}10"), row=1, col=1)
-            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['upper_2'], name='VWAP +2σ', line=dict(color=T['green'], width=1, dash='dash')), row=1, col=1)
-            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['lower_2'], name='VWAP -2σ', line=dict(color=T['red'], width=1, dash='dash')), row=1, col=1)
+            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['upper_1'], name='VWAP +1σ', line=dict(color=TV_UP, width=1, dash='dot')), row=1, col=1)
+            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['lower_1'], name='VWAP -1σ', line=dict(color=TV_DOWN, width=1, dash='dot')), row=1, col=1)
+            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['upper_2'], name='VWAP +2σ', line=dict(color=TV_UP, width=1, dash='dash')), row=1, col=1)
+            fig.add_trace(go.Scatter(x=hist.index, y=vwap_data['lower_2'], name='VWAP -2σ', line=dict(color=TV_DOWN, width=1, dash='dash')), row=1, col=1)
 
-    # Pivot Points (for daily/weekly charts)
+    # Pivot Points (daily/weekly)
     if has_pivot and interval in ["1d", "1wk", "1mo"] and len(hist) >= 2:
-        prev_high = hist['High'].iloc[-2]
-        prev_low = hist['Low'].iloc[-2]
-        prev_close = hist['Close'].iloc[-2]
-        pivots = calculate_pivot_points(prev_high, prev_low, prev_close)
+        pivots = calculate_pivot_points(hist['High'].iloc[-2], hist['Low'].iloc[-2], hist['Close'].iloc[-2])
         for level_name, level_val in pivots.items():
-            color = T['green'] if 'R' in level_name else (T['red'] if 'S' in level_name else T['yellow'])
-            fig.add_hline(y=level_val, line_dash="dash", line_color=color, line_width=1,
-                          annotation_text=f"{level_name}: {level_val:.2f}", annotation_position="right", row=1, col=1)
+            color = TV_UP if 'R' in level_name else (TV_DOWN if 'S' in level_name else T['yellow'])
+            fig.add_hline(y=float(level_val), line_dash="dash", line_color=color, line_width=1,
+                          annotation_text=f"{level_name}: {level_val:.2f}",
+                          annotation_position="right", row=1, col=1)
+
+    # Custom support/resistance lines: [{price, label, color}]
+    for ln in (sr_lines or []):
+        try:
+            price = float(ln.get('price'))
+        except Exception:
+            continue
+        fig.add_hline(y=price, line_color=ln.get('color', T['yellow']), line_width=1.5,
+                      annotation_text=str(ln.get('label', '')) or f"{price:.2f}",
+                      annotation_position="left", row=1, col=1)
+
+    # Volume Profile: horizontal histogram (secondary x axis) + POC/VAH/VAL
+    if has_vp:
+        vp = calculate_volume_profile(hist)
+        if vp:
+            bins_c = (vp['price_bins'][:-1] + vp['price_bins'][1:]) / 2
+            vmax = float(np.max(vp['volume_at_price'])) or 1.0
+            # Secondary x axis (x2) overlaying the price pane: bars grow
+            # leftward from the right edge. The date axis (xaxis) is untouched.
+            fig.add_trace(go.Bar(
+                x=bins_c, y=vp['volume_at_price'] / vmax, orientation='v',
+                base=0, name='Volume Profile', opacity=0.45,
+                marker=dict(color='#787b86'), hoverinfo='skip', showlegend=False,
+                xaxis='x2', yaxis='y',
+            ), row=1, col=1)
+            fig.update_layout(xaxis2=dict(
+                anchor='y', overlaying='x', range=[-0.02, 1.02],
+                showticklabels=False, showgrid=False, zeroline=False, side='top',
+            ))
+            fig.add_hline(y=vp['poc'], line_color='#d4a017', line_width=2,
+                          annotation_text=f"POC {vp['poc']:.2f}", annotation_position="right", row=1, col=1)
+            fig.add_hline(y=vp['va_high'], line_color=TV_UP, line_width=1.2, line_dash='dash',
+                          annotation_text=f"VAH {vp['va_high']:.2f}", annotation_position="right", row=1, col=1)
+            fig.add_hline(y=vp['va_low'], line_color=TV_DOWN, line_width=1.2, line_dash='dash',
+                          annotation_text=f"VAL {vp['va_low']:.2f}", annotation_position="right", row=1, col=1)
 
     current_row = 2
     if has_vol:
-        cols = [TV_DOWN if o>c else TV_UP for o,c in zip(hist['Open'], hist['Close'])]
-        fig.add_trace(go.Bar(x=hist.index, y=hist['Volume'], name='Vol', marker_color=cols), row=current_row, col=1); current_row += 1
+        cols = [TV_DOWN if o > c else TV_UP for o, c in zip(hist['Open'], hist['Close'])]
+        fig.add_trace(go.Bar(x=hist.index, y=hist['Volume'], name='Vol',
+                             marker_color=cols), row=current_row, col=1)
+        current_row += 1
 
     if has_rs and not spy.empty:
         common_idx = hist.index.intersection(spy.index)
         if len(common_idx) > 0:
             rs_ratio = (hist.loc[common_idx, 'Close'] / spy.loc[common_idx, 'Close']) * 100
-            fig.add_trace(go.Scatter(x=common_idx, y=rs_ratio, name='RS vs SPY', line=dict(color=T['cyan'], width=1.5)), row=current_row, col=1)
+            fig.add_trace(go.Scatter(x=common_idx, y=rs_ratio, name='RS vs SPY',
+                                     line=dict(color=T['cyan'], width=1.5)), row=current_row, col=1)
             current_row += 1
 
     if has_rsi:
-        delta = hist['Close'].diff(); g = delta.where(delta>0,0).rolling(14).mean(); l = (-delta.where(delta<0,0)).rolling(14).mean()
-        rsi = 100 - 100/(1+g/l)
-        fig.add_trace(go.Scatter(x=hist.index, y=rsi, name='RSI', line=dict(color=T['purple'], width=1.3)), row=current_row, col=1)
-        fig.add_hline(y=70, line_dash="dot", line_color=T['red'], row=current_row, col=1)
-        fig.add_hline(y=30, line_dash="dot", line_color=T['green'], row=current_row, col=1); current_row += 1
+        delta = hist['Close'].diff()
+        g = delta.where(delta > 0, 0).rolling(14).mean()
+        l = (-delta.where(delta < 0, 0)).rolling(14).mean()
+        rsi = 100 - 100 / (1 + g / l)
+        fig.add_trace(go.Scatter(x=hist.index, y=rsi, name='RSI',
+                                 line=dict(color=T['purple'], width=1.3)), row=current_row, col=1)
+        fig.add_hline(y=70, line_dash="dot", line_color=TV_DOWN, row=current_row, col=1)
+        fig.add_hline(y=30, line_dash="dot", line_color=TV_UP, row=current_row, col=1)
+        current_row += 1
 
     if has_macd:
         e1 = hist['Close'].ewm(span=12, adjust=False).mean(); e2 = hist['Close'].ewm(span=26, adjust=False).mean()
-        macd = e1-e2; sig = macd.ewm(span=9, adjust=False).mean()
-        fig.add_trace(go.Scatter(x=hist.index, y=macd, name='MACD', line=dict(color=T['blue'], width=1)), row=current_row, col=1)
-        fig.add_trace(go.Scatter(x=hist.index, y=sig, name='Signal', line=dict(color=T['yellow'], width=1)), row=current_row, col=1)
-        fig.add_trace(go.Bar(x=hist.index, y=macd-sig, name='Hist', marker_color=T['text']), row=current_row, col=1)
+        macd = e1 - e2; msig = macd.ewm(span=9, adjust=False).mean()
+        fig.add_trace(go.Scatter(x=hist.index, y=macd, name='MACD', line=dict(color=TV_MA_FAST, width=1)), row=current_row, col=1)
+        fig.add_trace(go.Scatter(x=hist.index, y=msig, name='Signal', line=dict(color=T['yellow'], width=1)), row=current_row, col=1)
+        fig.add_trace(go.Bar(x=hist.index, y=macd - msig, name='Hist', marker_color=T['text']), row=current_row, col=1)
+        current_row += 1
 
-    tv_axes(fig, T, title=f"{ticker} — {strategy} ({interval})", height=700, rows=rows)
+    tv_axes(fig, T, title=f"{ticker} — {strategy} ({interval})" + (" · Heikin Ashi" if heikin else ""), height=700, rows=rows)
     return fig
+
+
+def render_chart_toolbar(key="main_chart", default_indicators=None):
+    """Horizontal indicator toggles + Heikin Ashi + custom S/R lines.
+
+    State lives in st.session_state under stable keys, so it persists across
+    tab switches / reruns. Returns (selected_indicators, heikin_ashi, sr_lines).
+    """
+    if default_indicators is None:
+        default_indicators = ["Volume", "RSI", "VWAP", "RS Line"]
+    state_key = f"{key}_toolbar_inds"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = [i for i in default_indicators if i in CHART_TOOLBAR_INDICATORS]
+    cols = st.columns(len(CHART_TOOLBAR_INDICATORS) + 1)
+    selected = []
+    for i, ind in enumerate(CHART_TOOLBAR_INDICATORS):
+        with cols[i]:
+            if st.checkbox(ind, value=ind in st.session_state[state_key], key=f"{state_key}_{ind}"):
+                selected.append(ind)
+    with cols[-1]:
+        heikin = st.checkbox("Heikin Ashi", value=False, key=f"{key}_heikin")
+    st.session_state[state_key] = selected
+
+    # Custom horizontal S/R lines for this chart.
+    sr_key = f"{key}_sr_lines"
+    if sr_key not in st.session_state:
+        st.session_state[sr_key] = []
+    sr_lines = st.session_state[sr_key]
+    with st.expander("Support / Resistance lines", expanded=False):
+        c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
+        with c1:
+            new_price = st.number_input("Price", value=0.0, step=0.25, key=f"{key}_sr_price")
+        with c2:
+            new_label = st.text_input("Label", value="", key=f"{key}_sr_label")
+        with c3:
+            new_color = st.color_picker("Color", value="#dbab09", key=f"{key}_sr_color")
+        with c4:
+            st.write("")
+            if st.button("Add line", key=f"{key}_sr_add") and new_price:
+                sr_lines.append({"price": float(new_price), "label": new_label, "color": new_color})
+                st.session_state[sr_key] = sr_lines
+        for idx, ln in enumerate(list(sr_lines)):
+            lc1, lc2 = st.columns([5, 1])
+            with lc1:
+                st.markdown(f"<span style='color:{ln.get('color', '#dbab09')}'>— {ln.get('label') or 'Level'}: {float(ln['price']):.2f}</span>",
+                            unsafe_allow_html=True)
+            with lc2:
+                if st.button("Remove", key=f"{key}_sr_rm_{idx}"):
+                    sr_lines.pop(idx)
+                    st.session_state[sr_key] = sr_lines
+                    st.rerun()
+    return selected, bool(heikin), list(sr_lines)
+
 
 
 def comparison_chart(tickers, period="6mo", interval="1d"):
@@ -1354,11 +1574,11 @@ with st.sidebar:
             st.button(_pg, key=f"nav::{_pg}", use_container_width=True,
                       type="primary" if st.session_state["active_page"] == _pg else "secondary",
                       on_click=lambda p=_pg: st.session_state.__setitem__("active_page", p))
+    _page = st.session_state["active_page"]
     # Command palette (sidebar toggle; overlay renders in main area below)
     if PALETTE_AVAILABLE:
         if st.checkbox("⌘ Command Palette", value=st.session_state.get("show_palette", False), key="show_palette"):
             st.caption("Palette open — use the overlay below. Press ⌘K / Ctrl+K or uncheck to close.")
-    _page = st.session_state["active_page"]
 
 
 # ============================================================
@@ -1805,7 +2025,14 @@ elif _page == "📋 Watchlist":
             inds = st.multiselect("Indicators", ["Volume","RSI","MACD","Bollinger Bands","VWAP","RS Line","VWAP Bands","Pivot Points"],
                                   default=["Volume","RSI","VWAP","RS Line"], key="main_inds")
 
-        fig = candlestick_chart(chart_tk, df, strat, iv, inds)
+        # Dynamic toolbar: toggles + Heikin Ashi + S/R lines (persists in session_state)
+        tb_inds, tb_heikin, tb_sr = render_chart_toolbar(
+            key="main_chart", default_indicators=inds + ["Volume Profile"])
+        # Toolbar wins for the supported indicators; keep any legacy extras.
+        inds = list(dict.fromkeys(tb_inds + [i for i in inds if i in ("Bollinger Bands", "VWAP")]))
+
+        fig = candlestick_chart(chart_tk, df, strat, iv, inds,
+                                heikin=tb_heikin, sr_lines=tb_sr, session_key="main_chart")
         if fig:
             st.plotly_chart(fig, use_container_width=True, key="main_chart")
 
@@ -4141,7 +4368,8 @@ elif _page == "📈 SuperTrend Weekly":
                         mode='lines', line=dict(color=TV_DOWN, width=2), showlegend=False
                     ))
 
-                    tv_axes(fig, T, title=f"{chart_tk} — Weekly SuperTrend (ATR={st_atr_period}, Mult={st_multiplier})", height=500, show_range=False)
+                    tv_axes(fig, T, title=f"{chart_tk} — Weekly SuperTrend (ATR={st_atr_period}, Mult={st_multiplier})", height=500, rows=1)
+                    fig.update_xaxes(rangeslider=dict(visible=False))
                     st.plotly_chart(fig, use_container_width=True, key="st_chart")
             except Exception as e:
                 st.error(f"Chart error: {e}")
@@ -4322,7 +4550,8 @@ elif _page == "📋 Position Mgmt":
                 fig.add_hline(y=current_trail, line_dash="dash", line_color=T['cyan'],
                               annotation_text=f"{trail_name}: {current_trail:.2f}")
 
-            tv_axes(fig, T, title=f"{mgmt_ticker} — {trail_name} Trailing Stop", height=450, show_range=False)
+            tv_axes(fig, T, title=f"{mgmt_ticker} — {trail_name} Trailing Stop", height=450, rows=1)
+            fig.update_xaxes(rangeslider=dict(visible=False))
             st.plotly_chart(fig, use_container_width=True, key="trailing_chart")
 
     # Partial Exit Rules
@@ -4460,14 +4689,14 @@ elif _page == "📈 Stock Detail":
                     fig = go.Figure()
                     fig.add_trace(go.Scatter(
                         x=price_chart.index, y=price_chart['Close'],
-                        line=dict(color='#2962ff', width=2),
+                        line=dict(color=TV_MA_FAST, width=2),
                         name=ticker,
                         mode='lines'
                     ))
                     fig.add_trace(go.Scatter(
                         x=price_chart.index,
                         y=price_chart['Close'].rolling(50).mean(),
-                        line=dict(color='#ff6d00', width=1.2),
+                        line=dict(color=TV_MA_SLOW, width=1.2),
                         name='SMA 50'
                     ))
                     fig.add_trace(go.Scatter(
@@ -4476,7 +4705,8 @@ elif _page == "📈 Stock Detail":
                         line=dict(color='#787b86', width=1.2),
                         name='SMA 200'
                     ))
-                    tv_axes(fig, T, title=f"{ticker} — 6M (SMA 50/200)", height=500, show_range=False)
+                    tv_axes(fig, T, title=f"{ticker} — 6M (SMA 50/200)", height=500, rows=1)
+                    fig.update_xaxes(rangeslider=dict(visible=False))
                     st.plotly_chart(fig, use_container_width=True, key="stock_detail_chart")
 
                     # Volume subchart
