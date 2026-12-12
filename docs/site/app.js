@@ -424,6 +424,140 @@
     }).join("");
   }
 
+  /**
+   * Finviz-style screener: parses latest_full_universe.csv and filters client-side.
+   * Enriched with the RR ratio and effective score from latest.json when available.
+   */
+  let universeRows = [];
+  const universeByTicker = new Map();
+
+  function parseCsv(text) {
+    const lines = text.replace(/\r\n?/g, "\n").trim().split("\n");
+    if (lines.length < 2) return [];
+    const header = lines[0].split(",").map((h) => h.trim());
+    return lines.slice(1).filter((l) => l.trim()).map((line) => {
+      const cells = line.split(",");
+      const row = {};
+      header.forEach((h, i) => { row[h] = (cells[i] || "").trim(); });
+      return row;
+    });
+  }
+
+  function num(v) {
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  async function loadScreener() {
+    const info = $("#screener-info");
+    const tbody = $("#screener-rows");
+    try {
+      const [csvRes, jsonRes] = await Promise.all([
+        fetch("./data/daily_scans/latest_full_universe.csv", { cache: "no-store" }),
+        fetch("./data/daily_scans/latest.json", { cache: "no-store" }),
+      ]);
+      if (!csvRes.ok) throw new Error(`Universe CSV ${csvRes.status}`);
+      const csvText = await csvRes.text();
+      const scan = jsonRes.ok ? await jsonRes.json() : { buys: [], sells: [] };
+
+      const rrByTicker = new Map();
+      (scan.buys || []).forEach((b) => rrByTicker.set(b.ticker, b.rr_ratio));
+      (scan.sells || []).forEach((s) => rrByTicker.set(s.ticker, s.rr_ratio));
+
+      const rows = parseCsv(csvText).map((r) => {
+        const buy = String(r.buy_signal).toLowerCase() === "true";
+        const sell = String(r.sell_signal).toLowerCase() === "true";
+        return {
+          ticker: r.ticker,
+          price: num(r.current_price),
+          phase: num(r.phase),
+          rsSlope: num(r.rs_slope),
+          volumeRatio: num(r.volume_ratio),
+          score: buy ? num(r.buy_score) : sell ? num(r.sell_score) : null,
+          rr: rrByTicker.has(r.ticker) ? num(rrByTicker.get(r.ticker)) : null,
+          isBuy: buy,
+          isSell: sell,
+        };
+      }).filter((r) => r.ticker);
+
+      universeRows = rows;
+      universeByTicker.clear();
+      rows.forEach((r) => universeByTicker.set(r.ticker, r));
+
+      if (info) info.textContent = `Universe: ${rows.length.toLocaleString()} stocks · scan ${scan.scan_date || "latest"}`;
+      applyScreenerFilters();
+    } catch (e) {
+      if (info) info.textContent = `Failed to load universe: ${e.message}`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="color:#f85149;">${e.message}</td></tr>`;
+    }
+  }
+
+  function applyScreenerFilters() {
+    const countEl = $("#f-count");
+    const tbody = $("#screener-rows");
+    if (!tbody) return;
+
+    const priceMin = num($("#f-price-min").value);
+    const priceMax = num($("#f-price-max").value);
+    const scoreMin = num($("#f-score-min").value);
+    const rsMin = num($("#f-rs-min").value);
+    const phase = $("#f-phase").value;
+    const signal = $("#f-signal").value;
+
+    let rows = universeRows.slice();
+    if (priceMin != null) rows = rows.filter((r) => r.price != null && r.price >= priceMin);
+    if (priceMax != null) rows = rows.filter((r) => r.price != null && r.price <= priceMax);
+    if (scoreMin != null) rows = rows.filter((r) => r.score != null && r.score >= scoreMin);
+    if (rsMin != null) rows = rows.filter((r) => r.rsSlope != null && r.rsSlope >= rsMin);
+    if (phase) rows = rows.filter((r) => String(r.phase) === phase);
+    if (signal === "buy") rows = rows.filter((r) => r.isBuy);
+    else if (signal === "sell") rows = rows.filter((r) => r.isSell);
+    else if (signal === "none") rows = rows.filter((r) => !r.isBuy && !r.isSell);
+
+    rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+
+    if (countEl) countEl.textContent = `${rows.length.toLocaleString()} matches`;
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9">No stocks match these filters.</td></tr>`;
+      return;
+    }
+    const fmt = (v, d = 2) => (v == null ? "—" : v.toFixed(d));
+    tbody.innerHTML = rows.slice(0, 100).map((r, i) => {
+      const chip = r.isBuy ? `<span class="badge chip-buy">BUY</span>`
+        : r.isSell ? `<span class="badge chip-sell">SELL</span>`
+        : `<span class="badge chip-none">—</span>`;
+      return `<tr><td>${i + 1}</td><td><strong>${r.ticker}</strong></td>`
+        + `<td>${r.price == null ? "—" : "$" + r.price.toFixed(2)}</td>`
+        + `<td>${fmt(r.score, 1)}</td>`
+        + `<td class="phase-${r.phase}">${r.phase ?? "—"}</td>`
+        + `<td>${fmt(r.rsSlope)}</td><td>${fmt(r.rr)}</td><td>${fmt(r.volumeRatio)}</td>`
+        + `<td>${chip}</td></tr>`;
+    }).join("");
+  }
+
+  function clearScreenerFilters() {
+    ["f-price-min", "f-price-max", "f-score-min", "f-rs-min"].forEach((id) => { $("#" + id).value = ""; });
+    $("#f-phase").value = "";
+    $("#f-signal").value = "both";
+    applyScreenerFilters();
+  }
+
+  function initScreener() {
+    const applyBtn = $("#f-apply");
+    const clearBtn = $("#f-clear");
+    if (applyBtn) applyBtn.addEventListener("click", applyScreenerFilters);
+    if (clearBtn) clearBtn.addEventListener("click", clearScreenerFilters);
+    ["f-price-min", "f-price-max", "f-score-min", "f-rs-min"].forEach((id) => {
+      const el = $("#" + id);
+      if (el) el.addEventListener("change", applyScreenerFilters);
+    });
+    ["f-phase", "f-signal"].forEach((id) => {
+      const el = $("#" + id);
+      if (el) el.addEventListener("change", applyScreenerFilters);
+    });
+    loadScreener();
+  }
+
   // Application Entry Point
   document.addEventListener("DOMContentLoaded", function () {
     if (window.location.protocol === 'file:') {
@@ -435,6 +569,7 @@
         return;
     }
     initTabs();
+    initScreener();
     loadSimulation();
     loadReportIndex();
   });

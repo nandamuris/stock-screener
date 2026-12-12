@@ -6,13 +6,14 @@ on:
     paths:
       - 'docs/site/**'
       - 'data/daily_scans/*.json'
+      - 'data/daily_scans/*.csv'
       - 'data/simulation/*.json'
       - '.github/workflows/pages.yml'
   # Deploy after the daily screening run finishes. Commits pushed by that
   # workflow use the default GITHUB_TOKEN, which does NOT fire the `push`
   # trigger above, so we chain off its completion instead.
   workflow_run:
-    workflows: ["Daily Stock Screening (Git-Based Storage)"]
+    workflows: ["Daily Market Scan", "Daily Stock Screening (Git-Based Storage)"]
     types: [completed]
   workflow_dispatch:
 
@@ -42,6 +43,7 @@ jobs:
         run: |
           mkdir -p docs/site/data/daily_scans docs/site/data/simulation
           cp data/daily_scans/*.json docs/site/data/daily_scans/ 2>/dev/null || true
+          cp data/daily_scans/*.csv docs/site/data/daily_scans/ 2>/dev/null || true
           cp data/simulation/*.json docs/site/data/simulation/ 2>/dev/null || true
 
       - name: Setup Pages
