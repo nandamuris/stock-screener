@@ -459,7 +459,8 @@
   }
 
   /**
-   * Finviz-style screener: parses latest_full_universe.csv and filters client-side.
+   * Nandamuri Screener: parses latest_full_universe.csv and filters client-side.
+   * Built on Minervini Phase Analysis with SMA/RS/Volume criteria.
    * Enriched with the RR ratio and effective score from latest.json when available.
    */
   let universeRows = [];
@@ -811,7 +812,7 @@
     loadSimulation();
     loadReportIndex();
 
-    // Delegated chart links/buttons (Finviz rows + Daily Report cards)
+    // Delegated chart links/buttons (Screener rows + Daily Report cards)
     document.addEventListener("click", (e) => {
       const el = e.target.closest("[data-chart-ticker]");
       if (!el) return;
