@@ -978,8 +978,8 @@
     const phase = $("#f-phase").value;
     const signal = $("#f-signal").value;
 
-    // Quick filter chips state
-    const quickChips = $$(".filter-chip.active[data-filter]").map(c => c.dataset.filter);
+    // Quick filter chips state - convert NodeList to Array
+    const quickChips = Array.from($$(".filter-chip.active[data-filter]")).map(c => c.dataset.filter);
     const quickSignal = quickChips.find(f => f.startsWith("signal:"));
     const quickPhase = quickChips.find(f => f.startsWith("phase:"));
     const quickScore = quickChips.find(f => f.startsWith("score:"));
