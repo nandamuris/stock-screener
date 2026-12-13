@@ -868,6 +868,64 @@
       if (el) el.addEventListener("change", applyScreenerFilters);
     });
     loadScreener();
+    initWatchlist();
+    initEarningsBadges();
+  }
+
+  // ---------- Watchlist (localStorage) ----------
+  let watchlist = JSON.parse(localStorage.getItem("nandamuri_watchlist") || "[]");
+  function toggleWatchlist(ticker) {
+    const idx = watchlist.indexOf(ticker);
+    if (idx >= 0) watchlist.splice(idx, 1);
+    else watchlist.push(ticker);
+    localStorage.setItem("nandamuri_watchlist", JSON.stringify(watchlist));
+    renderWatchlistBadge(ticker);
+    applyScreenerFilters();
+  }
+  function renderWatchlistBadge(ticker) {
+    const el = $(`.ticker-link[data-chart-ticker="${ticker}"]`);
+    if (!el) return;
+    const star = watchlist.includes(ticker) ? "⭐" : "";
+    el.textContent = `${star}${el.dataset.original || el.textContent}`;
+  }
+  function initWatchlist() {
+    // On load, set original text and add click stars
+    $(".ticker-link").each(function() {
+      const t = $(this).data("chart-ticker");
+      if (t) {
+        $(this).data("original", $(this).text());
+        renderWatchlistBadge(t);
+        $(this).off("click").click(function(e) { e.preventDefault(); toggleWatchlist(t); });
+      }
+    });
+  }
+
+  // ---------- Earnings Calendar (Yahoo Finance scrape, no key) ----------
+  async function fetchEarningsDate(symbol) {
+    try {
+      const url = `https://query1.finance.yahoo.com/v2/finance/earnings/${symbol}?region=US&lang=en`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(`Yahoo ${res.status}`);
+      const j = await res.json();
+      const es = j.body.result?.[0]?.earnings?.[0];
+      if (!es) return null;
+      return es.startDate?.[0]?.raw || null;
+    } catch (e) { return null; }
+  }
+  async function initEarningsBadges() {
+    const tickers = [...new Set($(".ticker-link").map((e) => $(e).data("chart-ticker")).get().filter(Boolean))];
+    for (const sym of tickers) {
+      const ed = await fetchEarningsDate(sym);
+      if (!ed) continue;
+      const $el = $(`.ticker-link[data-chart-ticker="${sym}"]`);
+      if (!$el.length) continue;
+      const existing = $el.data("earnings");
+      if (existing) continue;
+      const [y, m, d] = ed.split("-");
+      const pretty = `${m}/${d}/${y}`;
+      $el.data("earnings", pretty);
+      $el.append(` <span class="earnings-badge" title="Earnings ${pretty}">${"📅"}</span>`);
+    }
   }
 
   // Application Entry Point

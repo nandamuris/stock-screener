@@ -37,7 +37,9 @@ footer { padding: 1rem 1.5rem; color: #8b949e; border-top: 1px solid #30363d; fo
 .chip-buy { background: #23863633; color: #3fb950; border: 1px solid #238636; }
 .chip-sell { background: #f8514933; color: #f85149; border: 1px solid #f85149; }
 .chip-none { background: #21262d; color: #8b949e; border: 1px solid #30363d; }
+.earnings-badge { display: inline-block; padding: .1rem .3rem; background: #23863622; color: #3fb950; border-radius: 999px; font-size: .7rem; margin-left: .3rem; vertical-align: middle; }
 #screener-table th.sortable { cursor: pointer; user-select: none; }
+.watchlist-star { cursor: pointer; user-select: none; }
 .ticker-link { color: #e6e6e6; text-decoration: none; cursor: pointer; border-bottom: 1px dashed #8b949e; }
 .ticker-link:hover, .ticker-link:focus { color: #58a6ff; }
 .btn-chart { margin-top: .5rem; }
