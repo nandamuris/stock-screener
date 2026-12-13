@@ -489,17 +489,35 @@
   let priceChart = null, volumeChart = null, smaChart = null;
 
   async function fetchYahooHistory(symbol) {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Chart fetch ${res.status}`);
-    const json = await res.json();
-    const result = json && json.chart && json.chart.result && json.chart.result[0];
-    if (!result || !result.timestamp) throw new Error("No chart data");
-    const q = result.indicators.quote[0];
-    const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
-    const closes = q.close || [];
-    const volumes = q.volume || [];
-    return { labels, closes, volumes, meta: result.meta || {} };
+    // Try direct Yahoo first (works in some browsers/environments)
+    let url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`;
+    let res = await fetch(url);
+    if (res.ok) {
+      const json = await res.json();
+      const result = json && json.chart && json.chart.result && json.chart.result[0];
+      if (result && result.timestamp) {
+        const q = result.indicators.quote[0];
+        const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
+        const closes = q.close || [];
+        const volumes = q.volume || [];
+        return { labels, closes, volumes, meta: result.meta || {} };
+      }
+    }
+    // Fallback: try CORS proxy (allorigins is reliable and free)
+    url = `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`)}`;
+    res = await fetch(url);
+    if (res.ok) {
+      const json = await res.json();
+      const result = json && json.chart && json.chart.result && json.chart.result[0];
+      if (result && result.timestamp) {
+        const q = result.indicators.quote[0];
+        const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
+        const closes = q.close || [];
+        const volumes = q.volume || [];
+        return { labels, closes, volumes, meta: result.meta || {} };
+      }
+    }
+    throw new Error("Chart fetch failed (direct + proxy)");
   }
 
   function smaSeries(values, period) {
@@ -568,7 +586,7 @@
     smaChart = destroyChart(smaChart);
 
     if (!hist) {
-      if (statsEl) statsEl.textContent = `Price history unavailable (${histErr ? histErr.message : "error"}). Showing scan levels below.`;
+      if (statsEl) statsEl.textContent = `⚠️ Live price history blocked by browser (CORS). Showing scan snapshot: ${sym}`;
       const labels = ["Current"];
       const closeVal = uni.price != null ? Number(uni.price) : null;
       const ds = [];
