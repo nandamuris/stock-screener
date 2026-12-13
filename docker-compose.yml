@@ -135,6 +135,29 @@ services:
     restart: unless-stopped
     command: python -m nandamuri_shared.execution.signal_tracker
 
+  execution-notifier:
+    build:
+      context: ./react-fastapi-app/backend
+      dockerfile: Dockerfile
+    container_name: stock-screener-notifier
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - NTFY_TOPIC=${NTFY_TOPIC}
+      - NTFY_SERVER=${NTFY_SERVER}
+      - NTFY_PRIORITY=${NTFY_PRIORITY}
+      - NTFY_TAGS=${NTFY_TAGS}
+      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
+    volumes:
+      - ./react-fastapi-app/backend:/app
+      - ./shared:/app/shared
+      - ./data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    command: python -m execution.notifier_consumer
+
   scheduler:
     build:
       context: ./react-fastapi-app/backend

@@ -30,6 +30,7 @@ from ..screening.signal_engine import (
     score_buy_signal,
     score_sell_signal,
 )
+from .paper_trading import PaperTradingTracker, PaperTrade
 
 logging.basicConfig(
     level=logging.INFO,
@@ -241,6 +242,10 @@ class ExecutionEngine:
 
         # Load open positions from DB
         self.open_positions: Dict[str, Position] = self._load_open_positions()
+
+        # Initialize Paper Trading Tracker
+        paper_trading_path = Path(self.db_path).parent / "paper_trading"
+        self.paper_tracker = PaperTradingTracker(str(paper_trading_path))
 
         logger.info(f"ExecutionEngine initialized:")
         logger.info(f"  Account Equity: ${account_equity:,.2f}")
@@ -901,6 +906,28 @@ class ExecutionEngine:
                     self.apply_sell_trigger(position, trigger)
                     self._save_position(position)
 
+                    # === AUTOMATIC PAPER TRADING - SELL ===
+                    # Close paper trade via the PaperTradingTracker
+                    try:
+                        exit_type_map = {
+                            'STOP_LOSS': 'stop_loss',
+                            'PARTIAL_PROFIT': 'target',
+                            'TRAILING_STOP_10D': 'trailing_stop',
+                            'TRAILING_STOP_21D': 'trailing_stop',
+                            'CLIMAX_TOP': 'trailing_stop',
+                            'TIME_STOP': 'time_stop'
+                        }
+                        exit_type = exit_type_map.get(trigger.sell_reason.value, 'signal')
+                        self.paper_tracker.close_trade(
+                            ticker=ticker,
+                            exit_price=trigger.trigger_price,
+                            exit_date=datetime.now().strftime('%Y-%m-%d'),
+                            exit_reason=trigger.details.get('reason', trigger.sell_reason.value),
+                            exit_type=exit_type
+                        )
+                    except Exception as e:
+                        logger.error(f"Paper trade close failed for {ticker}: {e}")
+
                     # Create execution signal
                     exec_signal = ExecutionSignal(
                         ticker=ticker,
@@ -993,6 +1020,25 @@ class ExecutionEngine:
 
                 self.open_positions[ticker] = position
                 self._save_position(position)
+
+                # === AUTOMATIC PAPER TRADING ===
+                # Open paper trade via the PaperTradingTracker
+                try:
+                    self.paper_tracker.open_trade(
+                        ticker=ticker,
+                        entry_price=trigger.current_price,
+                        entry_date=datetime.now().strftime('%Y-%m-%d'),
+                        stop_loss=trigger.stop_loss_price,
+                        target=trigger.current_price + (2.5 * trigger.risk_per_share),
+                        shares=trigger.shares_to_buy,
+                        position_value=trigger.shares_to_buy * trigger.current_price,
+                        risk_dollar=trigger.risk_per_share * trigger.shares_to_buy,
+                        signal_score=trigger.signal_score,
+                        phase=trigger.signal_phase,
+                        reason=execute_reason
+                    )
+                except Exception as e:
+                    logger.error(f"Paper trade open failed for {ticker}: {e}")
 
                 self._log_execution(
                     ticker, "BUY", TriggerType.PIVOT_BREAKOUT.value,

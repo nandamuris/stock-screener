@@ -259,7 +259,8 @@ Reason: {reason}"""
 
         actions = [
             {"action": "view", "label": "📈 Chart", "url": f"https://www.tradingview.com/chart/?symbol={ticker}"},
-            {"action": "view", "label": "📊 Yahoo Finance", "url": f"https://finance.yahoo.com/quote/{ticker}"}
+            {"action": "view", "label": "📊 Yahoo Finance", "url": f"https://finance.yahoo.com/quote/{ticker}"},
+            {"action": "view", "label": "🌐 Nandamuri Stocks", "url": "https://nandamuris.github.io/stock-screener/"}
         ]
 
         return self._send(title, message, priority=4, tags=["warning", "chart_with_downwards_trend"], actions=actions)
