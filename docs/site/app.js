@@ -708,15 +708,15 @@
         if (pctx) {
           priceChart = new Chart(pctx, {
             type: "line",
-            data: { labels, datasets: [{ label: "P&L ($)", data: pnl, borderColor: "#3fb950", backgroundColor: "rgba(63,185,80,.15)", fill: true, tension: 0.2 }] },
-            options: { responsive: true, plugins: { legend: { labels: { color: "#e6e6e6" } }, title: { display: true, text: `Backtest: ${sym} · P&L $${total.toFixed(2)} · Win Rate ${winRate}% · Trades ${trades}`, color: "#e6e6e6" } }, scales: { x: { ticks: { color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } } }
+            data: { labels: labels, datasets: [{ label: "P&L ($)", data: pnl, borderColor: "#3fb950", backgroundColor: "rgba(63,185,80,.15)", fill: true, tension: 0.2 }] },
+            options: { responsive: true, plugins: { legend: { labels: { color: "#e6e6e6" } }, title: { display: true, text: "Backtest: " + sym + " · P&L $" + total.toFixed(2) + " · Win Rate " + winRate + "% · Trades " + trades, color: "#e6e6e6" } }, scales: { x: { ticks: { color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } } }
           });
         }
         const vctx = $("#volumeChart");
         if (vctx) {
           // simple fake volume
           const vols = data.volumes || new Array(labels.length).fill(1000);
-          volumeChart = new Chart(vctx, { type: "bar", data: { labels, datasets: [{ label: "Shares", data: vols, backgroundColor: "rgba(88,166,255,.4)" }] }, options: { responsive: true, plugins: { legend: { labels: { color: "#8b949e" } }, title: { display: true, text: `${sym} · Trade Details`, color: "#e6e6e6" } }, scales: { x: { ticks: { color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } } });
+          volumeChart = new Chart(vctx, { type: "bar", data: { labels: labels, datasets: [{ label: "Shares", data: vols, backgroundColor: "rgba(88,166,255,.4)" }] }, options: { responsive: true, plugins: { legend: { labels: { color: "#8b949e" } }, title: { display: true, text: sym + " · Trade Details", color: "#e6e6e6" } }, scales: { x: { ticks: { color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } } } });
         }
         $("#backtest-meta").textContent = `Backtest complete · P&L $${total.toFixed(2)} · Win Rate ${winRate}% · Trades ${trades}`;
         modal.style.display = "flex";
