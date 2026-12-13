@@ -197,10 +197,11 @@ Reason: {reason}"""
 
         message += f"\n\n📊 Minervini Stage 2 | 🔍 Full analysis in app"
 
-        # Add action to open chart (using TradingView)
+        # Add action buttons for mobile
         actions = [
             {"action": "view", "label": "📈 Chart", "url": f"https://www.tradingview.com/chart/?symbol={ticker}"},
-            {"action": "view", "label": "📊 Yahoo Finance", "url": f"https://finance.yahoo.com/quote/{ticker}"}
+            {"action": "view", "label": "📊 Yahoo Finance", "url": f"https://finance.yahoo.com/quote/{ticker}"},
+            {"action": "view", "label": "🌐 Nandamuri Stocks", "url": "https://nandamuris.github.io/stock-screener/"}
         ]
 
         return self._send(title, message, tags=self.tags + ["white_check_mark"], actions=actions)
