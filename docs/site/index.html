@@ -49,8 +49,16 @@
 
   <!-- Tab 3: Nandamuri Screener -->
   <section id="screener" class="tab">
-    <h2>🔍 Nandamuri Screener</h2>
-    <p class="hint">Tap a ticker to view its chart. <button type="button" class="btn-go" id="open-backtest" style="margin-top:.5rem;">▶️ Backtest Simulation</button></p>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.5rem;">
+      <h2>🔍 Nandamuri Screener</h2>
+      <div style="display:flex; gap:.5rem; align-items:center;">
+        <span id="market-phase-indicator" class="hint" style="margin-right:1rem;"></span>
+        <button type="button" class="btn-go" id="export-csv" style="margin-right:.5rem;">📥 Export CSV</button>
+        <button type="button" class="btn-go" id="open-backtest" style="margin-top:.5rem;">▶️ Backtest Simulation</button>
+        <button type="button" class="btn-clear" id="theme-toggle" style="margin-top:.5rem;">🌙 Dark</button>
+      </div>
+    </div>
+    <p class="hint">Tap a ticker to view its chart.</p>
     <div class="filter-panel">
       <div class="filter-row">
         <label>Price:

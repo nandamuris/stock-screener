@@ -52,3 +52,20 @@ footer { padding: 1rem 1.5rem; color: #8b949e; border-top: 1px solid #30363d; fo
 .chart-search input:focus { outline: 1px solid #238636; }
 .chart-wrap canvas { max-height: 320px; }
 @media (max-width: 640px) { .tab { padding: 1rem; } nav button { margin-bottom: .4rem; } .modal { margin: 0; } .chart-wrap canvas { max-height: 260px; } }
+.health-row { margin-top: .2rem; font-size: .7rem; }
+.health-badge { display: inline-block; padding: .1rem .35rem; border-radius: 999px; font-size: .65rem; font-weight: 600; margin-right: .2rem; }
+.health-badge.good { background: #23863633; color: #3fb950; border: 1px solid #238636; }
+.health-badge.warn { background: #f8514933; color: #f85149; border: 1px solid #f85149; }
+#market-phase-indicator { font-weight: 600; color: #58a6ff; }
+.light-theme { background: #f6f8fa; color: #24292f; }
+.light-theme header, .light-theme .card, .light-theme .tab, .light-theme .filter-panel, .light-theme .chart-wrap, .light-theme .modal, .light-theme .table-wrapper table { background: #fff; border-color: #d0d7de; color: #24292f; }
+.light-theme th, .light-theme .hint, .light-theme footer { color: #656d76; }
+.light-theme .badge, .light-theme .btn-go, .light-theme .btn-clear, .light-theme select, .light-theme input { background: #f6f8fa; border-color: #d0d7de; color: #24292f; }
+.light-theme .pos { color: #2da44e; }
+.light-theme .neg { color: #cf222e; }
+.light-theme .phase-1 { color: #8957e5; }
+.light-theme .phase-2 { color: #2da44e; }
+.light-theme .phase-3 { color: #9a6700; }
+.light-theme .phase-4 { color: #cf222e; }
+.light-theme .health-badge.good { background: #dafbe1; color: #2da44e; border-color: #2da44e; }
+.light-theme .health-badge.warn { background: #ffdcd7; color: #cf222e; border-color: #cf222e; }

@@ -802,6 +802,50 @@
     $("#run-backtest").click(() => openBacktest());
   }
 
+  // CSV Export
+  function exportFilteredCSV() {
+    const rows = universeRows.slice().filter(r => {
+      const priceMin = num($("#f-price-min").value);
+      const priceMax = num($("#f-price-max").value);
+      const scoreMin = num($("#f-score-min").value);
+      const rsMin = num($("#f-rs-min").value);
+      const phase = $("#f-phase").value;
+      const signal = $("#f-signal").value;
+      if (priceMin != null && (r.price == null || r.price < priceMin)) return false;
+      if (priceMax != null && (r.price == null || r.price > priceMax)) return false;
+      if (scoreMin != null && (r.score == null || r.score < scoreMin)) return false;
+      if (rsMin != null && (r.rsSlope == null || r.rsSlope < rsMin)) return false;
+      if (phase && String(r.phase) !== phase) return false;
+      if (signal === "buy" && !r.isBuy) return false;
+      if (signal === "sell" && !r.isSell) return false;
+      if (signal === "none" && (r.isBuy || r.isSell)) return false;
+      return true;
+    }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+
+    if (rows.length === 0) { alert("No rows to export"); return; }
+    const headers = ["#","Ticker","Price","Score","Phase","RS Slope","Volume Ratio","RR","Signal","SMA50","SMA150","SMA200","52W High","52W Low","Dist from High %","Dist from Low %","Criteria"];
+    const rowsCsv = rows.map((r,i) => [i+1, r.ticker, r.price, r.score, r.phase, r.rsSlope, r.volumeRatio, r.rr, r.isBuy?"BUY":r.isSell?"SELL":"", r.sma50, r.sma150, r.sma200, r.week52High, r.week52Low, r.price_vs_sma50_pct, r.price_vs_sma200_pct, r.criteria_details]).map(r=>r.join(",")).join("\n");
+    const csv = [headers.join(","), rowsCsv].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `nandamuri_screener_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function initThemeToggle() {
+    const btn = $("#theme-toggle");
+    if (!btn) return;
+    // Load saved theme
+    const saved = localStorage.getItem("nandamuri_theme") || "dark";
+    if (saved === "light") { document.body.classList.add("light-theme"); btn.textContent = "☀️ Light"; }
+    btn.addEventListener("click", () => {
+      const isLight = document.body.classList.toggle("light-theme");
+      localStorage.setItem("nandamuri_theme", isLight ? "light" : "dark");
+      btn.textContent = isLight ? "☀️ Light" : "🌙 Dark";
+    });
+  }
+
   async function loadScreener() {
     const info = $("#screener-info");
     const tbody = $("#screener-rows");
@@ -850,10 +894,44 @@
       applyScreenerFilters();
       initEarningsBadges();
       initWatchlist();
+      // Market breadth indicator
+      if (scan.market && scan.market.spy_phase != null) {
+        const phaseNames = {1: "Base", 2: "Uptrend", 3: "Top", 4: "Decline"};
+        document.getElementById('market-phase-indicator').textContent = `SPY Phase ${scan.market.spy_phase} (${phaseNames[scan.market.spy_phase]})`;
+      }
     } catch (e) {
       if (info) info.textContent = `Failed to load universe: ${e.message}`;
       if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="color:#f85149;">${e.message}</td></tr>`;
     }
+  }
+
+  function healthBadge(r) {
+    const badges = [];
+    // vs SMA50
+    if (r.price_vs_sma50_pct != null) {
+      const v = Number(r.price_vs_sma50_pct);
+      if (v > 5) badges.push(`<span class="health-badge good">+${v.toFixed(1)}% vs SMA50</span>`);
+      else if (v < -5) badges.push(`<span class="health-badge warn">${v.toFixed(1)}% vs SMA50</span>`);
+    }
+    // vs SMA200
+    if (r.price_vs_sma200_pct != null) {
+      const v = Number(r.price_vs_sma200_pct);
+      if (v > 10) badges.push(`<span class="health-badge good">+${v.toFixed(1)}% vs SMA200</span>`);
+      else if (v < -10) badges.push(`<span class="health-badge warn">${v.toFixed(1)}% vs SMA200</span>`);
+    }
+    // Volume ratio
+    if (r.volume_ratio != null) {
+      const v = Number(r.volume_ratio);
+      if (v > 1.5) badges.push(`<span class="health-badge good">${v.toFixed(1)}x Vol</span>`);
+      else if (v < 0.7) badges.push(`<span class="health-badge warn">${v.toFixed(1)}x Vol</span>`);
+    }
+    // RS slope
+    if (r.rsSlope != null) {
+      const v = Number(r.rsSlope);
+      if (v > 0.1) badges.push(`<span class="health-badge good">RS +${v.toFixed(2)}</span>`);
+      else if (v < -0.1) badges.push(`<span class="health-badge warn">RS ${v.toFixed(2)}</span>`);
+    }
+    return badges.join(" ");
   }
 
   function applyScreenerFilters() {
@@ -899,7 +977,10 @@
       const badgeTrend = isUp ? "📈" : isDown ? "📉" : "";
       const badgeScore = /rising/.test(c) ? "Score up" : /declining/.test(c) ? "Score down" : "";
 
-      return `<tr><td>${i + 1}</td><td><a href="#" class="ticker-link" data-chart-ticker="${r.ticker}"><strong>${r.ticker}</strong></a></td>`
+      const health = healthBadge(r);
+      const healthHtml = health ? `<div class="health-row">${health}</div>` : "";
+
+      return `<tr><td>${i + 1}</td><td><a href="#" class="ticker-link" data-chart-ticker="${r.ticker}"><strong>${r.ticker}</strong></a>${healthHtml}</td>`
         + `<td>${r.price == null ? "—" : "$" + r.price.toFixed(2)}</td>`
         + `<td>${fmt(r.score, 1)}</td>`
         + `<td class="phase-${r.phase}">${r.phase ?? "—"}</td>`
@@ -1005,9 +1086,14 @@
         }
         return;
     }
+    // Load saved theme
+    const savedTheme = localStorage.getItem("nandamuri_theme") || "dark";
+    if (savedTheme === "light") { document.body.classList.add("light-theme"); }
+
     initTabs();
     initScreener();
     initChartModal();
+    initBacktestModal();
     loadSimulation();
     loadReportIndex();
 
@@ -1018,6 +1104,21 @@
       e.preventDefault();
       openChart(el.getAttribute("data-chart-ticker"));
     });
+
+    // CSV Export button
+    const exportBtn = $("#export-csv");
+    if (exportBtn) exportBtn.addEventListener("click", exportFilteredCSV);
+
+    // Theme toggle
+    const themeBtn = $("#theme-toggle");
+    if (themeBtn) {
+      themeBtn.textContent = document.body.classList.contains("light-theme") ? "☀️ Light" : "🌙 Dark";
+      themeBtn.addEventListener("click", () => {
+        const isLight = document.body.classList.toggle("light-theme");
+        localStorage.setItem("nandamuri_theme", isLight ? "light" : "dark");
+        themeBtn.textContent = isLight ? "☀️ Light" : "🌙 Dark";
+      });
+    }
   });
 
 })();
