@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #0f1419; color: #e6e6e6; }
-header { padding: 1rem 1.5rem; background: #161b22; border-bottom: 1px solid #30363d; }
+header { padding: 1rem 1.5rem; background: #161b22; border-bottom: 1px solid #30363d; position: sticky; top: 0; z-index: 20; }
 h1 { margin: 0 0 .5rem; font-size: 1.3rem; }
 nav button { background: #21262d; color: #e6e6e6; border: 1px solid #30363d; padding: .4rem .9rem; margin-right: .5rem; border-radius: 6px; cursor: pointer; }
 nav button.active { background: #238636; border-color: #238636; }
@@ -10,7 +10,7 @@ nav button.active { background: #238636; border-color: #238636; }
 .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem; min-width: 180px; flex: 1 1 200px; }
 .card .big { font-size: 1.6rem; font-weight: 700; }
 .pos { color: #3fb950; } .neg { color: #f85149; }
-.chart-wrap { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+.chart-wrap { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem; margin: 1rem 0; position: relative; }
 table { width: 100%; border-collapse: collapse; margin-bottom: 2rem; font-size: .9rem; }
 th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid #30363d; }
 th { color: #8b949e; font-weight: 600; }
@@ -38,4 +38,15 @@ footer { padding: 1rem 1.5rem; color: #8b949e; border-top: 1px solid #30363d; fo
 .chip-sell { background: #f8514933; color: #f85149; border: 1px solid #f85149; }
 .chip-none { background: #21262d; color: #8b949e; border: 1px solid #30363d; }
 #screener-table th.sortable { cursor: pointer; user-select: none; }
-@media (max-width: 640px) { .tab { padding: 1rem; } nav button { margin-bottom: .4rem; } }
+.ticker-link { color: #e6e6e6; text-decoration: none; cursor: pointer; border-bottom: 1px dashed #8b949e; }
+.ticker-link:hover, .ticker-link:focus { color: #58a6ff; }
+.btn-chart { margin-top: .5rem; }
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 50; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 1rem; }
+.modal { background: #0f1419; border: 1px solid #30363d; border-radius: 10px; width: 100%; max-width: 860px; padding: 1rem; margin: 1rem 0 2rem; }
+.modal-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.modal-header h3 { margin: .2rem 0; }
+.chart-search { display: flex; gap: .5rem; margin: .75rem 0; }
+.chart-search input { flex: 1; min-width: 0; background: #21262d; color: #e6e6e6; border: 1px solid #30363d; border-radius: 6px; padding: .45rem .6rem; text-transform: uppercase; }
+.chart-search input:focus { outline: 1px solid #238636; }
+.chart-wrap canvas { max-height: 320px; }
+@media (max-width: 640px) { .tab { padding: 1rem; } nav button { margin-bottom: .4rem; } .modal { margin: 0; } .chart-wrap canvas { max-height: 260px; } }

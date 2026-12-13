@@ -283,11 +283,31 @@
   /**
    * Load and render the report tab initial data (index).
    */
+  async function loadUniversePrices() {
+    try {
+      const res = await fetch("./data/daily_scans/latest_full_universe.csv", { cache: "no-store" });
+      if (!res.ok) return;
+      const rows = parseCsv(await res.text());
+      rows.forEach((r) => {
+        if (!r.ticker) return;
+        const price = num(r.current_price);
+        if (price == null) return;
+        const existing = universeByTicker.get(r.ticker) || { ticker: r.ticker };
+        existing.price = price;
+        if (existing.sma50 == null) existing.sma50 = num(r.sma_50);
+        if (existing.sma150 == null) existing.sma150 = num(r.sma_150);
+        if (existing.sma200 == null) existing.sma200 = num(r.sma_200);
+        universeByTicker.set(r.ticker, existing);
+      });
+    } catch (e) { /* prices are best-effort; cards still render levels */ }
+  }
+
   async function loadReportIndex() {
     const dateSelect = $("#date-select");
     const marketLine = $("#market-line");
 
     try {
+      await loadUniversePrices();
       const index = await fetchJson("./data/daily_scans/index.json");
 
       if (!dateSelect) return;
@@ -381,14 +401,21 @@
       const stopLoss = formatUsd(b.stop_loss);
       const target = formatUsd(b.target);
       const reasons = (b.reasons || []).slice(0, 3).map((r) => "• " + r).join("<br/>");
+      const uni = universeByTicker.get(ticker) || {};
+      const curPrice = uni.price != null ? formatUsd(uni.price) : "—";
+      const fromEntry = (uni.price != null && b.stop_loss != null)
+        ? ((uni.price / b.stop_loss - 1) * 100)
+        : null;
 
       return `
       <div class="card">
         <div class="big">#${rank} ${ticker}</div>
+        <div>Current Price: <strong>${curPrice}</strong>${fromEntry != null ? ` <span class="sub">(vs stop ${fromEntry >= 0 ? "+" : ""}${fromEntry.toFixed(1)}%)</span>` : ""}</div>
         <div>Score: ${score}</div>
         <div>Phase ${phase} · ${entryQuality}</div>
         <div>Stop ${stopLoss} → Target ${target}</div>
         <div>${reasons}</div>
+        <button type="button" class="btn-go btn-chart" data-chart-ticker="${ticker}">📈 View Chart</button>
       </div>`;
     }).join("");
   }
@@ -413,13 +440,20 @@
       const phase = s.phase ?? "—";
       const severity = s.severity ?? "";
       const breakdown = formatUsd(s.breakdown_level);
+      const uni = universeByTicker.get(ticker) || {};
+      const curPrice = uni.price != null ? formatUsd(uni.price) : "—";
+      const vsBreakdown = (uni.price != null && s.breakdown_level != null)
+        ? ((uni.price / s.breakdown_level - 1) * 100)
+        : null;
 
       return `
       <div class="card">
         <div class="big">#${rank} ${ticker}</div>
+        <div>Current Price: <strong>${curPrice}</strong>${vsBreakdown != null ? ` <span class="sub">(vs breakdown ${vsBreakdown >= 0 ? "+" : ""}${vsBreakdown.toFixed(1)}%)</span>` : ""}</div>
         <div>Score: ${score}</div>
         <div>Phase ${phase} · ${severity}</div>
         <div>Breakdown ${breakdown}</div>
+        <button type="button" class="btn-go btn-chart" data-chart-ticker="${ticker}">📈 View Chart</button>
       </div>`;
     }).join("");
   }
@@ -448,6 +482,201 @@
     return Number.isFinite(n) ? n : null;
   }
 
+  // ---------- Chart modal ----------
+  // Enrichment: keep stop/target from latest.json for buy signals.
+  let signalByTicker = new Map(); // ticker -> {stop_loss, target, rr_ratio}
+  let priceChart = null, volumeChart = null, smaChart = null;
+
+  async function fetchYahooHistory(symbol) {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Chart fetch ${res.status}`);
+    const json = await res.json();
+    const result = json && json.chart && json.chart.result && json.chart.result[0];
+    if (!result || !result.timestamp) throw new Error("No chart data");
+    const q = result.indicators.quote[0];
+    const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
+    const closes = q.close || [];
+    const volumes = q.volume || [];
+    return { labels, closes, volumes, meta: result.meta || {} };
+  }
+
+  function smaSeries(values, period) {
+    const out = new Array(values.length).fill(null);
+    let sum = 0;
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i];
+      if (v == null || !Number.isFinite(v)) { sum = 0; continue; }
+      sum += v;
+      if (i >= period) { const old = values[i - period]; sum -= (old == null ? 0 : old); }
+      if (i >= period - 1) out[i] = sum / period;
+    }
+    return out;
+  }
+
+  function destroyChart(ch) { if (ch) { try { ch.destroy(); } catch (e) {} } return null; }
+
+  function lineOpts(title) {
+    return {
+      responsive: true,
+      plugins: { legend: { labels: { color: "#8b949e" } }, title: { display: true, text: title, color: "#e6e6e6" } },
+      scales: {
+        x: { ticks: { color: "#8b949e", maxTicksLimit: 6 }, grid: { color: "#21262d" } },
+        y: { ticks: { color: "#8b949e", callback: (v) => "$" + Number(v).toFixed(0) }, grid: { color: "#21262d" } },
+      },
+    };
+  }
+
+  async function openChart(symbol, meta) {
+    const sym = (symbol || "").toUpperCase().trim();
+    if (!sym) return;
+    if (typeof Chart === "undefined") { alert("Chart.js not loaded."); return; }
+    const modal = $("#chart-modal");
+    const titleEl = $("#modal-title");
+    const metaEl = $("#modal-meta");
+    const statsEl = $("#modal-stats");
+    const inputEl = $("#chart-symbol-input");
+    if (inputEl) inputEl.value = sym;
+    if (titleEl) titleEl.textContent = `${sym} — Chart`;
+    if (modal) modal.style.display = "flex";
+    document.body.style.overflow = "hidden";
+    if (metaEl) metaEl.textContent = `Loading ${sym}…`;
+
+    let hist = null, histErr = null;
+    try { hist = await fetchYahooHistory(sym); } catch (e) { histErr = e; }
+
+    const uni = universeByTicker.get(sym) || {};
+    const sig = signalByTicker.get(sym) || {};
+    const stop = num(sig.stop_loss);
+    const target = num(sig.target);
+
+    if (metaEl) {
+      const parts = [];
+      if (uni.price != null) parts.push(`Price $${Number(uni.price).toFixed(2)}`);
+      if (uni.phase != null) parts.push(`Phase ${uni.phase}`);
+      if (uni.score != null) parts.push(`Score ${Number(uni.score).toFixed(1)}`);
+      if (uni.sma50 != null) parts.push(`SMA50 $${Number(uni.sma50).toFixed(2)}`);
+      if (uni.sma200 != null) parts.push(`SMA200 $${Number(uni.sma200).toFixed(2)}`);
+      if (stop != null) parts.push(`Stop $${Number(stop).toFixed(2)}`);
+      if (target != null) parts.push(`Target $${Number(target).toFixed(2)}`);
+      metaEl.textContent = parts.length ? parts.join(" · ") : sym;
+    }
+
+    priceChart = destroyChart(priceChart);
+    volumeChart = destroyChart(volumeChart);
+    smaChart = destroyChart(smaChart);
+
+    if (!hist) {
+      if (statsEl) statsEl.textContent = `Price history unavailable (${histErr ? histErr.message : "error"}). Showing scan levels below.`;
+      const labels = ["Current"];
+      const closeVal = uni.price != null ? Number(uni.price) : null;
+      const ds = [];
+      if (closeVal != null) ds.push({ label: "Close", data: [closeVal], borderColor: "#58a6ff", tension: 0.2 });
+      if (stop != null) ds.push({ label: `Stop $${stop.toFixed(2)}`, data: [stop, stop], borderColor: "#f85149", borderDash: [6, 4], pointRadius: 0 });
+      if (target != null) ds.push({ label: `Target $${target.toFixed(2)}`, data: [target, target], borderColor: "#3fb950", borderDash: [6, 4], pointRadius: 0 });
+      const pctx = $("#priceChart");
+      if (pctx && ds.length) priceChart = new Chart(pctx, { type: "line", data: { labels: ds[0].data.length > 1 ? ["", ""] : labels, datasets: ds }, options: lineOpts(`${sym} — Close (scan levels)`) });
+      const sctx = $("#smaChart");
+      const sds = [];
+      if (uni.sma50 != null) sds.push({ label: `SMA50 $${Number(uni.sma50).toFixed(2)}`, data: [Number(uni.sma50), Number(uni.sma50)], borderColor: "#bc8cff", pointRadius: 0 });
+      if (uni.sma150 != null) sds.push({ label: `SMA150 $${Number(uni.sma150).toFixed(2)}`, data: [Number(uni.sma150), Number(uni.sma150)], borderColor: "#d29922", pointRadius: 0 });
+      if (uni.sma200 != null) sds.push({ label: `SMA200 $${Number(uni.sma200).toFixed(2)}`, data: [Number(uni.sma200), Number(uni.sma200)], borderColor: "#58a6ff", pointRadius: 0 });
+      if (closeVal != null) sds.push({ label: `Close $${closeVal.toFixed(2)}`, data: [closeVal, closeVal], borderColor: "#e6e6e6", pointRadius: 0 });
+      if (sctx && sds.length) smaChart = new Chart(sctx, { type: "line", data: { labels: ["", ""], datasets: sds }, options: lineOpts(`${sym} — SMAs (scan snapshot)`) });
+      return;
+    }
+
+    const labels = hist.labels;
+    const closes = hist.closes;
+    const sma50 = smaSeries(closes, 50);
+    const sma200 = smaSeries(closes, 200);
+    const up = closes[closes.length - 1] >= closes[0];
+
+    const pctx2 = $("#priceChart");
+    if (pctx2) {
+      const datasets = [{
+        label: "Close",
+        data: closes,
+        borderColor: up ? "#3fb950" : "#f85149",
+        backgroundColor: up ? "rgba(63,185,80,.12)" : "rgba(248,81,73,.12)",
+        fill: true, tension: 0.15, pointRadius: 0,
+      }];
+      const flat = (v) => closes.map(() => v);
+      if (stop != null) datasets.push({ label: `Stop $${Number(stop).toFixed(2)}`, data: flat(stop), borderColor: "#f85149", borderDash: [6, 4], pointRadius: 0 });
+      if (target != null) datasets.push({ label: `Target $${Number(target).toFixed(2)}`, data: flat(target), borderColor: "#3fb950", borderDash: [6, 4], pointRadius: 0 });
+      const brk = num(sig.breakout);
+      if (brk != null) datasets.push({ label: `Breakout $${brk.toFixed(2)}`, data: flat(brk), borderColor: "#d29922", borderDash: [2, 3], pointRadius: 0 });
+      priceChart = new Chart(pctx2, { type: "line", data: { labels, datasets }, options: lineOpts(`${sym} — Close (6M)`) });
+    }
+
+    const vctx = $("#volumeChart");
+    if (vctx) {
+      volumeChart = new Chart(vctx, {
+        type: "bar",
+        data: { labels, datasets: [{ label: "Volume", data: hist.volumes, backgroundColor: "rgba(88,166,255,.55)" }] },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { color: "#8b949e" } }, title: { display: true, text: `${sym} — Volume`, color: "#e6e6e6" } },
+          scales: {
+            x: { ticks: { color: "#8b949e", maxTicksLimit: 6 }, grid: { color: "#21262d" } },
+            y: { ticks: { color: "#8b949e" }, grid: { color: "#21262d" } },
+          },
+        },
+      });
+    }
+
+    const sctx2 = $("#smaChart");
+    if (sctx2) {
+      smaChart = new Chart(sctx2, {
+        type: "line",
+        data: { labels, datasets: [
+          { label: "Close", data: closes, borderColor: "#e6e6e6", tension: 0.15, pointRadius: 0 },
+          { label: "SMA 50", data: sma50, borderColor: "#bc8cff", tension: 0.15, pointRadius: 0 },
+          { label: "SMA 200", data: sma200, borderColor: "#58a6ff", tension: 0.15, pointRadius: 0 },
+        ] },
+        options: lineOpts(`${sym} — Close vs SMA50 vs SMA200`),
+      });
+    }
+
+    if (statsEl) {
+      const valid = closes.filter((v) => v != null);
+      if (valid.length) {
+        const last = valid[valid.length - 1];
+        const first = valid[0];
+        const chg = ((last / first) - 1) * 100;
+        const hi = Math.max(...valid), lo = Math.min(...valid);
+        let txt = `${sym}: $${last.toFixed(2)} (${chg >= 0 ? "+" : ""}${chg.toFixed(1)}% / 6M) · 6M high $${hi.toFixed(2)} · low $${lo.toFixed(2)}`;
+        if (uni.sma50 != null) txt += ` · SMA50 $${Number(uni.sma50).toFixed(2)}`;
+        if (uni.sma150 != null) txt += ` · SMA150 $${Number(uni.sma150).toFixed(2)}`;
+        if (uni.sma200 != null) txt += ` · SMA200 $${Number(uni.sma200).toFixed(2)}`;
+        if (uni.volumeRatio != null) txt += ` · vol ratio ${Number(uni.volumeRatio).toFixed(2)}`;
+        statsEl.textContent = txt;
+      }
+    }
+  }
+
+  function closeChart() {
+    const modal = $("#chart-modal");
+    if (modal) modal.style.display = "none";
+    document.body.style.overflow = "";
+    priceChart = destroyChart(priceChart);
+    volumeChart = destroyChart(volumeChart);
+    smaChart = destroyChart(smaChart);
+  }
+
+  function initChartModal() {
+    const closeBtn = $("#modal-close");
+    const overlay = $("#chart-modal");
+    const input = $("#chart-symbol-input");
+    const goBtn = $("#chart-symbol-go");
+    if (closeBtn) closeBtn.addEventListener("click", closeChart);
+    if (overlay) overlay.addEventListener("click", (e) => { if (e.target === overlay) closeChart(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeChart(); });
+    const go = () => { const v = input ? input.value.trim().toUpperCase() : ""; if (v) openChart(v); };
+    if (goBtn) goBtn.addEventListener("click", go);
+    if (input) input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  }
+
   async function loadScreener() {
     const info = $("#screener-info");
     const tbody = $("#screener-rows");
@@ -463,6 +692,9 @@
       const rrByTicker = new Map();
       (scan.buys || []).forEach((b) => rrByTicker.set(b.ticker, b.rr_ratio));
       (scan.sells || []).forEach((s) => rrByTicker.set(s.ticker, s.rr_ratio));
+      signalByTicker = new Map();
+      (scan.buys || []).forEach((b) => signalByTicker.set(b.ticker, b));
+      (scan.sells || []).forEach((s) => signalByTicker.set(s.ticker, s));
 
       const rows = parseCsv(csvText).map((r) => {
         const buy = String(r.buy_signal).toLowerCase() === "true";
@@ -471,6 +703,11 @@
           ticker: r.ticker,
           price: num(r.current_price),
           phase: num(r.phase),
+          sma50: num(r.sma_50),
+          sma150: num(r.sma_150),
+          sma200: num(r.sma_200),
+          week52High: num(r.week_52_high),
+          week52Low: num(r.week_52_low),
           rsSlope: num(r.rs_slope),
           volumeRatio: num(r.volume_ratio),
           score: buy ? num(r.buy_score) : sell ? num(r.sell_score) : null,
@@ -526,7 +763,7 @@
       const chip = r.isBuy ? `<span class="badge chip-buy">BUY</span>`
         : r.isSell ? `<span class="badge chip-sell">SELL</span>`
         : `<span class="badge chip-none">—</span>`;
-      return `<tr><td>${i + 1}</td><td><strong>${r.ticker}</strong></td>`
+      return `<tr><td>${i + 1}</td><td><a href="#" class="ticker-link" data-chart-ticker="${r.ticker}"><strong>${r.ticker}</strong></a></td>`
         + `<td>${r.price == null ? "—" : "$" + r.price.toFixed(2)}</td>`
         + `<td>${fmt(r.score, 1)}</td>`
         + `<td class="phase-${r.phase}">${r.phase ?? "—"}</td>`
@@ -570,8 +807,17 @@
     }
     initTabs();
     initScreener();
+    initChartModal();
     loadSimulation();
     loadReportIndex();
+
+    // Delegated chart links/buttons (Finviz rows + Daily Report cards)
+    document.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-chart-ticker]");
+      if (!el) return;
+      e.preventDefault();
+      openChart(el.getAttribute("data-chart-ticker"));
+    });
   });
 
 })();
