@@ -833,6 +833,35 @@
     URL.revokeObjectURL(url);
   }
 
+  // Quick filter chips logic
+  function applyQuickFilters() {
+    const activeChips = $$(".filter-chip.active[data-filter]").map(c => c.dataset.filter);
+    // Re-apply all filters (including quick chips)
+    applyScreenerFilters();
+    // Additional quick chip filtering
+    const rows = universeRows.slice();
+    if (rows.length === 0) return;
+
+    // This is a placeholder - the actual filtering happens in applyScreenerFilters
+    // We'll add quick filter logic there
+  }
+
+  // Toast notification system
+  function showToast(message, type = 'info', duration = 3000) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    // Animate in
+    requestAnimationFrame(() => toast.classList.add('show'));
+    setTimeout(() => {
+      toast.classList.remove('show');
+      setTimeout(() => toast.remove(), 300);
+    }, duration);
+  }
+
   function initThemeToggle() {
     const btn = $("#theme-toggle");
     if (!btn) return;
@@ -934,6 +963,9 @@
     return badges.join(" ");
   }
 
+  // Sort state
+  let sortState = { column: 'score', direction: 'desc' };
+
   function applyScreenerFilters() {
     const countEl = $("#f-count");
     const tbody = $("#screener-rows");
@@ -946,6 +978,13 @@
     const phase = $("#f-phase").value;
     const signal = $("#f-signal").value;
 
+    // Quick filter chips state
+    const quickChips = $$(".filter-chip.active[data-filter]").map(c => c.dataset.filter);
+    const quickSignal = quickChips.find(f => f.startsWith("signal:"));
+    const quickPhase = quickChips.find(f => f.startsWith("phase:"));
+    const quickScore = quickChips.find(f => f.startsWith("score:"));
+    const quickVol = quickChips.find(f => f.startsWith("vol:"));
+
     let rows = universeRows.slice();
     if (priceMin != null) rows = rows.filter((r) => r.price != null && r.price >= priceMin);
     if (priceMax != null) rows = rows.filter((r) => r.price != null && r.price <= priceMax);
@@ -956,7 +995,26 @@
     else if (signal === "sell") rows = rows.filter((r) => r.isSell);
     else if (signal === "none") rows = rows.filter((r) => !r.isBuy && !r.isSell);
 
-    rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+    // Quick filter chips - applied on top of manual filters
+    if (quickSignal === "signal:buy") rows = rows.filter((r) => r.isBuy);
+    if (quickSignal === "signal:sell") rows = rows.filter((r) => r.isSell);
+    if (quickPhase === "phase:2") rows = rows.filter((r) => r.phase === 2);
+    if (quickPhase === "phase:1") rows = rows.filter((r) => r.phase === 1);
+    if (quickScore === "score:80") rows = rows.filter((r) => (r.score ?? 0) >= 80);
+    if (quickVol === "vol:1.5") rows = rows.filter((r) => (r.volumeRatio ?? 0) >= 1.5);
+
+    // Apply current sort
+    rows.sort((a, b) => {
+      const col = sortState.column;
+      const dir = sortState.direction === 'asc' ? 1 : -1;
+      let av = a[col], bv = b[col];
+      if (av == null && bv == null) return 0;
+      if (av == null) return dir;
+      if (bv == null) return -dir;
+      if (av < bv) return -dir;
+      if (av > bv) return dir;
+      return 0;
+    });
 
     if (countEl) countEl.textContent = `${rows.length.toLocaleString()} matches`;
     if (rows.length === 0) {
@@ -980,6 +1038,12 @@
       const health = healthBadge(r);
       const healthHtml = health ? `<div class="health-row">${health}</div>` : "";
 
+      const sortIcon = sortState.column === 'score' ? (sortState.direction === 'asc' ? ' ▲' : ' ▼') :
+                       sortState.column === 'price' ? (sortState.direction === 'asc' ? ' ▲' : ' ▼') :
+                       sortState.column === 'phase' ? (sortState.direction === 'asc' ? ' ▲' : ' ▼') :
+                       sortState.column === 'rsSlope' ? (sortState.direction === 'asc' ? ' ▲' : ' ▼') :
+                       sortState.column === 'rr' ? (sortState.direction === 'asc' ? ' ▲' : ' ▼') :
+                       sortState.column === 'volumeRatio' ? (sortState.direction === 'asc' ? ' ▲' : ' ▼') : '';
       return `<tr><td>${i + 1}</td><td><a href="#" class="ticker-link" data-chart-ticker="${r.ticker}"><strong>${r.ticker}</strong></a>${healthHtml}</td>`
         + `<td>${r.price == null ? "—" : "$" + r.price.toFixed(2)}</td>`
         + `<td>${fmt(r.score, 1)}</td>`
@@ -1009,6 +1073,41 @@
       const el = $("#" + id);
       if (el) el.addEventListener("change", applyScreenerFilters);
     });
+
+    // Sortable column headers
+    $$("#screener-table thead th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const col = th.dataset.sort;
+        if (sortState.column === col) {
+          sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
+        } else {
+          sortState.column = col;
+          sortState.direction = 'desc';
+        }
+        // Update sort indicators
+        $$("#screener-table thead th.sortable").forEach(h => h.classList.remove('sorted-asc', 'sorted-desc'));
+        th.classList.add(sortState.direction === 'asc' ? 'sorted-asc' : 'sorted-desc');
+        applyScreenerFilters();
+      });
+    });
+
+    // Quick filter chips
+    $$(".filter-chip[data-filter]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const filter = chip.dataset.filter;
+        // Toggle active state
+        chip.classList.toggle("active");
+        // If "clear" clicked, deactivate all
+        if (filter === "clear") {
+          $$(".filter-chip").forEach(c => c.classList.remove("active"));
+        } else {
+          // Deactivate "clear" if any other activated
+          $$(".filter-chip[data-filter='clear']").forEach(c => c.classList.remove("active"));
+        }
+        applyQuickFilters();
+      });
+    });
+
     loadScreener();
     initWatchlist();
     initEarningsBadges();

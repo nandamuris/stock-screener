@@ -69,3 +69,20 @@ footer { padding: 1rem 1.5rem; color: #8b949e; border-top: 1px solid #30363d; fo
 .light-theme .phase-4 { color: #cf222e; }
 .light-theme .health-badge.good { background: #dafbe1; color: #2da44e; border-color: #2da44e; }
 .light-theme .health-badge.warn { background: #ffdcd7; color: #cf222e; border-color: #cf222e; }
+
+/* Toast notifications */
+#toast-container { pointer-events: none; }
+.toast { padding: .75rem 1rem; border-radius: 8px; font-size: .85rem; font-weight: 500; max-width: 320px; opacity: 0; transform: translateX(100%); transition: opacity .3s ease, transform .3s ease; pointer-events: auto; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.toast.show { opacity: 1; transform: translateX(0); }
+.toast-info { background: #1f6feb; color: #fff; }
+.toast-success { background: #238636; color: #fff; }
+.toast-warning { background: #d29922; color: #0d1117; }
+.toast-error { background: #f85149; color: #fff; }
+
+/* Sticky table header */
+#screener-table thead th { position: sticky; top: 0; background: #161b22; z-index: 10; }
+.light-theme #screener-table thead th { background: #fff; }
+
+/* Filter chip active state */
+.filter-chip.active { background: #238636; color: #fff; border-color: #238636; }
+.filter-chip:hover { opacity: .8; }
