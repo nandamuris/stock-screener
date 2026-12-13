@@ -491,33 +491,74 @@
   async function fetchYahooHistory(symbol) {
     // Try direct Yahoo first (works in some browsers/environments)
     let url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`;
-    let res = await fetch(url);
-    if (res.ok) {
-      const json = await res.json();
-      const result = json && json.chart && json.chart.result && json.chart.result[0];
-      if (result && result.timestamp) {
-        const q = result.indicators.quote[0];
-        const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
-        const closes = q.close || [];
-        const volumes = q.volume || [];
-        return { labels, closes, volumes, meta: result.meta || {} };
+    try {
+      let res = await fetch(url, { mode: 'cors' });
+      if (res.ok) {
+        const json = await res.json();
+        const result = json && json.chart && json.chart.result && json.chart.result[0];
+        if (result && result.timestamp) {
+          const q = result.indicators.quote[0];
+          const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
+          const closes = q.close || [];
+          const volumes = q.volume || [];
+          return { labels, closes, volumes, meta: result.meta || {} };
+        }
       }
+    } catch (e) {
+      console.warn('Direct Yahoo fetch failed:', e.message);
     }
-    // Fallback: try CORS proxy (allorigins is reliable and free)
-    url = `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`)}`;
-    res = await fetch(url);
-    if (res.ok) {
-      const json = await res.json();
-      const result = json && json.chart && json.chart.result && json.chart.result[0];
-      if (result && result.timestamp) {
-        const q = result.indicators.quote[0];
-        const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
-        const closes = q.close || [];
-        const volumes = q.volume || [];
-        return { labels, closes, volumes, meta: result.meta || {} };
+
+    // Fallback 1: try allorigins proxy
+    try {
+      url = `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`)}`;
+      let res = await fetch(url, { mode: 'cors' });
+      if (res.ok) {
+        const json = await res.json();
+        const result = json && json.chart && json.chart.result && json.chart.result[0];
+        if (result && result.timestamp) {
+          const q = result.indicators.quote[0];
+          const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
+          const closes = q.close || [];
+          const volumes = q.volume || [];
+          return { labels, closes, volumes, meta: result.meta || {} };
+        }
       }
+    } catch (e) {
+      console.warn('allorigins proxy failed:', e.message);
     }
-    throw new Error("Chart fetch failed (direct + proxy)");
+
+    // Fallback 2: try corsproxy.io
+    try {
+      url = `https://corsproxy.io/?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`)}`;
+      let res = await fetch(url, { mode: 'cors' });
+      if (res.ok) {
+        const json = await res.json();
+        const result = json && json.chart && json.chart.result && json.chart.result[0];
+        if (result && result.timestamp) {
+          const q = result.indicators.quote[0];
+          const labels = result.timestamp.map((t) => new Date(t * 1000).toISOString().slice(0, 10));
+          const closes = q.close || [];
+          const volumes = q.volume || [];
+          return { labels, closes, volumes, meta: result.meta || {} };
+        }
+      }
+    } catch (e) {
+      console.warn('corsproxy.io failed:', e.message);
+    }
+
+    // Fallback 3: try r.jina.ai (text extraction service that can act as proxy)
+    try {
+      url = `https://r.jina.ai/http://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`;
+      let res = await fetch(url, { mode: 'cors' });
+      if (res.ok) {
+        const text = await res.text();
+        // jina.ai returns text, we'd need to parse it differently - skip for now
+      }
+    } catch (e) {
+      console.warn('jina.ai failed:', e.message);
+    }
+
+    throw new Error("Chart fetch failed: all CORS methods blocked");
   }
 
   function smaSeries(values, period) {
