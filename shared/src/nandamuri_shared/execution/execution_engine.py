@@ -30,7 +30,8 @@ from ..screening.signal_engine import (
     score_buy_signal,
     score_sell_signal,
 )
-from .paper_trading import PaperTradingTracker, PaperTrade
+from ..trading.paper_trading import PaperTradingTracker, PaperTrade
+from .alpaca_broker import AlpacaBroker
 
 logging.basicConfig(
     level=logging.INFO,
