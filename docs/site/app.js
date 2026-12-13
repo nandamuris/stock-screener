@@ -889,13 +889,19 @@
     el.textContent = `${star}${el.dataset.original || el.textContent}`;
   }
   function initWatchlist() {
-    // On load, set original text and add click stars
-    $(".ticker-link").each(function() {
-      const t = $(this).data("chart-ticker");
+    // Only init if .ticker-link elements exist
+    const tickers = $$(".ticker-link");
+    if (tickers.length === 0) return;
+
+    tickers.forEach(el => {
+      const t = el.dataset.chartTicker;
       if (t) {
-        $(this).data("original", $(this).text());
+        el.dataset.original = el.textContent;
         renderWatchlistBadge(t);
-        $(this).off("click").click(function(e) { e.preventDefault(); toggleWatchlist(t); });
+        el.addEventListener("click", function(e) {
+            e.preventDefault();
+            toggleWatchlist(t);
+        });
       }
     });
   }
