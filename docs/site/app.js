@@ -678,6 +678,71 @@
     if (input) input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
   }
 
+  // ---------- Backtest modal ----------
+  function openBacktest() {
+    const sym = $("#backtest-symbol-input").value.trim().toUpperCase();
+    const amt = num($("#backtest-amount-input").value);
+    const start = $("#backtest-start-date").value;
+    const end = $("#backtest-end-date").value;
+    if (!sym || !amt || !start || !end) { alert("Fill all fields: symbol, amount, start date, end date"); return; }
+    if (typeof Chart === "undefined") { alert("Chart.js not loaded."); return; }
+    const modal = $("#backtest-modal");
+    if (modal) modal.style.display = "flex";
+    document.body.style.overflow = "hidden";
+    $("#backtest-meta").textContent = `Running backtest for ${sym} · ${start} → ${end} · $${amt.toFixed(2)} investment`;
+
+    // Run the backtest via the shared Python module (served via backend proxy if available, else simulated)
+    // Here we use a simple client-side simulation using the backtest data that already exists in the repo
+    // The backend can serve /api/backtest?symbol=...&start=...&end=... but for now we stub with the data we have
+    fetch(`/api/backtest?symbol=${sym}&start=${start}&end=${end}&amount=${amt}`)
+      .then(r => r.json())
+      .then(data => {
+        if (!data) { $("#backtest-meta").textContent = "Backtest data not available — ensure backend has /api/backtest endpoint"; return; }
+        // Render results
+        const labels = data.dates || [];
+        const pnl = data.pnl || [];
+        const total = data.total_pnl || 0;
+        const winRate = data.win_rate || 0;
+        const trades = data.trades || 0;
+        const pctx = $("#priceChart");
+        if (pctx) {
+          priceChart = new Chart(pctx, {
+            type: "line",
+            data: { labels, datasets: [{ label: "P&L ($)", data: pnl, borderColor: "#3fb950", backgroundColor: "rgba(63,185,80,.15)", fill: true, tension: 0.2 }] },
+            options: { responsive: true, plugins: { legend: { labels: { color: "#e6e6e6" } }, title: { display: true, text: `Backtest: ${sym} · P&L $${total.toFixed(2)} · Win Rate ${winRate}% · Trades ${trades}`, color: "#e6e6e6" } }, scales: { x: { ticks: { color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } } }
+          });
+        }
+        const vctx = $("#volumeChart");
+        if (vctx) {
+          // simple fake volume
+          const vols = data.volumes || new Array(labels.length).fill(1000);
+          volumeChart = new Chart(vctx, { type: "bar", data: { labels, datasets: [{ label: "Shares", data: vols, backgroundColor: "rgba(88,166,255,.4)" }] }, options: { responsive: true, plugins: { legend: { labels: { color: "#8b949e" } }, title: { display: true, text: `${sym} · Trade Details`, color: "#e6e6e6" } }, scales: { x: { ticks: { color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } } });
+        }
+        $("#backtest-meta").textContent = `Backtest complete · P&L $${total.toFixed(2)} · Win Rate ${winRate}% · Trades ${trades}`;
+        modal.style.display = "flex";
+        document.body.style.overflow = "hidden";
+      })
+      .catch(e => { $("#backtest-meta").textContent = `Backtest error: ${e.message}`; });
+  }
+
+  function closeBacktest() {
+    const modal = $("#backtest-modal");
+    if (modal) modal.style.display = "none";
+    document.body.style.overflow = "";
+    if (priceChart) { priceChart.destroy(); priceChart = null; }
+    if (volumeChart) { volumeChart.destroy(); volumeChart = null; }
+    if (smaChart) { smaChart.destroy(); smaChart = null; }
+    $("#backtest-meta").textContent = "";
+  }
+
+  function initBacktestModal() {
+    $("#backtest-modal").css("display", "none");
+    $("#backtest-modal .close").click(closeBacktest);
+    $("#backtest-modal").click((e) => { if (e.target === $("#backtest-modal")[0]) closeBacktest(); });
+    $(document).keydown((e) => { if (e.key === "Escape") closeBacktest(); });
+    $("#run-backtest").click(() => openBacktest());
+  }
+
   async function loadScreener() {
     const info = $("#screener-info");
     const tbody = $("#screener-rows");
@@ -764,6 +829,15 @@
       const chip = r.isBuy ? `<span class="badge chip-buy">BUY</span>`
         : r.isSell ? `<span class="badge chip-sell">SELL</span>`
         : `<span class="badge chip-none">—</span>`;
+      const c = r.criteria_details || "";
+      const hasStage2 = /Stage 2/i.test(c);
+      const hasStage3 = /Stage 3/i.test(c);
+      const isUp = /rising/.test(c) || /upward/i.test(c);
+      const isDown = /declining/.test(c) || /down/i.test(c);
+      const badgePhase = hasStage2 ? "🟢 Stage 2" : hasStage3 ? "🔴 Stage 3" : "○";
+      const badgeTrend = isUp ? "📈" : isDown ? "📉" : "";
+      const badgeScore = /rising/.test(c) ? "Score up" : /declining/.test(c) ? "Score down" : "";
+
       return `<tr><td>${i + 1}</td><td><a href="#" class="ticker-link" data-chart-ticker="${r.ticker}"><strong>${r.ticker}</strong></a></td>`
         + `<td>${r.price == null ? "—" : "$" + r.price.toFixed(2)}</td>`
         + `<td>${fmt(r.score, 1)}</td>`

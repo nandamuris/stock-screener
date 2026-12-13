@@ -49,7 +49,7 @@
   <!-- Tab 3: Nandamuri Screener -->
   <section id="screener" class="tab">
     <h2>🔍 Nandamuri Screener</h2>
-    <p class="hint">Filter the full scan universe by price, score, phase, and R/Slope. Tap a ticker to view its chart.</p>
+    <p class="hint">Tap a ticker to view its chart. <button type="button" class="btn-go" id="open-backtest" style="margin-top:.5rem;">▶️ Backtest Simulation</button></p>
     <div class="filter-panel">
       <div class="filter-row">
         <label>Price:
@@ -96,6 +96,30 @@
       <div class="chart-wrap"><canvas id="volumeChart"></canvas></div>
       <div class="chart-wrap"><canvas id="smaChart"></canvas></div>
       <div id="modal-stats" class="hint"></div>
+    </div>
+  </div>
+
+  <!-- Backtest Modal -->
+  <div id="backtest-modal" class="modal-overlay" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="backtest-title">Backtest Simulation</h3>
+        <button type="button" class="btn-clear" id="close-backtest">✕ Close</button>
+      </div>
+      <div class="chart-search">
+        <input id="backtest-symbol-input" type="text" placeholder="Ticker (e.g. AAPL)" autocomplete="off" autocapitalize="characters" />
+        <input id="backtest-amount-input" type="number" placeholder="Amount ($)" min="0" step="0.01" />
+        <div class="filter-row">
+          <label>Start: <input id="backtest-start-date" type="date" /></label>
+          <label>End: <input id="backtest-end-date" type="date" /></label>
+        </div>
+      </div>
+      <div id="backtest-meta" class="hint">Loading…</div>
+      <div class="chart-wrap"><canvas id="priceChart"></canvas></div>
+      <div class="chart-wrap"><canvas id="volumeChart"></canvas></div>
+      <div class="chart-wrap"><canvas id="smaChart"></canvas></div>
+      <div id="backtest-stats" class="hint"></div>
+      <button type="button" class="btn-go" id="run-backtest">▶️ Run Backtest</button>
     </div>
   </div>
 
