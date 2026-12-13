@@ -848,6 +848,8 @@
 
       if (info) info.textContent = `Universe: ${rows.length.toLocaleString()} stocks · scan ${scan.scan_date || "latest"}`;
       applyScreenerFilters();
+      initEarningsBadges();
+      initWatchlist();
     } catch (e) {
       if (info) info.textContent = `Failed to load universe: ${e.message}`;
       if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="color:#f85149;">${e.message}</td></tr>`;
