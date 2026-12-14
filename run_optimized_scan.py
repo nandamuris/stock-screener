@@ -672,7 +672,8 @@ def main():
                 # Send buy signals
                 for buy in buy_signals:
                     details = buy.get('details', {})
-                    _price = buy.get('current_price') or 0
+                    _price = buy.get('current_price') or (buy.get('stop_loss') or 0) + (buy.get('risk_amount') or 0)
+                    logger.info(f"ntfy buy: {buy['ticker']} price={_price}")
                     notifier.send_buy_signal(
                         ticker=buy['ticker'],
                         price=_price,
@@ -692,7 +693,8 @@ def main():
                 # Send sell signals
                 for sell in sell_signals:
                     details = sell.get('details', {})
-                    _sprice = sell.get('current_price') or 0
+                    _sprice = sell.get('current_price') or sell.get('breakdown_level') or 0
+                    logger.info(f"ntfy sell: {sell['ticker']} price={_sprice}")
                     notifier.send_sell_signal(
                         ticker=sell['ticker'],
                         price=_sprice,
