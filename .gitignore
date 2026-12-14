@@ -51,3 +51,6 @@ data/simulation/price_cache/
 
 # Site data is assembled at deploy time by pages.yml; never commit the copy
 docs/site/data/
+data/cache/*
+data/daily_scans/*
+streamlit-app/backups/*

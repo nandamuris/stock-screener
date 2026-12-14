@@ -1651,7 +1651,7 @@ with st.sidebar:
     _nav_groups = [
         ("Main", ["🌅 Pre-Market", "📋 Watchlist", "🔍 Compare", "📊 Analytics"]),
         ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality", "🔬 Advanced Screener"]),
-        ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal", "🔔 Alerts"]),
+        ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal", "🔔 Alerts", "📄 Paper Trading"]),
         ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
         ("Risk & Models", ["⚠️ Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
@@ -4862,6 +4862,180 @@ elif _page == "🔔 Alerts":
         render_alert_manager(df)
     else:
         st.warning(f"Alert module unavailable: {_ALERTS_ERR}. Ensure alert_system.py is present.")
+
+elif _page == "📄 Paper Trading":
+    st.markdown('<div class="section-title">📄 Paper Trading — Simulated Trade Tracking & Performance</div>', unsafe_allow_html=True)
+    st.caption("Track simulated trades with P&L, R-multiples, MAE/MFE analytics, and performance reports.")
+
+    from nandamuri_shared.trading.paper_trading import PaperTradingTracker
+
+    tracker = PaperTradingTracker()
+
+    # Create new paper trade
+    with st.expander("➕ Create New Paper Trade", expanded=False):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            pt_ticker = st.text_input("Ticker", value="AAPL", key="pt_ticker").upper()
+            entry_price = st.number_input("Entry Price", value=150.0, step=0.01, key="pt_entry")
+            stop_loss = st.number_input("Stop Loss", value=140.0, step=0.01, key="pt_sl")
+        with col2:
+            target = st.number_input("Target", value=170.0, step=0.01, key="pt_target")
+            shares = st.number_input("Shares", value=100, step=1, key="pt_shares")
+            signal_score = st.number_input("Signal Score", value=80, step=1, key="pt_score")
+        with col3:
+            phase = st.selectbox("Phase", [1, 2, 3, 4], key="pt_phase")
+            reason = st.text_input("Reason", value="VCP breakout", key="pt_reason")
+            position_value = entry_price * shares
+            risk_dollar = (entry_price - stop_loss) * shares
+
+        if st.button("Create Paper Trade", key="create_pt"):
+            trade = tracker.open_trade(
+                ticker=pt_ticker,
+                entry_price=entry_price,
+                entry_date=datetime.now().strftime('%Y-%m-%d'),
+                stop_loss=stop_loss,
+                target=target,
+                shares=shares,
+                position_value=position_value,
+                risk_dollar=risk_dollar,
+                signal_score=signal_score,
+                phase=phase,
+                reason=reason
+            )
+            st.success(f"Paper trade opened: {pt_ticker} @ ${entry_price:.2f}")
+            st.rerun()
+
+    # Open paper trades
+    open_trades = tracker.get_open_trades()
+    if open_trades:
+        st.markdown("### 📂 Open Paper Trades")
+
+        # Update daily prices for open trades
+        if st.button("🔄 Update Prices", key="update_pt_prices"):
+            tickers = [t.ticker for t in open_trades]
+            price_data = {}
+            for ticker in tickers:
+                try:
+                    hist = yf.download(ticker, period="1d", interval="1d", progress=False, auto_adjust=True)
+                    if not hist.empty:
+                        if isinstance(hist.columns, pd.MultiIndex):
+                            hist.columns = hist.columns.get_level_values(0)
+                        price_data[ticker] = hist
+                except:
+                    pass
+            tracker.update_daily_prices(price_data, datetime.now().strftime('%Y-%m-%d'))
+            st.success("Prices updated!")
+            st.rerun()
+
+        for trade in open_trades:
+            with st.container():
+                col1, col2, col3, col4, col5, col6 = st.columns([2, 1, 1, 1, 1, 1])
+                with col1:
+                    st.write(f"**{trade.ticker}**")
+                    st.caption(f"Entry: ${trade.entry_price:.2f} | SL: ${trade.stop_loss:.2f} | Target: ${trade.target:.2f}")
+                with col2:
+                    # Get current price
+                    try:
+                        hist = yf.download(trade.ticker, period="1d", interval="1d", progress=False, auto_adjust=True)
+                        if not hist.empty:
+                            if isinstance(hist.columns, pd.MultiIndex):
+                                hist.columns = hist.columns.get_level_values(0)
+                            current_price = float(hist['Close'].iloc[-1])
+                        else:
+                            current_price = trade.entry_price
+                    except:
+                        current_price = trade.entry_price
+
+                    pnl_pct = ((current_price - trade.entry_price) / trade.entry_price) * 100
+                    pnl_dollar = (current_price - trade.entry_price) * trade.shares
+                    r_multiple = (current_price - trade.entry_price) / (trade.entry_price - trade.stop_loss) if trade.entry_price != trade.stop_loss else 0
+
+                    color = T['green'] if pnl_dollar >= 0 else T['red']
+                    st.markdown(f"<span style='color:{color}'>{pnl_dollar:+.2f} ({pnl_pct:+.1f}%) | {r_multiple:.2f}R</span>", unsafe_allow_html=True)
+                with col3:
+                    st.write(f"Shares: {trade.shares}")
+                    st.write(f"MAE: {trade.max_adverse_excursion:.1f}%")
+                    st.write(f"MFE: {trade.max_favorable_excursion:.1f}%")
+                with col4:
+                    st.write(f"Days: {(datetime.now() - datetime.strptime(trade.entry_date, '%Y-%m-%d')).days}")
+                    st.write(f"Phase: {trade.phase}")
+                with col5:
+                    if st.button("Close", key=f"close_{trade.trade_id}"):
+                        tracker.close_trade(
+                            ticker=trade.ticker,
+                            exit_price=current_price,
+                            exit_date=datetime.now().strftime('%Y-%m-%d'),
+                            exit_reason="Manual close",
+                            exit_type="manual"
+                        )
+                        st.success(f"Closed {trade.ticker}")
+                        st.rerun()
+                with col6:
+                    if st.button("Close @ Target", key=f"target_{trade.trade_id}"):
+                        tracker.close_trade(
+                            ticker=trade.ticker,
+                            exit_price=trade.target,
+                            exit_date=datetime.now().strftime('%Y-%m-%d'),
+                            exit_reason="Target hit",
+                            exit_type="target"
+                        )
+                        st.success(f"Closed {trade.ticker} at target")
+                        st.rerun()
+    else:
+        st.info("No open paper trades. Create one above.")
+
+    # Closed trades performance
+    closed_trades = tracker.get_closed_trades()
+    if closed_trades:
+        st.markdown("### 📊 Closed Trades Performance")
+        report = tracker.get_performance_report()
+
+        col1, col2, col3, col4 = st.columns(4)
+        with col1:
+            st.metric("Total Trades", report.get('total_trades', 0))
+            st.metric("Win Rate", f"{report.get('win_rate_pct', 0):.1f}%")
+        with col2:
+            st.metric("Total P&L", f"${report.get('total_pnl_dollar', 0):,.2f}")
+            st.metric("Total R", f"{report.get('total_r_multiple', 0):.2f}R")
+        with col3:
+            st.metric("Avg R/Trade", f"{report.get('avg_r_per_trade', 0):.2f}R")
+            st.metric("Profit Factor", f"{report.get('profit_factor', 0):.2f}")
+        with col4:
+            st.metric("Avg MAE", f"{report.get('avg_mae_pct', 0):.1f}%")
+            st.metric("Avg MFE", f"{report.get('avg_mfe_pct', 0):.1f}%")
+
+        # Closed trades table
+        closed_df = pd.DataFrame([t.to_dict() for t in closed_trades])
+        if not closed_trades:
+            st.info("No closed trades yet.")
+        else:
+            display_cols = ['ticker', 'entry_date', 'exit_date', 'entry_price', 'exit_price', 'pnl_dollar', 'pnl_pct', 'r_multiple', 'exit_type']
+            avail = [c for c in display_cols if c in closed_df.columns]
+            fmt = {
+                'entry_price': lambda x: f"${x:.2f}",
+                'exit_price': lambda x: f"${x:.2f}",
+                'pnl_dollar': lambda x: f"${x:,.2f}",
+                'pnl_pct': lambda x: f"{x:+.2f}%",
+                'r_multiple': lambda x: f"{x:.2f}R",
+            }
+            st.dataframe(closed_df[avail].style.format(fmt, na_rep="—").map(
+                lambda v: f'color:{T["green"]}' if isinstance(v, (int, float)) and v > 0 else (f'color:{T["red"]}' if isinstance(v, (int, float)) and v < 0 else ''),
+                subset=['pnl_dollar', 'pnl_pct', 'r_multiple']
+            ), use_container_width=True, hide_index=True)
+    else:
+        st.info("No closed trades yet.")
+
+    # Export
+    if st.button("📥 Export Paper Trades (CSV)"):
+        all_trades = [t.to_dict() for t in tracker.trades]
+        export_df = pd.DataFrame(all_trades)
+        csv = export_df.to_csv(index=False)
+        st.download_button(
+            "Download CSV",
+            csv,
+            f"paper_trades_{datetime.now().strftime('%Y%m%d')}.csv",
+            "text/csv"
+        )
 
 elif _page == "🖼️ Layout Manager":
     st.markdown('<div class="section-title">Layout Manager — Panel Presets & Persistence</div>', unsafe_allow_html=True)
