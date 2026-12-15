@@ -295,6 +295,163 @@ def _check_correlation_gate(portfolio: pd.DataFrame, new_ticker: str) -> Dict:
     return {'ok': True, 'reason': ''}
 
 
+# ---------------------------------------------------------------------------
+# Phase 1: Setup quality grade, hard vetoes, true correlation, portfolio risk
+# ---------------------------------------------------------------------------
+
+def _grade_setup(row: pd.Series, universe: pd.DataFrame) -> Dict:
+    """
+    A-D setup quality from screener fields (no extra fetches):
+      trend     : price vs SMA50 (price_vs_sma50_pct)
+      RS        : rs_slope / rs_rating vs universe percentile
+      volume    : volume_ratio
+      extension : % above SMA50 (chase risk)
+      score     : screener buy_score/score
+    Returns letter grade + points + reason fragments.
+    """
+    def _f(col, default=None):
+        try:
+            v = row.get(col)
+            return float(v) if v is not None and not (isinstance(v, float) and np.isnan(v)) else default
+        except Exception:
+            return default
+
+    pts, reasons = 0.0, []
+    ext = _f('price_vs_sma50_pct')
+    if ext is not None:
+        if 0 < ext <= 10:
+            pts += 2.0; reasons.append(f"+2 trend/ext ok ({ext:+.1f}% vs SMA50)")
+        elif ext > 10:
+            chasers_penalty = -2.0 if ext > 20 else -1.0
+            pts += chasers_penalty
+            reasons.append(f"{chasers_penalty:+.0f} extended ({ext:+.1f}% vs SMA50)")
+        elif ext <= 0:
+            pts -= 1.0; reasons.append(f"-1 below SMA50 ({ext:+.1f}%)")
+    # RS percentile within universe
+    for col in ('rs_rating', 'rs_slope', 'rs_score'):
+        if col in universe.columns and _f(col) is not None:
+            series = pd.to_numeric(universe[col], errors='coerce').dropna()
+            if len(series) >= 10:
+                pct = float((series <= _f(col)).mean() * 100)
+                if pct >= 80:
+                    pts += 2.0; reasons.append(f"+2 RS top quintile ({pct:.0f}th pct)")
+                elif pct >= 60:
+                    pts += 1.0; reasons.append(f"+1 RS solid ({pct:.0f}th pct)")
+                elif pct < 40:
+                    pts -= 1.0; reasons.append(f"-1 RS weak ({pct:.0f}th pct)")
+            break
+    vol = _f('volume_ratio')
+    if vol is not None:
+        if vol >= 1.5:
+            pts += 1.5; reasons.append(f"+1.5 volume {vol:.1f}x")
+        elif vol >= 1.0:
+            pts += 0.5; reasons.append(f"+0.5 volume {vol:.1f}x")
+        elif vol < 0.6:
+            pts -= 1.0; reasons.append(f"-1 dry volume {vol:.1f}x")
+    score = _f('buy_score') or _f('score')
+    if score is not None:
+        norm = score / 100.0 if score > 1 else score  # scores may be 0-1 or 0-100
+        if norm >= 0.75:
+            pts += 1.5; reasons.append(f"+1.5 signal score {score:.0f}" if score > 1 else f"+1.5 signal score {score:.2f}")
+        elif norm >= 0.55:
+            pts += 0.5; reasons.append("signal score ok")
+        elif norm < 0.4:
+            pts -= 1.0; reasons.append("weak signal score")
+    grade = 'A' if pts >= 5 else 'B' if pts >= 3 else 'C' if pts >= 1 else 'D'
+    return {'grade': grade, 'points': round(pts, 1), 'reasons': '; '.join(reasons) or '—',
+            'extension_pct': ext}
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _next_earnings_days(ticker: str) -> Optional[int]:
+    """Days until next earnings (None = unknown). BUYs vetoed inside window."""
+    if not YF_AVAILABLE:
+        return None
+    try:
+        import yfinance as _yf
+        t = _yf.Ticker(ticker)
+        cal = getattr(t, "earnings_calendar", None)
+        if cal is not None and not cal.empty:
+            future = cal[cal.index >= pd.Timestamp.today().normalize()]
+            if not future.empty:
+                return int((future.index[0] - pd.Timestamp.today()).days)
+    except Exception:
+        pass
+    return None
+
+
+def _portfolio_risk_metrics(returns: pd.DataFrame, weights: pd.Series) -> Dict:
+    """Annualised vol + 95% 1-day VaR (%) from weighted historical returns."""
+    cols = [c for c in weights.index if c in returns.columns]
+    if not cols or returns.empty:
+        return {'ann_vol': None, 'var95': None}
+    w = weights[cols] / weights[cols].sum()
+    port = (returns[cols] @ w).dropna()
+    if len(port) < 30:
+        return {'ann_vol': None, 'var95': None}
+    ann_vol = float(port.std() * np.sqrt(252) * 100)
+    var95 = float(-port.quantile(0.05) * 100)
+    return {'ann_vol': round(ann_vol, 1), 'var95': round(var95, 2)}
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _fetch_holdings_returns(tickers: tuple, days: int = 126) -> Optional[pd.DataFrame]:
+    """Returns for holdings + candidates via professional provider (yfinance fallback)."""
+    if not tickers:
+        return None
+    try:
+        from data_provider import get_returns as _dp_rets
+        rets = _dp_rets(list(tickers), days=days)
+        if rets is not None and not rets.empty and len(rets) >= 30:
+            return rets
+    except Exception:
+        pass
+    if not YF_AVAILABLE:
+        return None
+    try:
+        import yfinance as _yf
+        data = _yf.download(list(tickers), period="6mo", interval="1d",
+                            progress=False, auto_adjust=True, threads=True)
+        if data is None or data.empty:
+            return None
+        if isinstance(data.columns, pd.MultiIndex):
+            top = data.columns.get_level_values(0)
+            close = pd.DataFrame({t: data[t]["Close"] for t in tickers if t in top})
+        else:
+            close = data[[c for c in tickers if c in data.columns]]
+        close = close.dropna(how="all")
+        return close.pct_change().dropna() if len(close) >= 30 else None
+    except Exception:
+        return None
+
+
+def _true_correlation_gate(new_ticker: str, portfolio: pd.DataFrame,
+                           returns: Optional[pd.DataFrame], max_corr_limit: float) -> Dict:
+    """True pairwise correlation of candidate vs each holding."""
+    out = {'ok': True, 'reason': '', 'max_corr': None, 'avg_corr': None, 'worst': ''}
+    if new_ticker in portfolio['ticker'].values:
+        return {'ok': False, 'reason': f'Already hold {new_ticker}', 'max_corr': 1.0,
+                'avg_corr': 1.0, 'worst': new_ticker}
+    if returns is None or new_ticker not in returns.columns:
+        return out  # unknown -> pass, shown as —
+    holdings = [t for t in portfolio['ticker'] if t in returns.columns and t != new_ticker]
+    if not holdings:
+        return out
+    sub = returns[[new_ticker] + holdings].dropna()
+    if len(sub) < 30:
+        return out
+    corrs = sub.corr()[new_ticker].drop(new_ticker).dropna()
+    if corrs.empty:
+        return out
+    out['max_corr'] = round(float(corrs.abs().max()), 2)
+    out['avg_corr'] = round(float(corrs.abs().mean()), 2)
+    out['worst'] = str(corrs.abs().idxmax())
+    if out['max_corr'] >= max_corr_limit:
+        out['ok'] = False
+        out['reason'] = f"Corr {out['worst']} {out['max_corr']:.2f} ≥ {max_corr_limit:.2f} limit"
+    return out
+
+
 def _calculate_position_size(equity: float, entry: float, stop: float,
                               risk_pct: float, regime_mult: float) -> Dict:
     """Calculate shares using fixed fractional with regime multiplier."""
@@ -342,6 +499,17 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
     with c4:
         show_rejected = st.checkbox("Show rejected (debug)", False, key="ts_show_rej")
 
+    # --- Phase 1 quality controls ---
+    q1, q2, q3, q4 = st.columns(4)
+    with q1:
+        min_grade = st.selectbox("Min setup grade", ["A", "B", "C", "D (any)"], index=3, key="ts_min_grade_ph1")
+    with q2:
+        earn_window = st.slider("Earnings veto window (days, BUY only)", 0, 21, 5, 1, key="ts_earn_window")
+    with q3:
+        max_corr_limit = st.slider("Max corr vs holdings", 0.5, 0.95, 0.80, 0.05, key="ts_corr_limit")
+    with q4:
+        min_adv = st.number_input("Min avg $ volume ($M)", min_value=0, value=5, step=1, key="ts_min_adv") * 1_000_000
+
     # --- Load all filter data ---
     with st.spinner("Loading filters…"):
         regime_data = _get_current_regime()
@@ -352,6 +520,14 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
 
         strategy_perf = _load_strategy_performance()
         portfolio = _get_portfolio_positions(main_df)
+
+    # Phase 1: holdings returns shared by correlation gate + portfolio risk
+    _port_tickers = tuple(portfolio['ticker'].tolist()) if not portfolio.empty else ()
+    holdings_returns = _fetch_holdings_returns(_port_tickers) if _port_tickers else None
+    _port_weights = pd.Series(dtype=float)
+    if not portfolio.empty and 'market_value' in portfolio.columns:
+        _port_weights = portfolio.set_index('ticker')['market_value']
+    base_risk = _portfolio_risk_metrics(holdings_returns, _port_weights) if holdings_returns is not None else {'ann_vol': None, 'var95': None}
 
     # --- Regime banner ---
     rc = _regime_color(current_regime, T)
@@ -414,11 +590,56 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
         industry = row.get('industry', sector)
         conc = _check_concentration_gates(portfolio, ticker, shares, entry, sector, industry)
 
-        # 5. Correlation gate
-        corr = _check_correlation_gate(portfolio, ticker)
+        # 5. Correlation gate — true pairwise vs holdings (fetches candidate returns)
+        cand_rets = None
+        if signal == '🟢 BUY' and not portfolio.empty:
+            cand_rets = _fetch_holdings_returns((ticker,) + _port_tickers)
+        corr = _true_correlation_gate(ticker, portfolio, cand_rets, max_corr_limit)
+
+        # 5b. Setup quality grade (A-D) + hard vetoes
+        g = _grade_setup(row, main_df)
+        grade = g['grade']
+        grade_rank = {'A': 0, 'B': 1, 'C': 2, 'D': 3}
+        min_rank = {'A': 0, 'B': 1, 'C': 2, 'D (any)': 3}.get(min_grade, 3)
+        vetoes = []
+        if grade_rank[grade] > min_rank:
+            vetoes.append(f"Grade {grade} < min {min_grade} ({g['points']} pts)")
+        ext = g.get('extension_pct')
+        if signal == '🟢 BUY' and ext is not None and ext > 20:
+            vetoes.append(f"Extended {ext:+.1f}% vs SMA50 (>20% chase veto)")
+        earn_days = _next_earnings_days(ticker) if signal == '🟢 BUY' else None
+        if signal == '🟢 BUY' and earn_days is not None and earn_days <= earn_window:
+            vetoes.append(f"Earnings in {earn_days}d (≤{earn_window}d veto)")
+        # Liquidity: average dollar volume from screener volume × price
+        try:
+            _vol = float(row.get('volume')) if pd.notna(row.get('volume')) else None
+        except Exception:
+            _vol = None
+        adv = (_vol * entry) if (_vol and entry) else None
+        if signal == '🟢 BUY' and adv is not None and adv < min_adv:
+            vetoes.append(f"Illiquid: ${adv/1e6:.0f}M < ${min_adv/1e6:.0f}M min $ volume")
+
+        # 5c. Portfolio risk impact (BUY only): before → after this position
+        after_vol = after_var = None
+        if signal == '🟢 BUY' and cand_rets is not None and position_value > 0:
+            tot = float(portfolio['market_value'].sum()) if not portfolio.empty else 0.0
+            w_after = _port_weights.copy()
+            w_after[ticker] = w_after.get(ticker, 0.0) + position_value
+            # renormalise over old equity + new position
+            scale = tot / (tot + position_value) if (tot + position_value) > 0 else 1.0
+            w_after = w_after.copy()
+            for _t in list(w_after.index):
+                if _t != ticker:
+                    w_after[_t] = w_after[_t] * scale
+            after = _portfolio_risk_metrics(cand_rets, w_after)
+            after_vol, after_var = after.get('ann_vol'), after.get('var95')
+
+        # Execution plan (long-side maths; mirrored for SELL in display via sign)
+        risk_ps = max(entry - stop, 0.0)
+        t1, t2, t3 = entry + risk_ps, entry + 2 * risk_ps, entry + 3 * risk_ps
 
         # Overall decision
-        all_ok = strat_ok and conc['ok'] and corr['ok'] and shares > 0
+        all_ok = strat_ok and conc['ok'] and corr['ok'] and shares > 0 and not vetoes
         decision = "✅ TRUSTED" if all_ok else "❌ REJECTED"
         reject_reasons = []
         if not strat_ok:
@@ -427,6 +648,7 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
             reject_reasons.extend(conc['breaches'])
         if not corr['ok']:
             reject_reasons.append(corr['reason'])
+        reject_reasons.extend(vetoes)
         if shares == 0:
             reject_reasons.append("Position size = 0")
 
@@ -449,6 +671,18 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
             'Sector Wt': f"{conc.get('sector_weight', 0):.1%}",
             'Industry': industry,
             'Ind Wt': f"{conc.get('industry_weight', 0):.1%}",
+            'Grade': f"{grade} ({g['points']})",
+            'Grade Why': g['reasons'],
+            'Max Corr': (f"{corr['max_corr']:.2f} ({corr['worst']})" if corr.get('max_corr') is not None else '—'),
+            'Avg Corr': (f"{corr['avg_corr']:.2f}" if corr.get('avg_corr') is not None else '—'),
+            'Earn In (d)': (earn_days if earn_days is not None else '—'),
+            'Ext %': (f"{ext:+.1f}%" if ext is not None else '—'),
+            'ADV $M': (f"{adv/1e6:.0f}" if adv else '—'),
+            'Port Vol Δ': (f"{base_risk.get('ann_vol')}→{after_vol}%" if (base_risk.get('ann_vol') is not None and after_vol is not None) else '—'),
+            'Port VaR Δ': (f"{base_risk.get('var95')}→{after_var}%" if (base_risk.get('var95') is not None and after_var is not None) else '—'),
+            '1R Target': round(t1, 2),
+            '2R Target': round(t2, 2),
+            '3R Target': round(t3, 2),
             'Reject Reasons': '; '.join(reject_reasons) if reject_reasons else '—',
         })
 
@@ -480,8 +714,17 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
             if v == '✅ TRUSTED': return f'background:{T["green"]}2e;color:{T["green"]};font-weight:700'
             return ''
 
+        def _grade_color(v):
+            g = str(v)[:1]
+            if g == 'A': return f'background:{T["green"]}2e;color:{T["green"]};font-weight:800'
+            if g == 'B': return f'color:{T["blue"]};font-weight:700'
+            if g == 'C': return f'color:{T["yellow"]};font-weight:700'
+            if g == 'D': return f'background:{T["red"]}2e;color:{T["red"]};font-weight:700'
+            return ''
+
         st.dataframe(display.style.map(_sig_color, subset=['Signal'])
-                                .map(_dec_color, subset=['Decision']),
+                                .map(_dec_color, subset=['Decision'])
+                                .map(_grade_color, subset=['Grade']),
                      use_container_width=True, hide_index=True,
                      column_config={
                          'Ticker': st.column_config.TextColumn('Ticker', width='small'),
@@ -501,8 +744,21 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
     # --- Rejected (debug) ---
     if show_rejected and not rejected.empty:
         st.markdown("### 🔍 Rejected Signals (Debug)")
-        st.dataframe(rejected[['Signal', 'Ticker', 'Setup', 'Strategy Action', 'Reject Reasons']],
+        st.dataframe(rejected[['Signal', 'Ticker', 'Setup', 'Grade', 'Max Corr', 'Earn In (d)', 'Strategy Action', 'Reject Reasons']],
                      use_container_width=True, hide_index=True)
+
+    # --- Grade breakdown explainer ---
+    with st.expander("📐 How grades & vetoes work", expanded=False):
+        st.caption(
+            "**Grade (A-D):** points from trend/extension vs SMA50 (±2), RS percentile "
+            "within universe (±2), volume ratio (+1.5 strong / -1 dry), screener score (+1.5). "
+            "A ≥5, B ≥3, C ≥1, D <1. "
+            "**Hard vetoes (BUY):** grade below your minimum, >20% extended vs SMA50, "
+            "earnings inside your window, or dollar volume below your minimum. "
+            "**Correlation:** true pairwise correlation of the candidate vs each holding "
+            "(professional provider returns); veto when max |corr| ≥ your limit. "
+            "**Portfolio Δ:** annualised volatility and 95% 1-day VaR before → after adding the position."
+        )
 
     # --- Portfolio Impact Preview ---
     if not trusted.empty:
