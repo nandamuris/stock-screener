@@ -99,6 +99,24 @@ except Exception as _e:
     RISK_DASHBOARD_AVAILABLE = False
     _RISK_DASHBOARD_ERR = str(_e)
 
+# Risk Management tabs (sidebar group) - robust import with absolute path
+_RISK_MGMT_PATH = Path(__file__).parent / "risk_management.py"
+try:
+    if _RISK_MGMT_PATH.exists():
+        import importlib.util
+        _spec_rm = importlib.util.spec_from_file_location("risk_management", _RISK_MGMT_PATH)
+        risk_management_module = importlib.util.module_from_spec(_spec_rm)
+        sys.modules["risk_management"] = risk_management_module
+        _spec_rm.loader.exec_module(risk_management_module)
+        render_risk_management_tab = risk_management_module.render_risk_management_tab
+        RISK_MGMT_AVAILABLE = True
+        _RISK_MGMT_ERR = ""
+    else:
+        raise FileNotFoundError(f"Risk management module not found at {_RISK_MGMT_PATH}")
+except Exception as _e:
+    RISK_MGMT_AVAILABLE = False
+    _RISK_MGMT_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -1655,6 +1673,7 @@ with st.sidebar:
         ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
         ("Risk & Models", ["⚠️ Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
+        ("Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -3560,6 +3579,15 @@ elif _page == "⚠️ Risk Dashboard":
     else:
         st.error("Risk Dashboard module not available")
         st.caption(f"Error: {_RISK_DASHBOARD_ERR}")
+
+
+# ----- RISK MANAGEMENT (sidebar group) -----
+elif _page in ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]:
+    if RISK_MGMT_AVAILABLE:
+        render_risk_management_tab(_page, df, T)
+    else:
+        st.error("Risk Management module not available")
+        st.caption(f"Error: {_RISK_MGMT_ERR}. Ensure risk_management.py is present in streamlit-app/.")
 
 
 # ----- EARNINGS CALENDAR -----
