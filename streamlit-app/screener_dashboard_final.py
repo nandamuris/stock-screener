@@ -207,6 +207,96 @@ except Exception as _e:
     TICKER360_AVAILABLE = False
     _TICKER360_ERR = str(_e)
 
+# Options Greeks Dashboard - robust import with absolute path
+_OPTIONS_GREEKS_PATH = Path(__file__).parent / "options_greeks_dashboard.py"
+try:
+    if _OPTIONS_GREEKS_PATH.exists():
+        import importlib.util
+        _spec_ogd = importlib.util.spec_from_file_location("options_greeks_dashboard", _OPTIONS_GREEKS_PATH)
+        options_greeks_dashboard_module = importlib.util.module_from_spec(_spec_ogd)
+        sys.modules["options_greeks_dashboard"] = options_greeks_dashboard_module
+        _spec_ogd.loader.exec_module(options_greeks_dashboard_module)
+        render_options_greeks_dashboard_tab = options_greeks_dashboard_module.render_options_greeks_dashboard_router
+        OPTIONS_GREEKS_AVAILABLE = True
+        _OPTIONS_GREEKS_ERR = ""
+    else:
+        raise FileNotFoundError(f"Options Greeks Dashboard not found at {_OPTIONS_GREEKS_PATH}")
+except Exception as _e:
+    OPTIONS_GREEKS_AVAILABLE = False
+    _OPTIONS_GREEKS_ERR = str(_e)
+
+# Multi-Timeframe Alignment - robust import with absolute path
+_MTF_ALIGN_PATH = Path(__file__).parent / "multi_timeframe_alignment.py"
+try:
+    if _MTF_ALIGN_PATH.exists():
+        import importlib.util
+        _spec_mtf = importlib.util.spec_from_file_location("multi_timeframe_alignment", _MTF_ALIGN_PATH)
+        multi_timeframe_alignment_module = importlib.util.module_from_spec(_spec_mtf)
+        sys.modules["multi_timeframe_alignment"] = multi_timeframe_alignment_module
+        _spec_mtf.loader.exec_module(multi_timeframe_alignment_module)
+        render_multi_timeframe_alignment_tab = multi_timeframe_alignment_module.render_multi_timeframe_alignment_router
+        MTF_ALIGN_AVAILABLE = True
+        _MTF_ALIGN_ERR = ""
+    else:
+        raise FileNotFoundError(f"Multi-timeframe alignment not found at {_MTF_ALIGN_PATH}")
+except Exception as _e:
+    MTF_ALIGN_AVAILABLE = False
+    _MTF_ALIGN_ERR = str(_e)
+
+# Walk-Forward Backtest - robust import with absolute path
+_WF_BACKTEST_PATH = Path(__file__).parent / "walk_forward_backtest.py"
+try:
+    if _WF_BACKTEST_PATH.exists():
+        import importlib.util
+        _spec_wf = importlib.util.spec_from_file_location("walk_forward_backtest", _WF_BACKTEST_PATH)
+        walk_forward_backtest_module = importlib.util.module_from_spec(_spec_wf)
+        sys.modules["walk_forward_backtest"] = walk_forward_backtest_module
+        _spec_wf.loader.exec_module(walk_forward_backtest_module)
+        render_walkforward_backtest_tab = walk_forward_backtest_module.render_walkforward_backtest_router
+        WF_BACKTEST_AVAILABLE = True
+        _WF_BACKTEST_ERR = ""
+    else:
+        raise FileNotFoundError(f"Walk-forward backtest not found at {_WF_BACKTEST_PATH}")
+except Exception as _e:
+    WF_BACKTEST_AVAILABLE = False
+    _WF_BACKTEST_ERR = str(_e)
+
+# Factor Attribution - robust import with absolute path
+_FACTOR_ATTR_PATH = Path(__file__).parent / "factor_attribution.py"
+try:
+    if _FACTOR_ATTR_PATH.exists():
+        import importlib.util
+        _spec_fa = importlib.util.spec_from_file_location("factor_attribution", _FACTOR_ATTR_PATH)
+        factor_attribution_module = importlib.util.module_from_spec(_spec_fa)
+        sys.modules["factor_attribution"] = factor_attribution_module
+        _spec_fa.loader.exec_module(factor_attribution_module)
+        render_factor_attribution_tab = factor_attribution_module.render_factor_attribution_router
+        FACTOR_ATTR_AVAILABLE = True
+        _FACTOR_ATTR_ERR = ""
+    else:
+        raise FileNotFoundError(f"Factor attribution not found at {_FACTOR_ATTR_PATH}")
+except Exception as _e:
+    FACTOR_ATTR_AVAILABLE = False
+    _FACTOR_ATTR_ERR = str(_e)
+
+# Monte Carlo Simulation - robust import with absolute path
+_MC_SIM_PATH = Path(__file__).parent / "monte_carlo_sim.py"
+try:
+    if _MC_SIM_PATH.exists():
+        import importlib.util
+        _spec_mc = importlib.util.spec_from_file_location("monte_carlo_sim", _MC_SIM_PATH)
+        monte_carlo_sim_module = importlib.util.module_from_spec(_spec_mc)
+        sys.modules["monte_carlo_sim"] = monte_carlo_sim_module
+        _spec_mc.loader.exec_module(monte_carlo_sim_module)
+        render_monte_carlo_sim_tab = monte_carlo_sim_module.render_monte_carlo_sim_router
+        MC_SIM_AVAILABLE = True
+        _MC_SIM_ERR = ""
+    else:
+        raise FileNotFoundError(f"Monte Carlo simulation not found at {_MC_SIM_PATH}")
+except Exception as _e:
+    MC_SIM_AVAILABLE = False
+    _MC_SIM_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -1769,6 +1859,10 @@ with st.sidebar:
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
         ("Execution", ["✅ Trusted Signals"]),
         ("Research", ["🔭 Ticker 360°"]),
+        ("Options", ["🎯 Options Greeks Dashboard"]),
+        ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
+        ("Backtest", ["🔬 Walk-Forward Backtest"]),
+        ("Risk", ["🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -3728,6 +3822,51 @@ elif _page == "🔭 Ticker 360°":
     else:
         st.error("Ticker 360 module not available")
         st.caption(f"Error: {_TICKER360_ERR}. Ensure ticker_360.py is present in streamlit-app/.")
+
+
+# ----- OPTIONS GREEKS DASHBOARD -----
+elif _page == "🎯 Options Greeks Dashboard":
+    if OPTIONS_GREEKS_AVAILABLE:
+        render_options_greeks_dashboard_tab(_page, df, T)
+    else:
+        st.error("Options Greeks Dashboard module not available")
+        st.caption(f"Error: {_OPTIONS_GREEKS_ERR}. Ensure options_greeks_dashboard.py is present in streamlit-app/.")
+
+
+# ----- MULTI-TIMEFRAME ALIGNMENT -----
+elif _page == "📈 Multi-Timeframe Alignment":
+    if MTF_ALIGN_AVAILABLE:
+        render_multi_timeframe_alignment_tab(df, T)
+    else:
+        st.error("Multi-Timeframe Alignment module not available")
+        st.caption(f"Error: {_MTF_ALIGN_ERR}. Ensure multi_timeframe_alignment.py is present in streamlit-app/.")
+
+
+# ----- WALK-FORWARD BACKTEST -----
+elif _page == "🔬 Walk-Forward Backtest":
+    if WF_BACKTEST_AVAILABLE:
+        render_walkforward_backtest_tab(df, T)
+    else:
+        st.error("Walk-Forward Backtest module not available")
+        st.caption(f"Error: {_WF_BACKTEST_ERR}. Ensure walk_forward_backtest.py is present in streamlit-app/.")
+
+
+# ----- FACTOR ATTRIBUTION -----
+elif _page == "🧮 Factor Attribution":
+    if FACTOR_ATTR_AVAILABLE:
+        render_factor_attribution_tab(df, T)
+    else:
+        st.error("Factor Attribution module not available")
+        st.caption(f"Error: {_FACTOR_ATTR_ERR}. Ensure factor_attribution.py is present in streamlit-app/.")
+
+
+# ----- MONTE CARLO SIMULATION -----
+elif _page == "🎲 Monte Carlo Simulation":
+    if MC_SIM_AVAILABLE:
+        render_monte_carlo_sim_tab(df, T)
+    else:
+        st.error("Monte Carlo Simulation module not available")
+        st.caption(f"Error: {_MC_SIM_ERR}. Ensure monte_carlo_sim.py is present in streamlit-app/.")
 
 
 # ----- EARNINGS CALENDAR -----
