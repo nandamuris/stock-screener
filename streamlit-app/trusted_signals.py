@@ -919,6 +919,37 @@ def render_trusted_signals_tab(main_df: pd.DataFrame = None, T: Optional[Dict] =
                          'Sector Wt': st.column_config.TextColumn('Sec %', width='small'),
                          'Ind Wt': st.column_config.TextColumn('Ind %', width='small'),
                      })
+
+        # --- One-Click Broker Execution ---
+        st.markdown("### 🚀 One-Click Broker Execution (Alpaca)")
+        st.caption("Select a trusted signal below to instantly submit a market order with its exact share count.")
+
+        trusted_tickers = trusted['Ticker'].tolist()
+        if trusted_tickers:
+            col_ex1, col_ex2, col_ex3 = st.columns([2, 1, 1])
+            with col_ex1:
+                exec_ticker = st.selectbox("Select Ticker to Execute", trusted_tickers, key="ts_exec_ticker")
+            with col_ex2:
+                # Get shares for selected ticker
+                row_data = trusted[trusted['Ticker'] == exec_ticker].iloc[0]
+                exec_shares = int(row_data['Shares'])
+                exec_side = "BUY" if row_data['Signal'] == '🟢 BUY' else "SELL"
+                st.write(f"**Action:** {exec_side} {exec_shares:,} shares of {exec_ticker}")
+            with col_ex3:
+                if st.button("🚀 Execute via Alpaca", type="primary", key="ts_exec_btn", use_container_width=True):
+                    try:
+                        from nandamuri_shared.execution.alpaca_broker import AlpacaBroker
+                        broker = AlpacaBroker()
+                        if not broker.client:
+                            st.error("Alpaca broker not configured. Add ALPACA_API_KEY and ALPACA_SECRET_KEY to your environment.")
+                        else:
+                            res = broker.place_order(exec_ticker, exec_shares, exec_side)
+                            if res:
+                                st.success(f"Successfully placed {exec_side} order for {exec_shares} shares of {exec_ticker}!")
+                            else:
+                                st.error("Order submission failed. Check logs.")
+                    except Exception as e:
+                        st.error(f"Execution error: {e}")
     else:
         st.warning("No trusted signals in current scan. Check rejected reasons below.")
 
