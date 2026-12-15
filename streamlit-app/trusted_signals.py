@@ -7,6 +7,7 @@ Single tab combining ALL filters:
 3. Correlation Limits — blocks correlated adds
 4. Sector/Industry Caps — blocks concentration
 5. Position Sizer — exact share count + ATR stop
+6. Phase 2 Fundamentals & Valuation — quality grades & vetoes
 
 Output: ONLY BUY/SELL signals you can trust with exact position size.
 """
@@ -287,12 +288,19 @@ def _check_concentration_gates(portfolio: pd.DataFrame, new_ticker: str,
     }
 
 
-def _check_correlation_gate(portfolio: pd.DataFrame, new_ticker: str) -> Dict:
-    """Check correlation with existing positions."""
-    # Simplified: just check if ticker already in portfolio
-    if new_ticker in portfolio['ticker'].values:
-        return {'ok': False, 'reason': f'Already have position in {new_ticker}'}
-    return {'ok': True, 'reason': ''}
+def _calculate_position_size(equity: float, entry: float, stop: float,
+                              risk_pct: float, regime_mult: float) -> Dict:
+    """Calculate shares using fixed fractional with regime multiplier."""
+    if entry <= 0 or stop <= 0 or entry <= stop:
+        return {'shares': 0, 'position_value': 0, 'risk_dollars': 0}
+    risk_per_share = entry - stop
+    risk_dollars = equity * (risk_pct / 100.0) * regime_mult
+    shares = int(risk_dollars / risk_per_share)
+    return {
+        'shares': max(shares, 0),
+        'position_value': shares * entry,
+        'risk_dollars': risk_dollars,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -426,7 +434,7 @@ def _fetch_holdings_returns(tickers: tuple, days: int = 126) -> Optional[pd.Data
 
 
 # ---------------------------------------------------------------------------
-# Phase 2: fundamentals, valuation percentile, sector leadership, revisions
+# Phase 2: fundamentals, valuation, sector leadership, revisions
 # ---------------------------------------------------------------------------
 
 _FUND_CACHE: Dict[str, Dict] = {}
@@ -608,27 +616,10 @@ def _true_correlation_gate(new_ticker: str, portfolio: pd.DataFrame,
     return out
 
 
-def _calculate_position_size(equity: float, entry: float, stop: float,
-                              risk_pct: float, regime_mult: float) -> Dict:
-    """Calculate shares using fixed fractional with regime multiplier."""
-    if entry <= 0 or stop <= 0 or entry <= stop:
-        return {'shares': 0, 'position_value': 0, 'risk_dollars': 0}
-    risk_per_share = entry - stop
-    risk_dollars = equity * (risk_pct / 100.0) * regime_mult
-    shares = int(risk_dollars / risk_per_share)
-    return {
-        'shares': max(shares, 0),
-        'position_value': shares * entry,
-        'risk_dollars': risk_dollars,
-    }
-
-
-def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
-    T = T or _theme()
-    st.markdown('<div class="section-title">✅ Trusted Signals — Filtered & Sized</div>', unsafe_allow_html=True)
-    st.caption("Only BUY/SELL signals passing ALL gates: Strategy Attribution ✓ Regime ✓ "
-               "Correlation ✓ Sector Caps ✓ Position Sizer. One-tab decision engine.")
-
+# ---------------------------------------------------------------------------
+# Router export (called from dashboard as render_trusted_signals_tab(df, T))
+# ---------------------------------------------------------------------------
+def render_trusted_signals_tab(main_df: pd.DataFrame = None, T: Optional[Dict] = None):
     # Handle both DataFrame and dict (from session_state)
     if main_df is None:
         st.error("No screener data available.")
@@ -837,6 +828,7 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
 
         results.append({
             'Decision': decision,
+            'Verdict': ("🚀 Strong Setup" if all_ok and g['points']>=5 else "✅ Entry Plan Valid" if all_ok else "🛑 Vetoed: " + (reject_reasons[0] if reject_reasons else "Unknown")),
             'Signal': signal,
             'Ticker': ticker,
             'Phase': phase,
@@ -915,6 +907,7 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
                                 .map(_grade_color, subset=['Grade']),
                      use_container_width=True, hide_index=True,
                      column_config={
+                         'Verdict': st.column_config.TextColumn('Verdict', width='medium'),
                          'Ticker': st.column_config.TextColumn('Ticker', width='small'),
                          'Setup': st.column_config.TextColumn('Setup', width='medium'),
                          'Strategy Action': st.column_config.TextColumn('Strategy', width='small'),
