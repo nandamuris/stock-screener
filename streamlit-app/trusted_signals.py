@@ -109,7 +109,15 @@ def _get_current_regime() -> Dict:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_atr_price(ticker: str) -> Dict:
-    """Fetch ATR(14) and current price for stop calculation."""
+    """Fetch ATR(14) and current price (Alpaca/Polygon → yfinance)."""
+    try:
+        from data_provider import get_bars, compute_atr
+        data = get_bars(ticker, "1d", days=126)
+        if data is not None and not data.empty and len(data) >= 20:
+            return {"atr": float(compute_atr(data).iloc[-1]),
+                    "price": float(data['Close'].iloc[-1])}
+    except Exception:
+        pass
     if not YF_AVAILABLE:
         return {"atr": 2.5, "price": 150.0}
     try:

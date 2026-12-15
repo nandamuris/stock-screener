@@ -47,6 +47,10 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
+      - ALPACA_API_KEY=${ALPACA_API_KEY:-}
+      - ALPACA_SECRET_KEY=${ALPACA_SECRET_KEY:-}
+      - ALPACA_PAPER=${ALPACA_PAPER:-true}
+      - POLYGON_API_KEY=${POLYGON_API_KEY:-}
       - PYTHONPATH=/app:/app/shared/src:/app/shared/src
     ports:
       - "8503:8501"

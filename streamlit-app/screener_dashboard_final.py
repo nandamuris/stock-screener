@@ -189,6 +189,24 @@ except Exception as _e:
     TRUSTED_SIG_AVAILABLE = False
     _TRUSTED_SIG_ERR = str(_e)
 
+# Ticker 360 - robust import with absolute path
+_TICKER360_PATH = Path(__file__).parent / "ticker_360.py"
+try:
+    if _TICKER360_PATH.exists():
+        import importlib.util
+        _spec_t360 = importlib.util.spec_from_file_location("ticker_360", _TICKER360_PATH)
+        ticker_360_module = importlib.util.module_from_spec(_spec_t360)
+        sys.modules["ticker_360"] = ticker_360_module
+        _spec_t360.loader.exec_module(ticker_360_module)
+        render_ticker_360_tab = ticker_360_module.render_ticker_360_router
+        TICKER360_AVAILABLE = True
+        _TICKER360_ERR = ""
+    else:
+        raise FileNotFoundError(f"Ticker 360 not found at {_TICKER360_PATH}")
+except Exception as _e:
+    TICKER360_AVAILABLE = False
+    _TICKER360_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -1750,6 +1768,7 @@ with st.sidebar:
         ("Performance", ["📊 Strategy Attribution"]),
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
         ("Execution", ["✅ Trusted Signals"]),
+        ("Research", ["🔭 Ticker 360°"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -3700,6 +3719,15 @@ elif _page == "✅ Trusted Signals":
     else:
         st.error("Trusted Signals module not available")
         st.caption(f"Error: {_TRUSTED_SIG_ERR}. Ensure trusted_signals.py is present in streamlit-app/.")
+
+
+# ----- TICKER 360 -----
+elif _page == "🔭 Ticker 360°":
+    if TICKER360_AVAILABLE:
+        render_ticker_360_tab(df, T)
+    else:
+        st.error("Ticker 360 module not available")
+        st.caption(f"Error: {_TICKER360_ERR}. Ensure ticker_360.py is present in streamlit-app/.")
 
 
 # ----- EARNINGS CALENDAR -----

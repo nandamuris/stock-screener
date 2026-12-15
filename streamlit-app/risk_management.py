@@ -126,7 +126,18 @@ def _get_portfolio(main_df: Optional[pd.DataFrame]) -> pd.DataFrame:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_returns_cached(tickers: tuple, period: str = "6mo") -> Optional[pd.DataFrame]:
-    if not YF_AVAILABLE or not tickers:
+    if not tickers:
+        return None
+    # Professional provider first (Alpaca/Polygon), yfinance fallback
+    try:
+        from data_provider import get_returns as _dp_returns
+        days = {"3mo": 63, "6mo": 126, "1y": 252}.get(period, 126)
+        rets = _dp_returns(list(tickers), days=days)
+        if rets is not None and not rets.empty and len(rets) >= 30:
+            return rets
+    except Exception:
+        pass
+    if not YF_AVAILABLE:
         return None
     try:
         data = yf.download(list(tickers), period=period, interval="1d",
@@ -165,7 +176,7 @@ def _mock_returns(tickers: List[str], days: int = 252) -> pd.DataFrame:
 def _get_returns(portfolio: pd.DataFrame, period: str = "6mo"):
     tickers = tuple(portfolio["ticker"].tolist()) if not portfolio.empty else ()
     rets = _fetch_returns_cached(tickers, period) if tickers else None
-    source = "live (yfinance)"
+    source = "live (Alpaca/Polygon/yfinance)"
     if rets is None or rets.empty:
         rets = _mock_returns(list(tickers))
         source = "simulated (live data unavailable)"

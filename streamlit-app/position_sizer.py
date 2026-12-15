@@ -118,7 +118,21 @@ def regime_adjusted_sizing(base_result: Dict, regime: str, risk_budget: Optional
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_atr_vol(ticker: str, period: str = "6mo") -> Dict:
-    """Fetch ATR and daily volatility from yfinance."""
+    """Fetch ATR and daily volatility (Alpaca/Polygon → yfinance)."""
+    data = None
+    try:
+        from data_provider import get_bars, compute_atr
+        data = get_bars(ticker, "1d", days=126)
+    except Exception:
+        data = None
+    if data is not None and not data.empty and len(data) >= 20:
+        try:
+            atr = float(compute_atr(data).iloc[-1])
+            returns = data['Close'].pct_change().dropna()
+            return {"atr": atr, "daily_vol": float(returns.std()),
+                    "price": float(data['Close'].iloc[-1])}
+        except Exception:
+            pass
     if not YF_AVAILABLE:
         return {"atr": 2.5, "daily_vol": 0.02, "price": 150.0}
     try:
@@ -173,7 +187,7 @@ def render_position_sizer_tab(main_df: Optional[pd.DataFrame] = None, T: Optiona
         ticker = st.text_input("Ticker", value="AAPL", key="ps_ticker").upper()
     with c3:
         method = st.selectbox("Sizing Method", [
-            "Fixed Fractional", "Kelly Criterion", "ATR-Based", "Volatility Target"
+            "Fixed Fractional", "Kelly Criterion", "ATR-Based", "Volatility Target", "HRP Basket"
         ], key="ps_method")
     with c4:
         regime = st.selectbox("Market Regime", ["Risk-On", "Neutral", "Risk-Off", "High Risk"],
@@ -223,6 +237,53 @@ def render_position_sizer_tab(main_df: Optional[pd.DataFrame] = None, T: Optiona
         base = atr_sizing(equity, atr, entry, atr_mult, risk_pct)
         st.caption(f"Implied stop: ${entry - atr_mult * atr:.2f} | Live ATR: {mkt['atr']:.2f} | Daily vol: {mkt['daily_vol']:.2%}")
 
+    elif method == "HRP Basket":
+        # Hierarchical Risk Parity across the BUY-signal basket (or typed tickers)
+        st.markdown("**HRP basket** — weights the full set of candidates by "
+                    "diversification benefit (Lopez de Prado 2016), not equal weight.")
+        default_tickers = ticker or "AAPL"
+    if main_df is not None:
+        if isinstance(main_df, dict):
+            main_df = pd.DataFrame([main_df]) if all(not isinstance(v, (list, np.ndarray)) for v in main_df.values()) else pd.DataFrame(main_df)
+        if not main_df.empty and 'signal' in main_df.columns:
+            buys = main_df[main_df['signal'] == '🟢 BUY']['ticker'].dropna().unique().tolist()
+            if len(buys) >= 2:
+                default_tickers = ",".join(buys[:20])
+        tickers_raw = st.text_area("Basket tickers (comma-separated)", value=default_tickers, key="ps_hrp_tickers")
+        basket = [t.strip().upper() for t in tickers_raw.split(",") if t.strip()]
+        alloc_pct = st.slider("Total basket allocation (% equity)", 5, 100, 60, 1, key="ps_hrp_alloc")
+
+        hrp_df = pd.DataFrame()
+        entry = 150.0  # for comparison chart baseline
+        stop = 140.0
+        try:
+            from data_provider import get_returns as _dp_rets
+            from hrp_optimizer import hrp_sizes, compare_weights
+            with st.spinner("Fetching returns & computing HRP weights…"):
+                rets = _dp_rets(basket, days=252)
+                prices = {}
+                for t in basket:
+                    prices[t] = _fetch_atr_vol(t)["price"]
+            if rets is not None and not rets.empty:
+                hrp_df = hrp_sizes(rets, equity * alloc_pct / 100.0, prices, basket)
+                st.dataframe(hrp_df.assign(weight_pct=(hrp_df['weight']*100).round(1)),
+                             use_container_width=True, hide_index=True)
+                comp = compare_weights(rets, [t for t in basket if t in rets.columns])
+                st.dataframe((comp*100).round(1).assign(**{}), use_container_width=True)
+                st.caption("Weights in % — HRP down-weights correlated clusters vs Equal Weight.")
+                if not hrp_df.empty:
+                    entry = float(hrp_df.iloc[0]['price']) if hrp_df.iloc[0]['price'] else 150.0
+                    stop = entry * 0.93
+        except Exception as e:
+            st.error(f"HRP failed: {e}")
+        base = {"shares": 0, "position_value": 0, "risk_dollars": 0}
+        if not hrp_df.empty:
+            base = {
+                "shares": int(hrp_df['shares'].sum()),
+                "position_value": float(hrp_df['value'].sum()),
+                "risk_dollars": float(hrp_df['value'].sum()) * 0.02,
+            }
+
     else:  # Volatility Target
         with st.spinner("Fetching volatility…"):
             mkt = _fetch_atr_vol(ticker)
@@ -258,12 +319,14 @@ def render_position_sizer_tab(main_df: Optional[pd.DataFrame] = None, T: Optiona
         m4.metric("Kelly %", f"{base.get('kelly_pct', 0):.2f}%")
     elif method == "Volatility Target":
         m4.metric("Target Ann. Vol", f"{base.get('vol_pct', 0):.1f}%")
+    elif method == "HRP Basket":
+        m4.metric("Basket Weight", f"{adj['position_value']/equity*100:.1f}%")
     else:
         m4.metric("Portfolio Weight", f"{adj['position_value']/equity*100:.2f}%")
 
     # --- Comparison chart ---
     st.markdown("### 📈 Method Comparison (same inputs)")
-    methods = ["Fixed Fractional", "Kelly (0.5x)", "ATR (2x)", "Vol Target (15%)"]
+    methods = ["Fixed Fractional", "Kelly (0.5x)", "ATR (2x)", "Vol Target (15%)", "HRP Basket"]
     results = []
     # Use fixed fractional params as baseline
     ff_risk = risk_pct if method == "Fixed Fractional" else 1.0
@@ -273,8 +336,10 @@ def render_position_sizer_tab(main_df: Optional[pd.DataFrame] = None, T: Optiona
     results.append(kelly_criterion(equity, 0.55, 2.0, 1.0, entry_ref, stop_ref, 0.5)["position_value"])
     results.append(atr_sizing(equity, mkt["atr"] if 'mkt' in locals() else 2.5, entry_ref, 2.0, ff_risk)["position_value"])
     results.append(vol_target_sizing(equity, mkt["daily_vol"] if 'mkt' in locals() else 0.02, entry_ref, 0.15)["position_value"])
+    results.append(base["position_value"] if method == "HRP Basket" else
+                   vol_target_sizing(equity, mkt["daily_vol"] if 'mkt' in locals() else 0.02, entry_ref, 0.15)["position_value"])
 
-    fig = go.Figure(go.Bar(x=methods, y=results, marker_color=[T["blue"], T["green"], T["cyan"], T["yellow"]],
+    fig = go.Figure(go.Bar(x=methods, y=results, marker_color=[T["blue"], T["green"], T["cyan"], T["yellow"], T["purple"]],
                            text=[f"${v:,.0f}" for v in results], textposition="auto"))
     fig.update_layout(template=T["plotly"], height=350, paper_bgcolor="rgba(0,0,0,0)",
                       plot_bgcolor="rgba(0,0,0,0)", font=dict(color=T["text"], size=11),
@@ -294,6 +359,24 @@ def render_position_sizer_tab(main_df: Optional[pd.DataFrame] = None, T: Optiona
 
 
 # Router export
-def render_position_sizer_tab_router(page: str, main_df: Optional[pd.DataFrame] = None, T: Optional[Dict] = None):
+def render_position_sizer_tab_router(*args, **kwargs):
     """Compatibility wrapper for sidebar routing."""
+    main_df = None
+    T = None
+    if len(args) == 3:
+        # render_tab(page, df, T)
+        _, main_df, T = args
+    elif len(args) == 2:
+        # render_tab(df, T) OR render_tab(T, df)
+        a, b = args
+        if isinstance(a, dict) and 'bg' in a and 'green' in a:
+            T, main_df = a, b
+        elif isinstance(b, dict) and 'bg' in b and 'green' in b:
+            main_df, T = a, b
+        else:
+            main_df, T = a, b
+    else:
+        main_df = kwargs.get('main_df')
+        T = kwargs.get('T')
+
     render_position_sizer_tab(main_df, T)
