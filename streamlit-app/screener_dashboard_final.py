@@ -297,6 +297,24 @@ except Exception as _e:
     MC_SIM_AVAILABLE = False
     _MC_SIM_ERR = str(_e)
 
+# Delta Scanner - robust import with absolute path
+_DELTA_SCANNER_PATH = Path(__file__).parent / "delta_scanner_page.py"
+try:
+    if _DELTA_SCANNER_PATH.exists():
+        import importlib.util
+        _spec_ds = importlib.util.spec_from_file_location("delta_scanner_page", _DELTA_SCANNER_PATH)
+        delta_scanner_page_module = importlib.util.module_from_spec(_spec_ds)
+        sys.modules["delta_scanner_page"] = delta_scanner_page_module
+        _spec_ds.loader.exec_module(delta_scanner_page_module)
+        render_delta_scanner_page_tab = delta_scanner_page_module.render_delta_scanner_page_router
+        DELTA_SCANNER_AVAILABLE = True
+        _DELTA_SCANNER_ERR = ""
+    else:
+        raise FileNotFoundError(f"Delta Scanner page not found at {_DELTA_SCANNER_PATH}")
+except Exception as _e:
+    DELTA_SCANNER_AVAILABLE = False
+    _DELTA_SCANNER_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -1863,6 +1881,7 @@ with st.sidebar:
         ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
         ("Backtest", ["🔬 Walk-Forward Backtest"]),
         ("Risk", ["🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
+        ("Data", ["🔄 Delta Scanner"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -3867,6 +3886,15 @@ elif _page == "🎲 Monte Carlo Simulation":
     else:
         st.error("Monte Carlo Simulation module not available")
         st.caption(f"Error: {_MC_SIM_ERR}. Ensure monte_carlo_sim.py is present in streamlit-app/.")
+
+
+# ----- DELTA SCANNER -----
+elif _page == "🔄 Delta Scanner":
+    if DELTA_SCANNER_AVAILABLE:
+        render_delta_scanner_page_tab(df, T)
+    else:
+        st.error("Delta Scanner module not available")
+        st.caption(f"Error: {_DELTA_SCANNER_ERR}. Ensure delta_scanner_page.py is present in streamlit-app/.")
 
 
 # ----- EARNINGS CALENDAR -----

@@ -1,0 +1,107 @@
+# TimescaleDB Service for Delta-Scan Pipeline
+# Add this to your docker-compose.yml or run separately
+
+services:
+  # ============================================================================
+  # TIMESCALEDB (PostgreSQL + TimescaleDB Extension)
+  # ============================================================================
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: stock-screener-timescaledb
+    environment:
+      - POSTGRES_DB=stock_screener
+      - POSTGRES_USER=screener
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - ./docker-data/timescaledb:/var/lib/postgresql/data
+      - ./shared/src/nandamuri_shared/data/migrations:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5433:5432"  # Different port to avoid conflict with existing postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U screener -d stock_screener"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # ============================================================================
+  # REDIS (for caching, pub/sub, session)
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: stock-screener-redis
+    command: redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy allkeys-lru
+    volumes:
+      - ./docker-data/redis:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================================
+  # SCAN WORKER (Background Delta-Scan Runner)
+  # ============================================================================
+  scan-worker:
+    build:
+      context: ./shared
+      dockerfile: Dockerfile.worker
+    container_name: stock-screener-scan-worker
+    environment:
+      - DB_HOST=timescaledb
+      - DB_PORT=5432
+      - DB_NAME=stock_screener
+      - DB_USER=screener
+      - DB_PASSWORD=${DB_PASSWORD}
+      - ALPACA_API_KEY=${ALPACA_API_KEY}
+      - ALPACA_SECRET_KEY=${ALPACA_SECRET_KEY}
+      - ALPACA_PAPER=${ALPACA_PAPER:-true}
+      - POLYGON_API_KEY=${POLYGON_API_KEY}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # ============================================================================
+  # STREAMLIT APP (Updated to use TimescaleDB)
+  # ============================================================================
+  streamlit:
+    build:
+      context: ./streamlit-app
+      dockerfile: Dockerfile
+    container_name: stock-screener-streamlit
+    environment:
+      - DATABASE_URL=postgresql://screener:${DB_PASSWORD}@timescaledb:5432/stock_screener
+      - REDIS_URL=redis://redis:6379
+      - ALPACA_API_KEY=${ALPACA_API_KEY}
+      - ALPACA_SECRET_KEY=${ALPACA_SECRET_KEY}
+      - ALPACA_PAPER=${ALPACA_PAPER:-true}
+      - POLYGON_API_KEY=${POLYGON_API_KEY}
+      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
+    ports:
+      - "8503:8501"
+    volumes:
+      - ./streamlit-app:/app
+      - ./shared:/app/shared
+      - ./data:/app/data
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
