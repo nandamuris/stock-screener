@@ -117,6 +117,78 @@ except Exception as _e:
     RISK_MGMT_AVAILABLE = False
     _RISK_MGMT_ERR = str(_e)
 
+# Position Sizer - robust import with absolute path
+_POS_SIZER_PATH = Path(__file__).parent / "position_sizer.py"
+try:
+    if _POS_SIZER_PATH.exists():
+        import importlib.util
+        _spec_ps = importlib.util.spec_from_file_location("position_sizer", _POS_SIZER_PATH)
+        position_sizer_module = importlib.util.module_from_spec(_spec_ps)
+        sys.modules["position_sizer"] = position_sizer_module
+        _spec_ps.loader.exec_module(position_sizer_module)
+        render_position_sizer_tab = position_sizer_module.render_position_sizer_tab_router
+        POS_SIZER_AVAILABLE = True
+        _POS_SIZER_ERR = ""
+    else:
+        raise FileNotFoundError(f"Position sizer not found at {_POS_SIZER_PATH}")
+except Exception as _e:
+    POS_SIZER_AVAILABLE = False
+    _POS_SIZER_ERR = str(_e)
+
+# Strategy Attribution - robust import with absolute path
+_STRAT_ATTR_PATH = Path(__file__).parent / "strategy_attribution.py"
+try:
+    if _STRAT_ATTR_PATH.exists():
+        import importlib.util
+        _spec_sa = importlib.util.spec_from_file_location("strategy_attribution", _STRAT_ATTR_PATH)
+        strategy_attribution_module = importlib.util.module_from_spec(_spec_sa)
+        sys.modules["strategy_attribution"] = strategy_attribution_module
+        _spec_sa.loader.exec_module(strategy_attribution_module)
+        render_strategy_attribution_tab = strategy_attribution_module.render_strategy_attribution_tab_router
+        STRAT_ATTR_AVAILABLE = True
+        _STRAT_ATTR_ERR = ""
+    else:
+        raise FileNotFoundError(f"Strategy attribution not found at {_STRAT_ATTR_PATH}")
+except Exception as _e:
+    STRAT_ATTR_AVAILABLE = False
+    _STRAT_ATTR_ERR = str(_e)
+
+# Regime Risk Budget - robust import with absolute path
+_REGIME_RB_PATH = Path(__file__).parent / "regime_risk_budget.py"
+try:
+    if _REGIME_RB_PATH.exists():
+        import importlib.util
+        _spec_rrb = importlib.util.spec_from_file_location("regime_risk_budget", _REGIME_RB_PATH)
+        regime_risk_budget_module = importlib.util.module_from_spec(_spec_rrb)
+        sys.modules["regime_risk_budget"] = regime_risk_budget_module
+        _spec_rrb.loader.exec_module(regime_risk_budget_module)
+        render_regime_risk_budget_tab = regime_risk_budget_module.render_regime_risk_budget_tab_router
+        REGIME_RB_AVAILABLE = True
+        _REGIME_RB_ERR = ""
+    else:
+        raise FileNotFoundError(f"Regime risk budget not found at {_REGIME_RB_PATH}")
+except Exception as _e:
+    REGIME_RB_AVAILABLE = False
+    _REGIME_RB_ERR = str(_e)
+
+# Trusted Signals - robust import with absolute path
+_TRUSTED_SIG_PATH = Path(__file__).parent / "trusted_signals.py"
+try:
+    if _TRUSTED_SIG_PATH.exists():
+        import importlib.util
+        _spec_ts = importlib.util.spec_from_file_location("trusted_signals", _TRUSTED_SIG_PATH)
+        trusted_signals_module = importlib.util.module_from_spec(_spec_ts)
+        sys.modules["trusted_signals"] = trusted_signals_module
+        _spec_ts.loader.exec_module(trusted_signals_module)
+        render_trusted_signals_tab = trusted_signals_module.render_trusted_signals_tab_router
+        TRUSTED_SIG_AVAILABLE = True
+        _TRUSTED_SIG_ERR = ""
+    else:
+        raise FileNotFoundError(f"Trusted signals not found at {_TRUSTED_SIG_PATH}")
+except Exception as _e:
+    TRUSTED_SIG_AVAILABLE = False
+    _TRUSTED_SIG_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -1674,6 +1746,10 @@ with st.sidebar:
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
         ("Risk & Models", ["⚠️ Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
         ("Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
+        ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
+        ("Performance", ["📊 Strategy Attribution"]),
+        ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
+        ("Execution", ["✅ Trusted Signals"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -3588,6 +3664,42 @@ elif _page in ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", 
     else:
         st.error("Risk Management module not available")
         st.caption(f"Error: {_RISK_MGMT_ERR}. Ensure risk_management.py is present in streamlit-app/.")
+
+
+# ----- POSITION SIZING -----
+elif _page == "📐 Position Sizer (Kelly/ATR/Vol)":
+    if POS_SIZER_AVAILABLE:
+        render_position_sizer_tab(df, T)
+    else:
+        st.error("Position Sizer module not available")
+        st.caption(f"Error: {_POS_SIZER_ERR}. Ensure position_sizer.py is present in streamlit-app/.")
+
+
+# ----- STRATEGY ATTRIBUTION -----
+elif _page == "📊 Strategy Attribution":
+    if STRAT_ATTR_AVAILABLE:
+        render_strategy_attribution_tab(df, T)
+    else:
+        st.error("Strategy Attribution module not available")
+        st.caption(f"Error: {_STRAT_ATTR_ERR}. Ensure strategy_attribution.py is present in streamlit-app/.")
+
+
+# ----- REGIME-AWARE RISK BUDGET -----
+elif _page == "🎯 Regime-Aware Risk Budget":
+    if REGIME_RB_AVAILABLE:
+        render_regime_risk_budget_tab(df, T)
+    else:
+        st.error("Regime-Aware Risk Budget module not available")
+        st.caption(f"Error: {_REGIME_RB_ERR}. Ensure regime_risk_budget.py is present in streamlit-app/.")
+
+
+# ----- TRUSTED SIGNALS -----
+elif _page == "✅ Trusted Signals":
+    if TRUSTED_SIG_AVAILABLE:
+        render_trusted_signals_tab(df, T)
+    else:
+        st.error("Trusted Signals module not available")
+        st.caption(f"Error: {_TRUSTED_SIG_ERR}. Ensure trusted_signals.py is present in streamlit-app/.")
 
 
 # ----- EARNINGS CALENDAR -----
