@@ -375,6 +375,69 @@ def render_strategy_attribution_tab(main_df: Optional[pd.DataFrame] = None, T: O
         exit_stats.columns = ['Exit Type', 'Count', 'Win %', 'Avg R', 'Total R']
         st.dataframe(exit_stats, use_container_width=True, hide_index=True)
 
+    # --- Conditional expectancy (Phase 2) ---
+    st.markdown("### 🔬 Conditional Expectancy — which conditions work?")
+    st.caption("Expectancy bucketed by entry conditions. Only trade the buckets that pay.")
+
+    if not closed_df.empty and 'r' in closed_df.columns:
+        cond_df = closed_df.copy()
+        cond_df['r'] = pd.to_numeric(cond_df['r'], errors='coerce')
+        cond_df = cond_df.dropna(subset=['r'])
+
+        def _bucket_stats(series: pd.Series, name: str) -> pd.DataFrame:
+            g = cond_df.groupby(series, dropna=False).agg(
+                trades=('r', 'size'),
+                win_pct=('r', lambda x: (x > 0).mean() * 100),
+                avg_r=('r', 'mean'),
+                expectancy_r=('r', 'mean'),
+                total_r=('r', 'sum'),
+            ).round(2).reset_index().rename(columns={series.name: name})
+            return g
+
+        cond_tabs = st.tabs(["Signal Score", "Hold Duration", "MAE Bucket", "Calendar Quarter"])
+        with cond_tabs[0]:
+            if 'signal_score' in cond_df.columns:
+                sc = pd.to_numeric(cond_df['signal_score'], errors='coerce')
+                # Normalise 0-1 vs 0-100
+                sc = np.where(sc <= 1, sc * 100, sc)
+                buckets = pd.cut(sc, bins=[-1, 40, 55, 70, 85, 101],
+                                 labels=['<40', '40-55', '55-70', '70-85', '85+'])
+                st.dataframe(_bucket_stats(pd.Series(buckets, index=cond_df.index, name='Signal Score'),
+                                           'Signal Score'), use_container_width=True, hide_index=True)
+            else:
+                st.caption("No signal_score recorded on trades.")
+        with cond_tabs[1]:
+            try:
+                hold = (pd.to_datetime(cond_df['exit_date'], errors='coerce') -
+                        pd.to_datetime(cond_df['entry_date'], errors='coerce')).dt.days
+                hb = pd.cut(hold, bins=[-1, 2, 5, 10, 20, 10_000],
+                            labels=['≤2d', '3-5d', '6-10d', '11-20d', '20d+'])
+                st.dataframe(_bucket_stats(pd.Series(hb, index=cond_df.index, name='Hold'),
+                                           'Hold Duration'), use_container_width=True, hide_index=True)
+            except Exception:
+                st.caption("Entry/exit dates unavailable for hold buckets.")
+        with cond_tabs[2]:
+            if 'max_adverse_excursion' in cond_df.columns:
+                mae = pd.to_numeric(cond_df['max_adverse_excursion'], errors='coerce')
+                mb = pd.cut(mae, bins=[-1, 2, 4, 6, 10, 1_000],
+                            labels=['<2%', '2-4%', '4-6%', '6-10%', '10%+'])
+                st.dataframe(_bucket_stats(pd.Series(mb, index=cond_df.index, name='MAE'),
+                                           'MAE Bucket'), use_container_width=True, hide_index=True)
+                st.caption("If your winners rarely survive >4-6% MAE, looser stops are hurting you — "
+                           "tighten entries to lower-MAE setups instead of widening stops.")
+            else:
+                st.caption("MAE not recorded on trades yet.")
+        with cond_tabs[3]:
+            try:
+                q = pd.to_datetime(cond_df['entry_date'], errors='coerce').dt.quarter
+                qlabel = 'Q' + q.astype('Int64').astype(str)
+                st.dataframe(_bucket_stats(pd.Series(qlabel.values, index=cond_df.index, name='Quarter'),
+                                           'Calendar Quarter'), use_container_width=True, hide_index=True)
+                st.caption("Seasonality check only — small samples per quarter are noisy. "
+                           "Prefer regime/size-based conditioning over calendar effects.")
+            except Exception:
+                st.caption("Entry dates unavailable.")
+
 
 # Router export
 def render_strategy_attribution_tab_router(page: str, main_df: Optional[pd.DataFrame] = None, T: Optional[Dict] = None):

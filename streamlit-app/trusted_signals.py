@@ -425,6 +425,162 @@ def _fetch_holdings_returns(tickers: tuple, days: int = 126) -> Optional[pd.Data
         return None
 
 
+# ---------------------------------------------------------------------------
+# Phase 2: fundamentals, valuation percentile, sector leadership, revisions
+# ---------------------------------------------------------------------------
+
+_FUND_CACHE: Dict[str, Dict] = {}
+
+
+def _fetch_fundamentals(ticker: str) -> Dict:
+    """Fundamentals via shared fetcher (Yahoo→Polygon→FMP, disk-cached).
+    Falls back to a minimal yfinance read. Cached in-process + TTL via fetcher."""
+    if ticker in _FUND_CACHE:
+        return _FUND_CACHE[ticker]
+    out: Dict = {}
+    try:
+        from nandamuri_shared.data.fetcher import YahooFinanceFetcher
+        out = YahooFinanceFetcher().fetch_fundamentals(ticker) or {}
+    except Exception:
+        out = {}
+    if not out and YF_AVAILABLE:
+        try:
+            import yfinance as _yf
+            info = _yf.Ticker(ticker).info or {}
+            out = {
+                'pe_ratio': info.get('trailingPE') or info.get('forwardPE'),
+                'forward_pe': info.get('forwardPE'),
+                'pb_ratio': info.get('priceToBook'),
+                'debt_to_equity': info.get('debtToEquity'),
+                'free_cash_flow': info.get('freeCashflow'),
+                'trailing_eps': info.get('trailingEps'),
+                'forward_eps': info.get('forwardEps'),
+                'revenue_growth': info.get('revenueGrowth'),
+                'earnings_growth': info.get('earningsGrowth'),
+                'gross_margins': info.get('grossMargins'),
+                'operating_margins': info.get('operatingMargins'),
+                'return_on_equity': info.get('returnOnEquity'),
+                'dividend_yield': info.get('dividendYield'),
+            }
+        except Exception:
+            out = {}
+    _FUND_CACHE[ticker] = out
+    return out
+
+
+def _fundamental_quality(f: Dict) -> Dict:
+    """0-100 quality score from growth/margins/ROE/FCF/debt. Missing fields neutral."""
+    score, parts = 50.0, []
+
+    def _add(val, lo, hi, pts, label):
+        nonlocal score
+        if val is None:
+            return
+        try:
+            v = float(val)
+        except Exception:
+            return
+        frac = max(0.0, min(1.0, (v - lo) / (hi - lo))) if hi != lo else 0.5
+        score += (frac - 0.5) * pts * 2
+        parts.append(f"{label} {v:.0%}" if abs(v) < 2 else f"{label} {v:.1f}")
+
+    _add(f.get('revenue_growth'), -0.10, 0.30, 6, 'revG')
+    _add(f.get('earnings_growth'), -0.20, 0.40, 6, 'epsG')
+    _add(f.get('gross_margins'), 0.10, 0.70, 4, 'GM')
+    _add(f.get('return_on_equity'), -0.05, 0.35, 4, 'ROE')
+    dte = f.get('debt_to_equity')
+    if dte is not None:
+        try:
+            v = float(dte)
+            score += max(-8.0, min(8.0, (1.0 - v) * 8))
+            parts.append(f"D/E {v:.1f}")
+        except Exception:
+            pass
+    fcf = f.get('free_cash_flow')
+    if fcf is not None:
+        try:
+            score += 4.0 if float(fcf) > 0 else -4.0
+            parts.append('FCF+' if float(fcf) > 0 else 'FCF-')
+        except Exception:
+            pass
+    score = max(0.0, min(100.0, score))
+    grade = 'A' if score >= 75 else 'B' if score >= 62 else 'C' if score >= 45 else 'D'
+    return {'score': round(score, 0), 'grade': grade, 'parts': '; '.join(parts) or '—'}
+
+
+def _valuation_percentile(ticker: str, f: Dict, sector: str, universe: pd.DataFrame) -> Dict:
+    """
+    Valuation cheapness 0-100 (100 = cheapest vs own 5y PE history if available,
+    else vs sector median from screener P/E if present, else neutral 50).
+    Uses cached profile P/E from screener rows when available.
+    """
+    pe = f.get('pe_ratio') or f.get('forward_pe')
+    if pe is None:
+        return {'score': None, 'label': '—', 'pe': None}
+    try:
+        pe = float(pe)
+    except Exception:
+        return {'score': None, 'label': '—', 'pe': None}
+
+    # Sector-relative: compare against universe P/E distribution if column exists
+    pe_col = next((c for c in ('pe_ratio', 'forward_pe', 'trailing_pe') if c in universe.columns), None)
+    if pe_col and sector:
+        sec = pd.to_numeric(universe.loc[universe.get('sector') == sector, pe_col], errors='coerce').dropna()
+        sec = sec[(sec > 0) & (sec < 200)]
+        if len(sec) >= 5:
+            pct_cheap = float((sec >= pe).mean() * 100)  # higher = cheaper vs peers
+            label = 'CHEAP' if pct_cheap >= 70 else 'FAIR' if pct_cheap >= 40 else 'EXPENSIVE'
+            return {'score': round(pct_cheap, 0), 'label': label, 'pe': round(pe, 1)}
+    # Absolute heuristic
+    if pe <= 12:
+        return {'score': 85, 'label': 'CHEAP', 'pe': round(pe, 1)}
+    if pe <= 20:
+        return {'score': 65, 'label': 'FAIR+', 'pe': round(pe, 1)}
+    if pe <= 30:
+        return {'score': 45, 'label': 'FAIR', 'pe': round(pe, 1)}
+    return {'score': 25, 'label': 'EXPENSIVE', 'pe': round(pe, 1)}
+
+
+def _sector_leadership(sector: str, universe: pd.DataFrame) -> Dict:
+    """Rank the ticker's sector by mean RS / price_vs_sma50 within universe."""
+    col = next((c for c in ('rs_slope', 'rs_rating', 'price_vs_sma50_pct') if c in universe.columns), None)
+    if not col or not sector or sector == 'Unknown':
+        return {'rank': None, 'pct': None, 'label': '—', 'n_sectors': 0}
+    u = universe.copy()
+    u['_v'] = pd.to_numeric(u[col], errors='coerce')
+    means = u.groupby('sector')['_v'].mean().dropna().sort_values(ascending=False)
+    if sector not in means.index or len(means) < 2:
+        return {'rank': None, 'pct': None, 'label': '—', 'n_sectors': len(means)}
+    rank = int(list(means.index).index(sector) + 1)
+    # pct = share of sectors at-or-above this one (100 = strongest sector)
+    pct = float((means >= means[sector]).mean() * 100)
+    label = 'LEADER' if pct >= 67 else 'MID' if pct >= 34 else 'LAGGARD'
+    return {'rank': rank, 'pct': round(pct, 0), 'label': label, 'n_sectors': len(means)}
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _revision_momentum(ticker: str) -> Dict:
+    """Analyst upgrades/downgrades last 90d: net momentum + counts."""
+    out = {'net': 0, 'up': 0, 'down': 0, 'label': '—'}
+    if not YF_AVAILABLE:
+        return out
+    try:
+        import yfinance as _yf
+        df = _yf.Ticker(ticker).upgrades_downgrades
+        if df is None or df.empty:
+            return out
+        cutoff = pd.Timestamp.now(tz=getattr(df.index, 'tz', None)) - pd.Timedelta(days=90)
+        recent = df[df.index >= cutoff]
+        txt = recent.astype(str).apply(lambda r: ' '.join(r).lower(), axis=1)
+        out['up'] = int(txt.str.contains('upgrade|outperform|buy', na=False).sum())
+        out['down'] = int(txt.str.contains('downgrade|underperform|sell', na=False).sum())
+        out['net'] = out['up'] - out['down']
+        out['label'] = 'POSITIVE' if out['net'] > 0 else 'NEGATIVE' if out['net'] < 0 else 'FLAT'
+    except Exception:
+        pass
+    return out
+
+
 def _true_correlation_gate(new_ticker: str, portfolio: pd.DataFrame,
                            returns: Optional[pd.DataFrame], max_corr_limit: float) -> Dict:
     """True pairwise correlation of candidate vs each holding."""
@@ -509,6 +665,17 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
         max_corr_limit = st.slider("Max corr vs holdings", 0.5, 0.95, 0.80, 0.05, key="ts_corr_limit")
     with q4:
         min_adv = st.number_input("Min avg $ volume ($M)", min_value=0, value=5, step=1, key="ts_min_adv") * 1_000_000
+
+    # Phase 2 soft gates (display + optional veto)
+    p1, p2, p3, p4 = st.columns(4)
+    with p1:
+        min_fund_q = st.slider("Min fundamental quality (0=off)", 0, 100, 0, 5, key="ts_min_fundq")
+    with p2:
+        veto_laggard = st.checkbox("Veto laggard sectors", False, key="ts_veto_laggard")
+    with p3:
+        veto_expensive = st.checkbox("Veto EXPENSIVE valuation", False, key="ts_veto_expensive")
+    with p4:
+        veto_neg_rev = st.checkbox("Veto negative revisions", False, key="ts_veto_negrev")
 
     # --- Load all filter data ---
     with st.spinner("Loading filters…"):
@@ -634,6 +801,22 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
             after = _portfolio_risk_metrics(cand_rets, w_after)
             after_vol, after_var = after.get('ann_vol'), after.get('var95')
 
+        # 5d. Phase 2: fundamentals, valuation, sector leadership, revisions (BUY-scored)
+        _fund = _fetch_fundamentals(ticker) if signal == '🟢 BUY' else {}
+        _fq = _fundamental_quality(_fund) if signal == '🟢 BUY' else {'score': None, 'grade': '—', 'parts': '—'}
+        _val = _valuation_percentile(ticker, _fund, sector, main_df) if signal == '🟢 BUY' else {'score': None, 'label': '—', 'pe': None}
+        _lead = _sector_leadership(sector, main_df)
+        _rev = _revision_momentum(ticker) if signal == '🟢 BUY' else {'net': 0, 'label': '—', 'up': 0, 'down': 0}
+        if signal == '🟢 BUY':
+            if min_fund_q > 0 and _fq['score'] is not None and _fq['score'] < min_fund_q:
+                vetoes.append(f"Weak fundamentals {_fq['grade']} ({_fq['score']:.0f} < {min_fund_q})")
+            if veto_laggard and _lead['label'] == 'LAGGARD':
+                vetoes.append(f"Laggard sector {_lead['label']} (rank {_lead['rank']}/{_lead['n_sectors']})")
+            if veto_expensive and _val['label'] == 'EXPENSIVE':
+                vetoes.append(f"Expensive valuation P/E {_val['pe']} (pct {_val['score']})")
+            if veto_neg_rev and _rev['label'] == 'NEGATIVE':
+                vetoes.append(f"Negative estimate revisions (net {_rev['net']:+d})")
+
         # Execution plan (long-side maths; mirrored for SELL in display via sign)
         risk_ps = max(entry - stop, 0.0)
         t1, t2, t3 = entry + risk_ps, entry + 2 * risk_ps, entry + 3 * risk_ps
@@ -683,6 +866,11 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
             '1R Target': round(t1, 2),
             '2R Target': round(t2, 2),
             '3R Target': round(t3, 2),
+            'Fund Grade': (f"{_fq['grade']} ({_fq['score']:.0f})" if _fq['score'] is not None else '—'),
+            'Fund Why': _fq.get('parts', '—'),
+            'Valuation': (f"{_val['label']} P/E {_val['pe']}" if _val.get('pe') is not None else '—'),
+            'Sector Rank': (f"#{_lead['rank']}/{_lead['n_sectors']} {_lead['label']}" if _lead.get('rank') else '—'),
+            'Revisions': (f"{_rev['label']} ({_rev.get('net', 0):+d})" if signal == '🟢 BUY' else '—'),
             'Reject Reasons': '; '.join(reject_reasons) if reject_reasons else '—',
         })
 
@@ -757,7 +945,12 @@ def render_trusted_signals_tab(main_df: pd.DataFrame, T: Optional[Dict] = None):
             "earnings inside your window, or dollar volume below your minimum. "
             "**Correlation:** true pairwise correlation of the candidate vs each holding "
             "(professional provider returns); veto when max |corr| ≥ your limit. "
-            "**Portfolio Δ:** annualised volatility and 95% 1-day VaR before → after adding the position."
+            "**Portfolio Δ:** annualised volatility and 95% 1-day VaR before → after adding the position. "
+            "**Phase 2:** Fundamental grade from revenue/EPS growth, margins, ROE, FCF, D/E "
+            "(shared fetcher: Yahoo→Polygon→FMP). Valuation percentile vs sector P/E distribution "
+            "when available, else absolute P/E bands. Sector rank by mean RS within your universe. "
+            "Revisions = net upgrades-downgrades last 90 days. Phase 2 gates are OFF by default — "
+            "enable the vetoes/minimums you want; scores always display."
         )
 
     # --- Portfolio Impact Preview ---
