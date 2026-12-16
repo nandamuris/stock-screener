@@ -2,8 +2,9 @@
 """Send daily screener alerts from GitHub Actions.
 
 Reads the latest scan data, falls back to the newest dated scan that actually
-contains signals when latest.json is empty, then sends one aggregated top-5 buy
-message and one aggregated top-5 sell message to ntfy.sh.
+contains signals when latest.json is empty, then sends one individual ntfy
+message per stock (top 5 buys and top 5 sells). Each message includes a chart
+and Yahoo Finance link below the ticker.
 
 Priority / tags (per spec):
   Buys   -> priority 4, tags ["trending_up", "alert"]
@@ -92,6 +93,14 @@ def price_from_stop_risk(signal):
     return None
 
 
+def chart_url(ticker):
+    return f"https://www.tradingview.com/chart/?symbol={ticker}"
+
+
+def yahoo_url(ticker):
+    return f"https://finance.yahoo.com/quote/{ticker}"
+
+
 def format_buy(signal):
     ticker = signal.get("ticker", "?")
     score = signal.get("score", 0)
@@ -101,15 +110,19 @@ def format_buy(signal):
     reasons = signal.get("reasons") or []
     key_reason = reasons[0] if reasons else ""
     price = price_from_stop_risk(signal)
-    parts = [f"{ticker} | Score: {score}/100 | R/R: {rr:.1f}:1"]
+    lines = [
+        f"📈 {ticker} — Score: {score}/100 | R/R: {rr:.1f}:1",
+    ]
     if price is not None:
-        parts.append(f"Price: ${price:,.2f}")
+        lines.append(f"Price: ${price:,.2f}")
     if target is not None:
-        parts.append(f"Target: ${target:,.2f}")
+        lines.append(f"Target: ${target:,.2f}")
     if stop is not None:
-        parts.append(f"Stop: ${stop:,.2f}")
-    parts.append(f"Key: {key_reason}")
-    return "  • " + " | ".join(parts)
+        lines.append(f"Stop: ${stop:,.2f}")
+    lines.append(f"Key: {key_reason}")
+    lines.append(f"Chart: {chart_url(ticker)}")
+    lines.append(f"Yahoo: {yahoo_url(ticker)}")
+    return "\n".join(lines)
 
 
 def format_sell(signal):
@@ -120,24 +133,14 @@ def format_sell(signal):
     reasons = signal.get("reasons") or []
     key_reason = reasons[0] if reasons else (f"Severity: {severity}" if severity else "")
     bd = signal.get("breakdown_level")
-    parts = [f"{ticker} | Score: {score}/100 | Phase: {phase}"]
+    lines = [
+        f"📉 {ticker} — Score: {score}/100 | Phase: {phase}",
+    ]
     if bd is not None:
-        parts.append(f"Breakdown: ${bd:,.2f}")
-    parts.append(f"Key: {key_reason}")
-    return "  • " + " | ".join(parts)
-
-
-def build_buy_message(buys, scan_date):
-    lines = [f"📈 Top 5 Buy Signals — {scan_date}"]
-    for b in top_n(buys, 5):
-        lines.append(format_buy(b))
-    return "\n".join(lines)
-
-
-def build_sell_message(sells, scan_date):
-    lines = [f"📉 Top 5 Sell Signals — {scan_date}"]
-    for s in top_n(sells, 5):
-        lines.append(format_sell(s))
+        lines.append(f"Breakdown: ${bd:,.2f}")
+    lines.append(f"Key: {key_reason}")
+    lines.append(f"Chart: {chart_url(ticker)}")
+    lines.append(f"Yahoo: {yahoo_url(ticker)}")
     return "\n".join(lines)
 
 
@@ -149,30 +152,41 @@ def send_alerts():
     sell_count = counts.get("sell", len(sells))
     print(f"Scan date: {scan_date} | Buys: {buy_count} | Sells: {sell_count}")
 
-    buy_msg = build_buy_message(buys, scan_date)
-    sell_msg = build_sell_message(sells, scan_date)
+    top_buys = top_n(buys, 5)
+    top_sells = top_n(sells, 5)
 
-    print("\n--- BUY ALERT ---")
-    print(buy_msg)
-    print("\n--- SELL ALERT ---")
-    print(sell_msg)
-
-    # Aggregated buy alert: priority 4, tags trending_up + alert
+    # Individual buy alerts: priority 4, tags trending_up + alert
+    buy_ok = True
     buy_notifier = NtfyNotifier()
-    buy_title = f"📈 Top 5 Buy Signals — {scan_date}"
-    buy_ok = buy_notifier._send(
-        buy_title, buy_msg, priority=4, tags=["trending_up", "alert"]
-    )
+    for b in top_buys:
+        msg = format_buy(b)
+        print(f"\n--- BUY ALERT: {b['ticker']} ---")
+        print(msg)
+        ok = buy_notifier._send(
+            f"📈 {b['ticker']} — Score {b.get('score')}/100",
+            msg,
+            priority=4,
+            tags=["trending_up", "alert"],
+        )
+        buy_ok = buy_ok and ok
 
-    # Aggregated sell alert: priority 3, tags trending_down + alert
+    # Individual sell alerts: priority 3, tags trending_down + alert
+    sell_ok = True
     sell_notifier = NtfyNotifier()
-    sell_title = f"📉 Top 5 Sell Signals — {scan_date}"
-    sell_ok = sell_notifier._send(
-        sell_title, sell_msg, priority=3, tags=["trending_down", "alert"]
-    )
+    for s in top_sells:
+        msg = format_sell(s)
+        print(f"\n--- SELL ALERT: {s['ticker']} ---")
+        print(msg)
+        ok = sell_notifier._send(
+            f"📉 {s['ticker']} — Score {s.get('score')}/100",
+            msg,
+            priority=3,
+            tags=["trending_down", "alert"],
+        )
+        sell_ok = sell_ok and ok
 
-    print(f"\nBuy alert sent: {buy_ok}")
-    print(f"Sell alert sent: {sell_ok}")
+    print(f"\nBuy alerts sent: {buy_ok}")
+    print(f"Sell alerts sent: {sell_ok}")
 
     if not buy_ok or not sell_ok:
         print("WARNING: one or more ntfy sends failed (check NTFY_TOPIC/NTFY_SERVER secrets).")
