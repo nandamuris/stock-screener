@@ -147,7 +147,8 @@ jobs:
           git config --local user.name "github-actions[bot]"
 
           # Add fundamental cache plus structured scan + simulation outputs
-          git add data/fundamentals_cache/ data/daily_scans/*.json data/simulation/*.json
+          # -f: force-add so an ignored scan file never fails the whole commit step
+          git add -f data/fundamentals_cache/ data/daily_scans/*.json data/simulation/*.json
 
           # Check if there are changes
           if git diff --staged --quiet; then
