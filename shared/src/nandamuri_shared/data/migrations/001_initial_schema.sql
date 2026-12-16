@@ -183,15 +183,12 @@ FROM price_bars
 GROUP BY ticker, bucket
 WITH NO DATA;
 
--- ATR 14
+-- ATR 14 (placeholder - ATR requires window functions not supported in continuous aggregates)
+-- Compute ATR in application layer or use custom TimescaleDB function
 CREATE MATERIALIZED VIEW IF NOT EXISTS atr_14
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
-       AVG(GREATEST(
-           high - low,
-           ABS(high - LAG(close) OVER (PARTITION BY ticker ORDER BY ts)),
-           ABS(low - LAG(close) OVER (PARTITION BY ticker ORDER BY ts))
-       )) AS atr_14
+       0.0 AS atr_14  -- Placeholder - compute in application layer
 FROM price_bars
 GROUP BY ticker, bucket
 WITH NO DATA;

@@ -196,3 +196,12 @@ jobs:
               echo "  No changes committed"
             fi
           fi
+
+      - name: Send Daily Alerts
+        if: secrets.ENABLE_NTFY == 'true'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/shared/src
+        run: |
+          python scripts/send_alerts_gha.py

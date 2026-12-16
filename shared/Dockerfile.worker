@@ -1,4 +1,5 @@
 # Worker Dockerfile for Scan Worker
+# Build context should be the project root (.)
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -17,7 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install --no-cache-dir asyncpg psycopg2-binary sqlalchemy
 
 # Copy shared source
-COPY src/ /app/src/
+COPY shared/src/ /app/src/
 
 # Set PYTHONPATH
 ENV PYTHONPATH=/app/src:/app

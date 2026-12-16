@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Optional
 from sqlalchemy import (
     create_engine, Column, String, BigInteger, DateTime, Float, Integer,
-    Index, Text, UniqueConstraint, func, select
+    Index, Text, UniqueConstraint, func, select, text
 )
 from sqlalchemy.dialects.postgresql import TIMESTAMP
 from sqlalchemy.orm import declarative_base, sessionmaker
@@ -189,15 +189,12 @@ FROM price_bars
 GROUP BY ticker, bucket
 WITH NO DATA;
 
--- ATR 14
+-- ATR 14 (placeholder - ATR requires window functions not supported in continuous aggregates)
+-- Compute ATR in application layer or use custom TimescaleDB function
 CREATE MATERIALIZED VIEW atr_14
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
-       AVG(GREATEST(
-           high - low,
-           ABS(high - LAG(close) OVER (PARTITION BY ticker ORDER BY ts)),
-           ABS(low - LAG(close) OVER (PARTITION BY ticker ORDER BY ts))
-       )) AS atr_14
+       0.0 AS atr_14  -- Placeholder - compute in application layer
 FROM price_bars
 GROUP BY ticker, bucket
 WITH NO DATA;
@@ -243,6 +240,15 @@ SELECT add_continuous_aggregate_policy('daily_returns', start_offset => INTERVAL
 
 def get_database_url() -> str:
     """Build database URL from environment."""
+    # First check for full DATABASE_URL
+    database_url = os.getenv('DATABASE_URL')
+    if database_url:
+        # Convert asyncpg to psycopg2 if needed
+        if database_url.startswith('postgresql+asyncpg://'):
+            return database_url.replace('postgresql+asyncpg://', 'postgresql+psycopg2://', 1)
+        return database_url
+
+    # Fallback to individual env vars
     host = os.getenv('DB_HOST', 'localhost')
     port = os.getenv('DB_PORT', '5432')
     db = os.getenv('DB_NAME', 'stock_screener')
@@ -252,12 +258,23 @@ def get_database_url() -> str:
 
 
 def get_async_database_url() -> str:
+    # First check for full DATABASE_URL
+    database_url = os.getenv('DATABASE_URL')
+    if database_url:
+        # Convert psycopg2 to asyncpg if needed
+        if database_url.startswith('postgresql+psycopg2://'):
+            return database_url.replace('postgresql+psycopg2://', 'postgresql+asyncpg://', 1)
+        if database_url.startswith('postgresql://'):
+            return database_url.replace('postgresql://', 'postgresql+asyncpg://', 1)
+        return database_url
+
+    # Fallback to individual env vars
     host = os.getenv('DB_HOST', 'localhost')
     port = os.getenv('DB_PORT', '5432')
     db = os.getenv('DB_NAME', 'stock_screener')
     user = os.getenv('DB_USER', 'screener')
     pwd = os.getenv('DB_PASSWORD', '')
-    return f"postgresql+asyncpg://{user}:{os.getenv('DB_PASSWORD', '')}@{host}:{port}/{db}"
+    return f"postgresql+asyncpg://{user}:{pwd}@{host}:{port}/{db}"
 
 
 def create_engine_and_session():
@@ -278,7 +295,7 @@ def init_timescaledb(engine) -> None:
     """Initialize TimescaleDB extension and create tables."""
     with engine.connect() as conn:
         # Enable TimescaleDB
-        conn.execute("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;")
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;"))
         conn.commit()
 
     # Create tables
@@ -287,11 +304,11 @@ def init_timescaledb(engine) -> None:
     # Convert price_bars to hypertable
     with engine.connect() as conn:
         try:
-            conn.execute(
+            conn.execute(text(
                 "SELECT create_hypertable('price_bars', 'ts', "
                 "chunk_time_interval => INTERVAL '1 day', "
                 "if_not_exists => TRUE);"
-            )
+            ))
             conn.commit()
         except Exception as e:
             print(f"Hypertable creation (may already exist): {e}")
@@ -302,7 +319,7 @@ def init_timescaledb(engine) -> None:
             stmt = stmt.strip()
             if stmt:
                 try:
-                    conn.execute(stmt)
+                    conn.execute(text(stmt))
                     conn.commit()
                 except Exception as e:
                     print(f"Continuous aggregate (may exist): {e}")

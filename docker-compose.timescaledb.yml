@@ -53,8 +53,8 @@ services:
   # ============================================================================
   scan-worker:
     build:
-      context: ./shared
-      dockerfile: Dockerfile.worker
+      context: .
+      dockerfile: shared/Dockerfile.worker
     container_name: stock-screener-scan-worker
     environment:
       - DB_HOST=timescaledb

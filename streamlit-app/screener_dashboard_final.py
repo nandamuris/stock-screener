@@ -1875,7 +1875,7 @@ with st.sidebar:
         ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("Performance", ["📊 Strategy Attribution"]),
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-        ("Execution", ["✅ Trusted Signals"]),
+        ("Execution", ["✅ Trusted Signals", "🚀 Execute"]),
         ("Research", ["🔭 Ticker 360°"]),
         ("Options", ["🎯 Options Greeks Dashboard"]),
         ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
@@ -3832,6 +3832,12 @@ elif _page == "✅ Trusted Signals":
     else:
         st.error("Trusted Signals module not available")
         st.caption(f"Error: {_TRUSTED_SIG_ERR}. Ensure trusted_signals.py is present in streamlit-app/.")
+
+
+# ----- EXECUTE (One-Click Broker) -----
+elif _page == "🚀 Execute":
+    from execute_tab import render_execute_tab as render_execute_tab
+    render_execute_tab(df, T)
 
 
 # ----- TICKER 360 -----

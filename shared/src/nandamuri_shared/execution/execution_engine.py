@@ -214,7 +214,11 @@ class ExecutionEngine:
         max_position_size_pct: float = 25.0,
         max_chase_pct: float = 3.0,
         volume_pace_threshold: float = 1.4,
-        db_path: str = "./data/execution_engine.db"
+        db_path: str = "./data/execution_engine.db",
+        # Quick wins - risk management
+        max_daily_loss_pct: float = 2.0,  # Max daily loss as % of equity
+        max_correlation: float = 0.7,  # Max correlation with existing positions
+        enable_tca: bool = True,  # Enable Transaction Cost Analysis
     ):
         """
         Initialize the Execution Engine.
@@ -237,6 +241,21 @@ class ExecutionEngine:
         self.max_chase_pct = max_chase_pct
         self.volume_pace_threshold = volume_pace_threshold
         self.db_path = db_path
+
+        # Quick wins - risk management
+        self.max_daily_loss_pct = max_daily_loss_pct
+        self.max_correlation = max_correlation
+        self.enable_tca = enable_tca
+
+        # TCA logging
+        self.tca_log = []  # List of dicts with slippage data
+
+        # Daily loss tracking
+        self.daily_pnl = 0.0
+        self.daily_trades = 0
+
+        # Correlation tracking
+        self.position_correlations = {}  # ticker -> correlation matrix
 
         # Initialize database
         self._init_database()
@@ -456,6 +475,139 @@ class ExecutionEngine:
         return False, ""
 
     # ==========================================================================
+    # QUICK WINS - RISK MANAGEMENT
+    # ==========================================================================
+
+    def check_daily_loss_limit(self) -> Tuple[bool, str]:
+        """
+        Check if daily loss limit has been exceeded.
+
+        Returns:
+            (limit_exceeded, reason)
+        """
+        max_daily_loss = self.account_equity * (self.max_daily_loss_pct / 100)
+        if self.daily_pnl <= -max_daily_loss:
+            return True, f"Daily loss limit hit: ${self.daily_pnl:,.2f} exceeds limit ${self.account_equity * (self.max_daily_loss_pct / 100):,.2f} ({self.max_daily_loss_pct}% of equity)"
+        return False, ""
+
+    def check_correlation_limit(self, ticker: str, price_data: pd.DataFrame, existing_positions: Dict[str, Position], price_data_dict: Dict[str, pd.DataFrame]) -> Tuple[bool, str]:
+        """
+        Check if new position would exceed correlation limits with existing positions.
+
+        Returns:
+            (allowed, reason_if_blocked)
+        """
+        if ticker in existing_positions:
+            return False, f"Already have position in {ticker}"
+
+        if len(existing_positions) == 0:
+            return True, ""
+
+        # Calculate correlation with existing positions
+        new_ticker_data = price_data['Close'].pct_change().dropna()
+
+        max_corr = 0.0
+        max_corr_ticker = ""
+
+        for pos_ticker, position in existing_positions.items():
+            if pos_ticker in self.position_correlations:
+                corr = self.position_correlations[pos_ticker]
+            elif pos_ticker in price_data_dict:
+                existing_data = price_data_dict[pos_ticker]['Close'].pct_change().dropna()
+                # Align dates
+                common_dates = new_ticker_data.index.intersection(existing_data.index)
+                if len(common_dates) >= 30:
+                    corr = new_ticker_data.loc[common_dates].corr(existing_data.loc[common_dates])
+                    self.position_correlations[pos_ticker] = corr
+                else:
+                    continue
+            else:
+                continue
+
+            if corr > max_corr:
+                max_corr = corr
+                max_corr_ticker = pos_ticker
+
+        if max_corr > self.max_correlation:
+            return False, f"Correlation with {max_corr_ticker} ({max_corr:.2f}) exceeds limit ({self.max_correlation})"
+
+        return True, ""
+
+    def record_tca(self, ticker: str, expected_price: float, filled_price: float, shares: int, side: str):
+        """
+        Record Transaction Cost Analysis data for a fill.
+
+        Args:
+            ticker: Stock ticker
+            expected_price: Expected fill price (signal price)
+            filled_price: Actual fill price
+            shares: Number of shares
+            side: 'BUY' or 'SELL'
+        """
+        if not self.enable_tca:
+            return
+
+        slippage = (filled_price - expected_price) / expected_price
+        if side == 'SELL':
+            slippage = -slippage  # For sells, negative slippage is good
+
+        slippage_bps = slippage * 10000  # basis points
+        notional = filled_price * abs(shares)
+
+        tca_entry = {
+            'timestamp': datetime.now().isoformat(),
+            'ticker': ticker,
+            'side': side,
+            'expected_price': expected_price,
+            'filled_price': filled_price,
+            'shares': shares,
+            'notional': notional,
+            'slippage_bps': round(slippage_bps, 1),
+            'slippage_pct': round(slippage * 100, 4),
+        }
+
+        self.tca_log.append(tca_entry)
+
+        # Log to database
+        self._log_execution(
+            ticker=ticker,
+            action='TCA',
+            trigger_type='TCA',
+            price=filled_price,
+            shares=shares,
+            reason=f"Slippage: {slippage_bps:.1f} bps",
+            details={'expected_price': expected_price, 'slippage_bps': slippage_bps}
+        )
+
+        logger.info(f"TCA: {ticker} {side} {shares} shares @ ${filled_price:.2f} (expected ${expected_price:.2f}) - Slippage: {slippage_bps:.1f} bps")
+
+    def get_tca_summary(self) -> Dict:
+        """Get TCA summary statistics."""
+        if not self.tca_log:
+            return {'total_trades': 0, 'avg_slippage_bps': 0, 'total_slippage_cost': 0}
+
+        df = pd.DataFrame(self.tca_log)
+        return {
+            'total_trades': len(df),
+            'avg_slippage_bps': round(df['slippage_bps'].mean(), 1),
+            'median_slippage_bps': round(df['slippage_bps'].median(), 1),
+            'max_slippage_bps': round(df['slippage_bps'].max(), 1),
+            'total_slippage_cost': round((df['slippage_bps'] * df['notional'] / 10000).sum(), 2),
+            'by_side': df.groupby('side')['slippage_bps'].mean().round(1).to_dict(),
+        }
+
+    def reset_daily_counters(self):
+        """Reset daily P&L and trade counters (call at market open)."""
+        self.daily_pnl = 0.0
+        self.daily_trades = 0
+        logger.info("Daily P&L and trade counters reset")
+
+    def update_daily_pnl(self, pnl: float):
+        """Update daily P&L tracker."""
+        self.daily_pnl += pnl
+        self.daily_trades += 1
+
+    # ==========================================================================
     # BUY TRIGGER ENGINE
     # ==========================================================================
 
@@ -503,6 +655,19 @@ class ExecutionEngine:
 
         kill_switch_active = market_kill or earnings_kill
         kill_switch_reason = market_reason or earnings_reason
+
+        # Quick wins: Check daily loss limit
+        daily_loss_exceeded, daily_loss_reason = self.check_daily_loss_limit()
+        if daily_loss_exceeded:
+            kill_switch_active = True
+            kill_switch_reason = f"Daily loss limit: {daily_loss_reason}"
+
+        # Check correlation limit
+        if price_data_dict is not None:
+            corr_allowed, corr_reason = self.check_correlation_limit(ticker, price_data, self.open_positions, price_data_dict)
+            if not corr_allowed:
+                kill_switch_active = True
+                kill_switch_reason = f"Correlation limit: {corr_reason}"
 
         # Calculate stop loss
         stop_loss_price = signal.get('stop_loss')
