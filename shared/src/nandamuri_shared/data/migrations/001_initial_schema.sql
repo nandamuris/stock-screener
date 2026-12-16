@@ -39,7 +39,7 @@ ALTER TABLE price_bars SET (
 );
 
 -- Add compression policy (compress chunks older than 7 days)
-SELECT add_compression_policy('price_bars', INTERVAL '7 days');
+SELECT add_compression_policy('price_bars', INTERVAL '7 days', if_not_exists => TRUE);
 
 
 -- ============================================================================
@@ -258,7 +258,7 @@ ALTER TABLE price_bars SET (
     timescaledb.compress_segmentby = 'ticker'
 );
 
-SELECT add_compression_policy('price_bars', INTERVAL '7 days');
+SELECT add_compression_policy('price_bars', INTERVAL '7 days', if_not_exists => TRUE);
 
 
 -- ============================================================================

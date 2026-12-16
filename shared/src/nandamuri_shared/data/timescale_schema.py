@@ -155,7 +155,7 @@ class TickerMetadata(Base):
 
 CONTINUOUS_AGGREGATES_SQL = """
 -- SMA 20/50/200
-CREATE MATERIALIZED VIEW sma_20
+CREATE MATERIALIZED VIEW IF NOT EXISTS sma_20
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
        AVG(close) AS sma_20
@@ -163,7 +163,7 @@ FROM price_bars
 GROUP BY ticker, bucket
 WITH NO DATA;
 
-CREATE MATERIALIZED VIEW sma_50
+CREATE MATERIALIZED VIEW IF NOT EXISTS sma_50
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
        AVG(close) AS sma_50
@@ -171,7 +171,7 @@ FROM price_bars
 GROUP BY ticker, bucket
 WITH NO DATA;
 
-CREATE MATERIALIZED VIEW sma_200
+CREATE MATERIALIZED VIEW IF NOT EXISTS sma_200
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
        AVG(close) AS sma_200
@@ -180,7 +180,7 @@ GROUP BY ticker, bucket
 WITH NO DATA;
 
 -- RSI 14
-CREATE MATERIALIZED VIEW rsi_14
+CREATE MATERIALIZED VIEW IF NOT EXISTS rsi_14
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
        -- Simplified RSI calculation (would use custom aggregate in production)
@@ -191,7 +191,7 @@ WITH NO DATA;
 
 -- ATR 14 (placeholder - ATR requires window functions not supported in continuous aggregates)
 -- Compute ATR in application layer or use custom TimescaleDB function
-CREATE MATERIALIZED VIEW atr_14
+CREATE MATERIALIZED VIEW IF NOT EXISTS atr_14
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
        0.0 AS atr_14  -- Placeholder - compute in application layer
@@ -200,7 +200,7 @@ GROUP BY ticker, bucket
 WITH NO DATA;
 
 -- Volume SMA 20
-CREATE MATERIALIZED VIEW vol_sma_20
+CREATE MATERIALIZED VIEW IF NOT EXISTS vol_sma_20
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
        AVG(volume) AS vol_sma_20
@@ -209,7 +209,7 @@ GROUP BY ticker, bucket
 WITH NO DATA;
 
 -- Daily Returns
-CREATE MATERIALIZED VIEW daily_returns
+CREATE MATERIALIZED VIEW IF NOT EXISTS daily_returns
 WITH (timescaledb.continuous) AS
 SELECT ticker, time_bucket('1 day', ts) AS bucket,
        (LAST(close, ts) - FIRST(close, ts)) / FIRST(close, ts) AS ret_1d
@@ -222,7 +222,7 @@ ALTER TABLE price_bars SET (
     timescaledb.compress,
     timescaledb.compress_segmentby = 'ticker'
 );
-SELECT add_compression_policy('price_bars', INTERVAL '7 days');
+SELECT add_compression_policy('price_bars', INTERVAL '7 days', if_not_exists => TRUE);
 
 -- Refresh policies (run every 5 minutes for intraday, hourly for daily)
 SELECT add_continuous_aggregate_policy('sma_20', start_offset => INTERVAL '3 days', end_offset => INTERVAL '1 hour');
@@ -291,38 +291,150 @@ async def create_async_engine_and_session():
     return engine, AsyncSessionLocal
 
 
-def init_timescaledb(engine) -> None:
-    """Initialize TimescaleDB extension and create tables."""
-    with engine.connect() as conn:
+_timescaledb_initialized = False
+
+
+def _short_db_error(exc: Exception) -> str:
+    """One-line summary of a DB error (SQLAlchemy embeds the full SQL)."""
+    msg = str(getattr(exc, "orig", exc) or exc).splitlines()[0].strip()
+    return msg[:200]
+
+
+def init_timescaledb(engine, force: bool = False) -> None:
+    """Initialize TimescaleDB extension and create tables.
+
+    Idempotent: safe to run on every startup. Each DDL statement runs in
+    its own transaction (via an AUTOCOMMIT engine derived from ``engine``)
+    so a single statement failing -- e.g. a continuous aggregate that
+    already exists -- cannot poison the connection and cascade
+    ``InFailedSqlTransaction`` errors into every following statement.
+
+    Within a single process the DDL runs only once (subsequent calls are
+    no-ops), so a long-lived worker doesn't re-run all policy statements
+    -- and re-log their expected "already exists" errors -- on every scan.
+    Pass ``force=True`` to re-run. Note: policies are only *created* here;
+    duplicate-policy errors on re-runs raise ``DuplicateObject``/already-
+    exists messages that are logged as one-liners.
+    """
+    global _timescaledb_initialized
+    if _timescaledb_initialized and not force:
+        return
+    from sqlalchemy import create_engine as _create_engine
+    from sqlalchemy.engine import make_url
+
+    # DDL-only engine: AUTOCOMMIT keeps each statement in its own
+    # transaction, isolating failures from one another.
+    ddl_engine = _create_engine(
+        make_url(engine.url).set(drivername="postgresql+psycopg2"),
+        isolation_level="AUTOCOMMIT",
+        pool_pre_ping=True,
+        connect_args={"options": "-c statement_timeout=0"},
+    )
+
+    try:
         # Enable TimescaleDB
-        conn.execute(text("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;"))
-        conn.commit()
+        with ddl_engine.connect() as conn:
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;"))
 
-    # Create tables
-    Base.metadata.create_all(engine)
+        # Create tables
+        Base.metadata.create_all(engine)
 
-    # Convert price_bars to hypertable
-    with engine.connect() as conn:
-        try:
-            conn.execute(text(
-                "SELECT create_hypertable('price_bars', 'ts', "
-                "chunk_time_interval => INTERVAL '1 day', "
-                "if_not_exists => TRUE);"
-            ))
-            conn.commit()
-        except Exception as e:
-            print(f"Hypertable creation (may already exist): {e}")
+        # Convert price_bars to hypertable
+        with ddl_engine.connect() as conn:
+            try:
+                conn.execute(text(
+                    "SELECT create_hypertable('price_bars', 'ts', "
+                    "chunk_time_interval => INTERVAL '1 day', "
+                    "if_not_exists => TRUE);"
+                ))
+            except Exception as e:
+                print(f"Hypertable creation (may already exist): {_short_db_error(e)}")
 
-    # Create continuous aggregates
-    with engine.connect() as conn:
-        for stmt in CONTINUOUS_AGGREGATES_SQL.strip().split(';'):
-            stmt = stmt.strip()
-            if stmt:
+        # Create continuous aggregates + policies.
+        # The SQL is written to be idempotent (IF NOT EXISTS / if_not_exists),
+        # and AUTOCOMMIT isolates any residual failure to its own statement.
+        with ddl_engine.connect() as conn:
+            for stmt in _split_sql_statements(CONTINUOUS_AGGREGATES_SQL):
                 try:
                     conn.execute(text(stmt))
-                    conn.commit()
                 except Exception as e:
-                    print(f"Continuous aggregate (may exist): {e}")
+                    print(f"Continuous aggregate/policy (may exist): {_short_db_error(e)}")
+        _timescaledb_initialized = True
+    finally:
+        ddl_engine.dispose()
+
+
+def _split_sql_statements(sql: str) -> list[str]:
+    """Split a SQL script on top-level semicolons, ignoring semicolons
+    inside single-quoted literals, line comments, and dollar-quoted bodies."""
+    stmts: list[str] = []
+    buf: list[str] = []
+    i, n = 0, len(sql)
+    while i < n:
+        ch = sql[i]
+        two = sql[i:i + 2]
+        if two == "--":  # line comment -> consume to end of line
+            end = sql.find("\n", i)
+            if end == -1:
+                end = n
+            buf.append(sql[i:end])
+            i = end
+            continue
+        if ch == "'":  # string literal -> consume through closing quote
+            j = i + 1
+            while j < n:
+                if sql[j] == "'":
+                    if sql[j:j + 2] == "''":  # escaped quote
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            buf.append(sql[i:j])
+            i = j
+            continue
+        if ch == "$":  # possible dollar-quote tag: $tag$ ... $tag$
+            close = _dollar_quote_close(sql, i)
+            if close is not None:
+                buf.append(sql[i:close])
+                i = close
+                continue
+        if ch == ";":
+            stmt = "".join(buf).strip()
+            # Drop statements that are only comments/whitespace.
+            if any(not line.strip().startswith("--") and line.strip()
+                   for line in stmt.splitlines()):
+                stmts.append(stmt)
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail and any(not line.strip().startswith("--") and line.strip()
+                    for line in tail.splitlines()):
+        stmts.append(tail)
+    return stmts
+
+
+def _dollar_quote_close(sql: str, start: int) -> Optional[int]:
+    """If ``sql[start:]`` opens a dollar-quoted string, return the index
+    just past its closing tag; otherwise None."""
+    end = sql.find("$", start + 1)
+    if end == -1:
+        return None
+    tag = sql[start:end + 1]
+    # Tag must be a valid unquoted identifier (or empty): letters/digits/_
+    inner = tag[1:-1]
+    if inner and not (inner[0].isalpha() or inner[0] == "_"
+                      or all(c.isalnum() or c == "_" for c in inner)):
+        return None
+    if inner and not all(c.isalnum() or c == "_" for c in inner):
+        return None
+    close_at = sql.find(tag, end + 1)
+    if close_at == -1:
+        return None
+    return close_at + len(tag)
 
 
 # ---------------------------------------------------------------------------
