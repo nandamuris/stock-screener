@@ -198,7 +198,7 @@ jobs:
           fi
 
       - name: Send Daily Alerts
-        if: env.ENABLE_NTFY == 'true'
+        if: always()
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
