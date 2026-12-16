@@ -1,0 +1,46 @@
+# Core
+fastapi==0.115.0
+uvicorn[standard]==0.32.0
+pydantic==2.8.2
+pydantic-settings==2.3.0
+
+# Database
+sqlalchemy[asyncio]==2.0.29
+asyncpg==0.29.0
+psycopg2-binary==2.9.9
+alembic==1.13.1
+
+# Redis & Caching
+redis==5.0.1
+
+# Data
+pandas==2.2.2
+numpy==1.26.4
+yfinance==0.2.48
+
+# WebSocket
+python-socketio[asyncio_server]==5.11.1
+python-multipart==0.0.9
+
+# Auth
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# Scheduling
+APScheduler==3.10.4
+
+# ntfy notifications
+requests==2.31.0
+
+# Logging
+structlog==24.1.0
+
+# Testing
+pytest==8.2.0
+pytest-asyncio==0.23.0
+httpx==0.27.0
+streamlit
+plotly>=5.18.0
+streamlit>=1.28.0
+streamlit>=1.28.0
+alpaca-py>=0.25.0
