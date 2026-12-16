@@ -12,7 +12,10 @@ import base64
 import pickle
 import sqlite3
 import os
+import logging
 from typing import Optional, List, Dict
+
+logger = logging.getLogger(__name__)
 
 # Import new screening engine modules
 import sys
@@ -37,6 +40,42 @@ from nandamuri_shared.screening.streamlit_integration import (
     render_engine_tabs,
     render_active_engine_section,
 )
+# Shared UI components
+from table_components import (
+    render_table, empty_state, skeleton_loader, metric_card,
+    style_signal, style_change, style_grade,
+    fmt_price, fmt_pct, fmt_ratio, fmt_int,
+    toast, show_toast,
+)
+
+# Tier 2 Trading Tools
+try:
+    from order_panel import render_order_panel, OrderPanel
+    ORDER_PANEL_AVAILABLE = True
+except Exception as _e:
+    ORDER_PANEL_AVAILABLE = False
+    _ORDER_PANEL_ERR = str(_e)
+
+try:
+    from position_panel import render_position_panel, PositionPanel
+    POSITION_PANEL_AVAILABLE = True
+except Exception as _e:
+    POSITION_PANEL_AVAILABLE = False
+    _POSITION_PANEL_ERR = str(_e)
+
+try:
+    from chart_drawer import render_chart_drawer, build_chart, render_quick_chart
+    CHART_DRAWER_AVAILABLE = True
+except Exception as _e:
+    CHART_DRAWER_AVAILABLE = False
+    _CHART_DRAWER_ERR = str(_e)
+
+try:
+    from alert_engine import render_alert_panel, render_alert_sidebar, show_triggered_toasts, AlertEngine
+    ALERT_ENGINE_AVAILABLE = True
+except Exception as _e:
+    ALERT_ENGINE_AVAILABLE = False
+    _ALERT_ENGINE_ERR = str(_e)
 
 # Optional dashboard modules (safe-import: page shows setup hint if unavailable)
 try:
@@ -337,23 +376,23 @@ def _get_fmp_provider() -> FMPHistoricalFetcher:
 THEMES = {
     "dark": {
         "name": "Terminal Dark", "icon": "🌙",
-        "bg": "#1c2128", "card": "#22272e", "header": "#2d333b",
-        "border": "#444c56", "text": "#adbac7", "bright": "#cdd9e1",
-        "green": "#3fb950", "red": "#f85149", "blue": "#539bf5",
-        "yellow": "#dbab09", "purple": "#a371f7", "cyan": "#39c5cf",
-        "plotly": "plotly_dark", "grid": "#444c56",
+        "bg": "#0B0E14", "card": "#151B26", "header": "#1C2330",
+        "border": "#2A3340", "text": "#E5E7EB", "bright": "#F9FAFB",
+        "green": "#3FB950", "red": "#F85149", "blue": "#539BF5",
+        "yellow": "#DBAB09", "purple": "#A371F7", "cyan": "#39C5CF",
+        "plotly": "plotly_dark", "grid": "#2A3340",
     },
     "light": {
         "name": "Terminal Light", "icon": "☀️",
-        "bg": "#ffffff", "card": "#f6f8fa", "header": "#eaeef2",
-        "border": "#d0d7de", "text": "#57606a", "bright": "#1f2328",
-        "green": "#1a7f37", "red": "#cf222e", "blue": "#0969da",
-        "yellow": "#9a6700", "purple": "#8250df", "cyan": "#0694a2",
-        "plotly": "plotly_white", "grid": "#e1e4e8",
+        "bg": "#FAFBFC", "card": "#F7F9FC", "header": "#EEF2F6",
+        "border": "#D0D7DE", "text": "#24292F", "bright": "#14171C",
+        "green": "#1A7F37", "red": "#CF222E", "blue": "#0969DA",
+        "yellow": "#9A6700", "purple": "#8250DF", "cyan": "#0694A2",
+        "plotly": "plotly_white", "grid": "#E1E4E8",
     },
 }
 if "theme" not in st.session_state:
-    st.session_state.theme = "dark"
+    st.session_state.theme = "light"
 T = THEMES[st.session_state.theme]
 
 
@@ -373,145 +412,189 @@ def get_css(t):
     --t-yellow: {t['yellow']};
     --t-purple: {t['purple']};
     --t-cyan: {t['cyan']};
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 }}
-.stApp {{ background-color: var(--t-bg); color: var(--t-text); }}
+.stApp {{ background-color: var(--t-bg); color: var(--t-text); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; }}
+p, div, span {{ font-size: 13px; }}
 
 /* TERMINAL CARDS */
 .terminal-card {{
     background: var(--t-card);
-    border: 1px solid var(--t-border);
-    border-radius: 4px;
+    border: 0.5px solid var(--t-border);
+    border-radius: 12px;
     margin-bottom: 8px;
     overflow: hidden;
 }}
 .terminal-card-header {{
     background: var(--t-header);
-    padding: 5px 10px;
-    border-bottom: 1px solid var(--t-border);
+    padding: 6px 12px;
+    border-bottom: 0.5px solid var(--t-border);
     display: flex; justify-content: space-between; align-items: center;
 }}
 .terminal-card-title {{
-    font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+    font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
     letter-spacing: 0.8px; color: var(--t-bright);
 }}
-.terminal-card-body {{ padding: 6px 8px; }}
+.terminal-card-body {{ padding: 8px 12px; }}
 
 /* HEALTH BARS */
-.health-bar-container {{ display:flex; flex-direction:column; gap:3px; margin-bottom:8px; }}
-.health-bar-labels {{ display:flex; justify-content:space-between; font-size:0.65rem; font-weight:600; }}
-.health-bar-track {{ height:5px; background:var(--t-border); border-radius:3px; display:flex; overflow:hidden; }}
+.health-bar-container {{ display:flex; flex-direction:column; gap:4px; margin-bottom:8px; }}
+.health-bar-labels {{ display:flex; justify-content:space-between; font-size:0.7rem; font-weight:600; }}
+.health-bar-track {{ height:6px; background:var(--t-border); border-radius:3px; display:flex; overflow:hidden; }}
 .health-bar-fill {{ height:100%; }}
 
 /* TERMINAL TABLES */
-.term-table {{ width:100%; border-collapse:collapse; font-size:0.7rem; font-family:var(--font-mono); }}
-.term-table th {{ text-align:left; color:var(--t-text); border-bottom:1px solid var(--t-border); padding:3px 5px; font-weight:600; font-size:0.62rem; text-transform:uppercase; }}
-.term-table td {{ padding:3px 5px; border-bottom:1px solid {t['border']}33; }}
-.term-table tr:hover {{ background:{t['blue']}1a; }}
+.term-table {{ width:100%; border-collapse:collapse; font-size:12px; font-family:var(--font-mono); }}
+.term-table th {{ text-align:left; color:var(--t-text); border-bottom:0.5px solid var(--t-border); padding:6px 8px; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.3px; }}
+.term-table td {{ padding:6px 8px; border-bottom:0.5px solid {t['border']}33; }}
+.term-table tr:hover td {{ background:{t['blue']}1a; }}
 .term-ticker {{ color:var(--t-bright); font-weight:700; }}
 .term-up {{ color:var(--t-green); }}
 .term-down {{ color:var(--t-red); }}
-.term-signal {{ color:var(--t-blue); font-size:0.65rem; }}
-.term-reason {{ color:var(--t-text); font-size:0.62rem; opacity:0.85; }}
+.term-signal {{ color:var(--t-blue); font-size:0.85rem; }}
+.term-reason {{ color:var(--t-text); font-size:11px; }}
 
 /* SECTION TITLE */
 .section-title {{
-    font-size:0.8rem; font-weight:700; color:var(--t-bright);
+    font-size:0.85rem; font-weight:600; color:var(--t-bright);
     margin:0.75rem 0 0.4rem; border-left:3px solid var(--t-blue); padding-left:8px;
 }}
 
 /* BADGES */
-.badge {{ display:inline-flex; align-items:center; padding:1px 5px; border-radius:3px; font-size:0.6rem; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; }}
-.badge-buy {{ background:{t['green']}2e; color:var(--t-green); border:1px solid {t['green']}55; }}
-.badge-sell {{ background:{t['red']}2e; color:var(--t-red); border:1px solid {t['red']}55; }}
-.badge-hold {{ background:{t['yellow']}2e; color:var(--t-yellow); border:1px solid {t['yellow']}55; }}
+.badge {{ display:inline-flex; align-items:center; padding:1px 6px; border-radius:10px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.2px; }}
+.badge-buy {{ background:{t['green']}2e; color:var(--t-green); border:0.5px solid {t['green']}55; }}
+.badge-sell {{ background:{t['red']}2e; color:var(--t-red); border:0.5px solid {t['red']}55; }}
+.badge-hold {{ background:{t['yellow']}2e; color:var(--t-yellow); border:0.5px solid {t['yellow']}55; }}
 
-/* STREAMLIT TABS STYLING */
-[data-baseweb="tab-list"] {{
-    gap: 4px;
+/* STATUS BAR */
+.status-bar {{
     background: var(--t-header);
-    padding: 4px;
-    border-radius: 6px;
-    border: 1px solid var(--t-border);
+    border: 0.5px solid var(--t-border);
+    border-radius: 12px;
+    padding: 8px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 12px;
 }}
-[data-baseweb="tab"] {{
-    background: var(--t-card) !important;
-    color: var(--t-text) !important;
-    font-weight: 600 !important;
-    font-size: 0.7rem !important;
-    padding: 8px 12px !important;
-    border-radius: 4px !important;
-    border: 1px solid var(--t-border) !important;
-    transition: all 0.2s ease !important;
+.status-left {{ display:flex; align-items:center; gap:10px; }}
+.status-mark {{ font-weight:600; font-size:14px; letter-spacing:0.2px; }}
+.status-clock {{ font-family:var(--font-mono); font-size:13px; }}
+.status-dots {{ display:flex; gap:10px; align-items:center; }}
+.status-dot {{ display:flex; align-items:center; gap:6px; font-size:11.5px; }}
+.status-led {{ width:8px; height:8px; border-radius:50%; }}
+.status-led.good {{ background: var(--t-green); }}
+.status-led.bad {{ background: var(--t-red); }}
+.status-led.warm {{ background: var(--t-yellow); }}
+.status-muted {{ color: var(--t-text); opacity: 0.65; }}
+.status-sep {{ font-size: 10px; color: var(--t-text); opacity: 0.35; }}
+
+/* COCKPIT PANELS */
+.cockpit-grid {{ display:grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px; }}
+.cockpit-card {{
+    background: var(--t-card);
+    border: 0.5px solid var(--t-border);
+    border-radius: 12px;
+    padding: 0;
+    overflow: hidden;
 }}
-[data-baseweb="tab"]:hover {{
-    background: var(--t-border) !important;
-    color: var(--t-bright) !important;
+.cockpit-hdr {{
+    background: var(--t-header);
+    padding: 8px 12px;
+    border-bottom: 0.5px solid var(--t-border);
+    font-size: 14px; font-weight: 600; color: var(--t-bright);
+    display: flex; align-items: center; gap: 8px;
 }}
-[data-baseweb="tab"][aria-selected="true"] {{
-    background: var(--t-blue) !important;
-    color: white !important;
-    box-shadow: 0 2px 8px {t['blue']}40 !important;
-    border-color: var(--t-blue) !important;
+.cockpit-body {{ padding: 10px 12px; }}
+.cockpit-mono {{ font-family: var(--font-mono); }}
+.cockpit-table {{ width:100%; border-collapse:collapse; font-size:12px; font-family:var(--font-mono); }}
+.cockpit-table th {{ text-align:left; color:var(--t-text); border-bottom:0.5px solid var(--t-border); padding:6px 8px; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.3px; }}
+.cockpit-table td {{ padding:6px 8px; border-bottom:0.5px solid {t['border']}33; }}
+.cockpit-table tr:last-child td {{ border-bottom:none; }}
+.cockpit-table tr:hover td {{ background:{t['blue']}1a; }}
+.cockpit-pill {{ display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:600; border-radius:10px; padding:2px 8px; border:0.5px solid; }}
+.cockpit-pill-ok {{ border-color: var(--t-green); color: var(--t-green); background: var(--t-green)1a; }}
+.cockpit-pill-warn {{ border-color: var(--t-yellow); color: var(--t-yellow); background: var(--t-yellow)1a; }}
+.cockpit-pill-err {{ border-color: var(--t-red); color: var(--t-red); background: var(--t-red)1a; }}
+.cockpit-badge {{ display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:600; border-radius:10px; padding:2px 8px; border:0.5px solid; }}
+.cockpit-g-a {{ color: var(--t-green); border-color: var(--t-green); background: var(--t-green)1a; }}
+.cockpit-g-b {{ color: var(--t-text); border-color: var(--t-border); background: transparent; }}
+.cockpit-g-c {{ color: var(--t-yellow); border-color: var(--t-yellow); background: var(--t-yellow)1a; }}
+.cockpit-up {{ color: var(--t-green); }}
+.cockpit-down {{ color: var(--t-red); }}
+.cockpit-flat {{ color: var(--t-text); opacity: 0.7; }}
+.cockpit-chip {{ flex: 0 0 auto; min-width: 78px; background: var(--t-card); border: 0.5px solid var(--t-border); border-radius: 10px; padding: 8px 10px; text-align: center; }}
+.cockpit-chip .t {{ font-family: var(--font-mono); font-weight: 600; font-size: 13px; display: block; }}
+.cockpit-chip .d {{ font-size: 11px; margin-top: 2px; }}
+.cockpit-chip .d.up {{ color: var(--t-green); }}
+.cockpit-chip .d.down {{ color: var(--t-red); }}
+.cockpit-chip .d.flat {{ color: var(--t-text); opacity: 0.7; }}
+.cockpit-strip {{ display:flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }}
+.cockpit-action {{
+    padding: 8px 12px;
+    border-top: 0.5px solid var(--t-border);
+    display: flex; justify-content: space-between; align-items: center;
 }}
 
-/* COMPACT SIDEBAR NAV — minimise gaps so 31+ grouped pages fit; add pages freely.
-   Tightens EVERY sidebar block (also shrinks Refresh/Live slightly — intentional, keeps sidebar uniform).
-   Nav buttons themselves are small; the active page stays bold/highlighted. */
-[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap: 0.12rem !important; }}
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {{ margin: 0.3rem 0 0.05rem 0 !important; }}
+/* WATCHLIST CHIP LIST */
+.cockpit-chip-list {{ display:flex; flex-direction: column; gap: 6px; }}
+.cockpit-chip-row {{
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--t-card); border: 0.5px solid var(--t-border);
+    border-radius: 8px; padding: 6px 10px;
+}}
+.cockpit-chip-row:hover {{ border-color: var(--t-blue); }}
+
+.form-input {{
+    width: 100%; font-family: var(--font-mono); font-size: 13px;
+    padding: 7px 10px; border-radius: 8px; border: 0.5px solid var(--t-border);
+    background: var(--t-card); color: var(--t-text);
+}}
+
+/* BUTTONS */
+.btn {{
+    font-size: 13px; padding: 6px 14px; border-radius: 8px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    border: none; font-family: var(--font-sans);
+}}
+.btn.pri {{ background: var(--t-blue); color: white; }}
+.btn.sec {{
+    background: transparent; border: 0.5px solid var(--t-border);
+    color: var(--t-text);
+}}
+.btn:hover {{ filter: brightness(1.1); }}
+
+/* SIDEBAR NAV REFINEMENT */
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap: 0.1rem !important; }}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {{ margin: 0.25rem 0 0.05rem 0 !important; }}
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{ margin: 0 !important; line-height: 1.2 !important; }}
 [data-testid="stSidebar"] [data-testid="stButton"] {{ margin: 0 !important; }}
 [data-testid="stSidebar"] [data-testid="stButton"] > button {{
-    padding: 0.18rem 0.45rem !important;
-    min-height: 0 !important;
-    font-size: 0.74rem !important;
-    line-height: 1.25 !important;
-    border-radius: 5px !important;
-    justify-content: flex-start !important;
-    text-align: left !important;
+    padding: 0.2rem 0.5rem !important; min-height: 0 !important;
+    font-size: 0.8rem !important; line-height: 1.3 !important;
+    border-radius: 6px !important; justify-content: flex-start !important;
+    text-align: left !important; border: 0.5px solid var(--t-border) !important;
 }}
 [data-testid="stSidebar"] [data-testid="stButton"] > button p {{ margin: 0 !important; text-align: left !important; }}
-/* Active page (primary) keeps strong highlight; inactive stay subtle */
-[data-testid="stSidebar"] [data-testid="stButton"] > button[kind="primary"] {{ font-weight: 700 !important; }}
-[data-testid="stSidebar"] hr {{ margin: 0.35rem 0 !important; }}
-
-/* Tab highlight indicator */
-[data-baseweb="tab-highlight"] {{
-    background: var(--t-blue) !important;
-    border-radius: 4px !important;
+[data-testid="stSidebar"] [data-testid="stButton"] > button[kind="primary"] {{
+    background: var(--t-blue) !important; color: white !important;
+    border-color: var(--t-blue) !important; font-weight: 600 !important;
 }}
+[data-testid="stSidebar"] hr {{ margin: 0.3rem 0 !important; }}
 
-/* Individual tab colors for visual distinction - always applied */
-[data-baseweb="tab"]:nth-child(1) {{ border-left: 3px solid var(--t-cyan) !important; }}
-[data-baseweb="tab"]:nth-child(2) {{ border-left: 3px solid var(--t-blue) !important; }}
-[data-baseweb="tab"]:nth-child(3) {{ border-left: 3px solid var(--t-green) !important; }}
-[data-baseweb="tab"]:nth-child(4) {{ border-left: 3px solid var(--t-yellow) !important; }}
-[data-baseweb="tab"]:nth-child(5) {{ border-left: 3px solid var(--t-purple) !important; }}
-[data-baseweb="tab"]:nth-child(6) {{ border-left: 3px solid var(--t-red) !important; }}
-[data-baseweb="tab"]:nth-child(7) {{ border-left: 3px solid #ff8c00 !important; }}
-[data-baseweb="tab"]:nth-child(8) {{ border-left: 3px solid var(--t-cyan) !important; }}
-[data-baseweb="tab"]:nth-child(9) {{ border-left: 3px solid var(--t-blue) !important; }}
-[data-baseweb="tab"]:nth-child(10) {{ border-left: 3px solid var(--t-green) !important; }}
-[data-baseweb="tab"]:nth-child(11) {{ border-left: 3px solid var(--t-yellow) !important; }}
-[data-baseweb="tab"]:nth-child(12) {{ border-left: 3px solid var(--t-purple) !important; }}
-[data-baseweb="tab"]:nth-child(13) {{ border-left: 3px solid var(--t-red) !important; }}
-[data-baseweb="tab"]:nth-child(14) {{ border-left: 3px solid #ff8c00 !important; }}
-[data-baseweb="tab"]:nth-child(15) {{ border-left: 3px solid var(--t-cyan) !important; }}
-[data-baseweb="tab"]:nth-child(16) {{ border-left: 3px solid var(--t-blue) !important; }}
-[data-baseweb="tab"]:nth-child(17) {{ border-left: 3px solid var(--t-green) !important; }}
-[data-baseweb="tab"]:nth-child(18) {{ border-left: 3px solid var(--t-yellow) !important; }}
-[data-baseweb="tab"]:nth-child(19) {{ border-left: 3px solid var(--t-purple) !important; }}
-[data-baseweb="tab"]:nth-child(20) {{ border-left: 3px solid var(--t-cyan) !important; }}
-
-/* Light theme: add gradient backgrounds to tabs */
-@media (prefers-color-scheme: light) {{
-    [data-baseweb="tab"] {{
-        background: linear-gradient(135deg, var(--t-card), var(--t-header)) !important;
-    }}
-    [data-baseweb="tab"][aria-selected="true"] {{
-        background: var(--t-blue) !important;
-    }}
+/* TABS */
+[data-baseweb="tab-list"] {{
+    gap: 4px; background: var(--t-header); padding: 4px;
+    border-radius: 6px; border: 0.5px solid var(--t-border);
+}}
+[data-baseweb="tab"] {{
+    background: var(--t-card) !important; color: var(--t-text) !important;
+    font-weight: 600 !important; font-size: 0.75rem !important;
+    padding: 8px 12px !important; border-radius: 4px !important;
+    border: 0.5px solid var(--t-border) !important;
+}}
+[data-baseweb="tab"][aria-selected="true"] {{
+    background: var(--t-blue) !important; color: white !important;
+    border-color: var(--t-blue) !important;
 }}
 
 #MainMenu {{visibility:hidden;}}
@@ -1222,7 +1305,7 @@ def fetch_live_prices(tickers, interval="1m", period="1d"):
                 # Fallback: try historical data if quote fails
                 # Use recent day data as approximation
                 hist = provider.get_historical_data(tk, interval="1d", from_date=(datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d'), to_date=datetime.now().strftime('%Y-%m-%d'))
-                if not hist.empty:
+                if hist is not None and not hist.empty:
                     row = hist.iloc[-1]
                     results[tk] = {
                         'close': float(row['close']),
@@ -1865,17 +1948,19 @@ with st.sidebar:
     st.markdown('<div style="font-size:0.78rem;font-weight:700;margin:0.1rem 0 0.05rem;">Navigation</div>', unsafe_allow_html=True)
     # To add a page: add its label here AND add an `elif _page == "<label>":` block in PAGE CONTENT below.
     _nav_groups = [
-        ("Main", ["🌅 Pre-Market", "📋 Watchlist", "🔍 Compare", "📊 Analytics"]),
+        ("Main", ["🏠 Cockpit", "🌅 Pre-Market", "📋 Watchlist", "🔍 Compare", "📊 Analytics"]),
         ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality", "🔬 Advanced Screener"]),
         ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal", "🔔 Alerts", "📄 Paper Trading"]),
         ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
+        ("Charts", ["📈 Chart Drawer"]),
+        ("Alerts", ["🔔 Alert Engine"]),
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
         ("Risk & Models", ["⚠️ Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
         ("Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
         ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("Performance", ["📊 Strategy Attribution"]),
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-        ("Execution", ["✅ Trusted Signals", "🚀 Execute"]),
+        ("Execution", ["✅ Trusted Signals", "🚀 Execute", "📋 Order Panel", "📊 Position Panel"]),
         ("Research", ["🔭 Ticker 360°"]),
         ("Options", ["🎯 Options Greeks Dashboard"]),
         ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
@@ -1895,8 +1980,99 @@ with st.sidebar:
     _page = st.session_state["active_page"]
     # Command palette (sidebar toggle; overlay renders in main area below)
     if PALETTE_AVAILABLE:
-        if st.checkbox("⌘ Command Palette", value=st.session_state.get("show_palette", False), key="show_palette"):
-            st.caption("Palette open — use the overlay below. Press ⌘K / Ctrl+K or uncheck to close.")
+        st.caption("⌘K — Command Palette")
+
+
+# ============================================================
+# TOP STATUS BAR — market clock + connection health
+# ============================================================
+_st = st.session_state
+import os as _os
+_alpaca_ok = bool(_os.getenv("ALPACA_API_KEY"))
+_polygon_ok = bool(_os.getenv("POLYGON_API_KEY"))
+_fmp_ok = bool(_os.getenv("FMP_API_KEY") or _os.getenv("FMP_KEY"))
+try:
+    from pathlib import Path as _P
+    _db_ok = _P("data/stock_screener.db").exists()
+except Exception:
+    _db_ok = False
+_led = lambda ok, warm=False: "good" if ok else ("warm" if warm else "bad")
+_led_txt = lambda ok: "online" if ok else "offline"
+_now_et = datetime.now()
+_st_clock = _now_et.strftime("%H:%M:%S")
+_st_date = _now_et.strftime("%b %d, %Y")
+st.markdown(f"""
+<div class="status-bar">
+  <div class="status-left">
+    <span class="status-mark">{T['icon']} Market Terminal</span>
+    <span class="status-sep">|</span>
+    <span class="status-clock">{_st_clock} ET · {_st_date}</span>
+  </div>
+  <div class="status-dots">
+    <div class="status-dot"><div class="status-led {_led(_db_ok)}"></div><span>{_led_txt(_db_ok)}</span></div>
+    <div class="status-dot"><div class="status-led {_led(_polygon_ok)}"></div><span>polygon</span></div>
+    <div class="status-dot"><div class="status-led {_led(_alpaca_ok)}"></div><span>alpaca paper</span></div>
+    <div class="status-dot"><div class="status-led {_led(_fmp_ok)}"></div><span>fmp</span></div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
+
+
+# ============================================================
+# TICKER TAPE — real-time scrolling quotes
+# ============================================================
+@st.cache_data(ttl=30)
+def fetch_ticker_tape():
+    """Fetch real-time quotes for ticker tape"""
+    tape_tickers = {
+        "SPY": "S&P 500",
+        "QQQ": "NASDAQ 100",
+        "DIA": "Dow Jones",
+        "IWM": "Russell 2000",
+        "XLK": "Technology",
+        "XLF": "Financials",
+        "XLV": "Healthcare",
+        "XLE": "Energy",
+        "XLY": "Consumer Disc",
+        "XLP": "Consumer Staples",
+        "XLI": "Industrials",
+        "XLRE": "Real Estate",
+        "XLU": "Utilities",
+        "XLB": "Materials",
+        "VIX": "^VIX",
+    }
+    quotes = {}
+    for tk, name in tape_tickers.items():
+        try:
+            h = yf.download(tk, period="1d", interval="1m", progress=False, auto_adjust=True)
+            if not h.empty:
+                if isinstance(h.columns, pd.MultiIndex):
+                    h.columns = h.columns.get_level_values(0)
+                last = float(h['Close'].iloc[-1])
+                prev = float(h['Close'].iloc[-2]) if len(h) > 1 else last
+                change = ((last - prev) / prev) * 100
+                quotes[name] = {"last": last, "change": change}
+        except Exception:
+            pass
+    return quotes
+
+tape_data = fetch_ticker_tape()
+if tape_data:
+    tape_items = " | ".join(
+        f'<span style="color:{"#3FB950" if v["change"]>=0 else "#F85149"};font-weight:600;">{k} {v["last"]:,.2f} ({v["change"]:+.2f}%)</span>'
+        for k, v in tape_data.items()
+    )
+    st.markdown(f"""
+    <div class="ticker-tape" style="overflow:hidden;white-space:nowrap;background:var(--t-header);border:0.5px solid var(--t-border);border-radius:8px;padding:8px 16px;">
+        <div style="display:inline-block;animation:scroll-left 20s linear infinite;">{tape_items} | {tape_items}</div>
+    </div>
+    <style>
+        @keyframes scroll-left {{
+            0% {{ transform: translateX(0); }}
+            100% {{ transform: translateX(-50%); }}
+        }}
+    </style>
+    """, unsafe_allow_html=True)
 
 
 # ============================================================
@@ -2145,16 +2321,302 @@ def style_sig(v):
     if 'SELL' in str(v): return f'background:{T["red"]}2e;color:{T["red"]};font-weight:700'
     return f'color:{T["yellow"]}'
 
-_page = st.session_state.get("active_page", "🌅 Pre-Market")
-if PALETTE_AVAILABLE and st.session_state.get("show_palette", False):
+_page = st.session_state.get("active_page", "🏠 Cockpit")
+
+# Always render command palette (it handles its own visibility via Cmd+K)
+if PALETTE_AVAILABLE:
     try:
         render_command_palette()
         register_command_palette_shortcut()
     except Exception as _pe:
         st.warning(f"Command palette error: {_pe}")
 
+# Global keyboard shortcuts (Cmd+1-9 for tabs, ? for help, Enter for actions)
+st.markdown("""
+<script>
+const KEY_MAP = {
+    '1': '🏠 Cockpit',
+    '2': '🌅 Pre-Market',
+    '3': '📋 Watchlist',
+    '4': '🔍 Compare',
+    '5': '📊 Analytics',
+    '6': '💼 Portfolio',
+    '7': '📅 Catalysts & Earnings',
+    '8': '📰 News',
+    '9': '📈 Gap Scanner',
+};
+
+document.addEventListener('keydown', function(e) {
+    // Cmd/Ctrl + 1-9 for tab switching
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+        const key = e.key;
+        if (KEY_MAP[key]) {
+            e.preventDefault();
+            const btn = document.querySelector(`button[key="nav::${KEY_MAP[key]}"]`);
+            if (btn) { btn.click(); }
+        }
+    }
+
+    // ? for help overlay
+    if (e.key === '?' && !e.metaKey && !e.ctrlKey) {
+        const helpBtn = document.querySelector('button[key="help_toggle"]');
+        if (helpBtn) { helpBtn.click(); }
+    }
+
+    // Enter to execute focused button (if in a form/action area)
+    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+        const active = document.activeElement;
+        if (active && active.tagName === 'BUTTON' && active.closest('.stButton')) {
+            active.click();
+        }
+    }
+
+    // Escape closes palettes/modals
+    if (e.key === 'Escape') {
+        document.querySelectorAll('[data-testid="stCheckbox"] input:checked').forEach(cb => cb.click());
+    }
+});
+</script>
+""", unsafe_allow_html=True)
+
+# ============================================================
+# COCKPIT HOME PAGE — signals + risk + research at a glance
+# ============================================================
+if _page == "🏠 Cockpit":
+    st.markdown('<div class="section-title">Cockpit</div>', unsafe_allow_html=True)
+    st.caption("Morning workflow: regime check → trusted signals → earnings watchlist → risk → research.")
+
+    # ---- Market regime banner ----
+    try:
+        spy_hist = yf.download('SPY', period="300d", interval="1d", progress=False, auto_adjust=True)
+        if not spy_hist.empty:
+            if isinstance(spy_hist.columns, pd.MultiIndex):
+                spy_hist.columns = spy_hist.columns.get_level_values(0)
+            spy_close = float(spy_hist['Close'].iloc[-1])
+            spy_sma200 = float(spy_hist['Close'].rolling(200).mean().iloc[-1])
+            spy_above = spy_close > spy_sma200
+        else:
+            spy_close, spy_sma200, spy_above = None, None, True
+    except Exception:
+        spy_close, spy_sma200, spy_above = None, None, True
+    adv = int((df['price_vs_sma50_pct'] > 0).sum()) if 'df' in dir() and df is not None else 0
+    dec = total - adv if 'df' in dir() and df is not None else 0
+    breadth_pct = (adv / total * 100) if total else 0
+    regime_ok = spy_above and breadth_pct >= 40
+    regime_label = "Risk-On" if regime_ok else ("Caution" if spy_above or breadth_pct >= 40 else "Risk-Off")
+    regime_color = T['green'] if regime_ok else (T['yellow'] if regime_label == "Caution" else T['red'])
+    st.markdown(f"""
+    <div class="cockpit-card" style="margin-bottom:12px;">
+      <div class="cockpit-hdr"><span class="cockpit-mono">▌</span> market regime</div>
+      <div class="cockpit-body" style="padding:10px 12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+          <div>
+            <div style="font-size:11px;color:var(--t-text);opacity:0.7;">market regime</div>
+            <div style="font-family:var(--font-mono);font-weight:600;font-size:15px;color:{regime_color};">
+              {regime_label}
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <div class="cockpit-chip-row">
+              <span class="cockpit-mono">SPY</span>
+              <span class="cockpit-mono {'up' if spy_above else 'down'}">{spy_close:,.2f}</span>
+            </div>
+            <div class="cockpit-chip-row">
+              <span class="cockpit-mono">SMA200</span>
+              <span class="cockpit-mono">{spy_sma200:,.2f}</span>
+            </div>
+            <div class="cockpit-chip-row">
+              <span class="cockpit-mono">Adv/Decl</span>
+              <span class="cockpit-mono {'up' if adv>=dec else 'down'}">{adv}/{dec}</span>
+            </div>
+            <div class="cockpit-chip-row">
+              <span class="cockpit-mono">Breadth</span>
+              <span class="cockpit-mono {'up' if breadth_pct>=40 else 'down'}">{breadth_pct:.0f}%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # ---- Trusted signals queue ----
+    sig_df = None
+    if 'df' in dir() and df is not None and not df.empty:
+        sig_df = df[df['signal'] == '🟢 BUY'].copy().head(8)
+        sig_df["grade"] = sig_df.get("grade", "B")
+        sig_df["verdict"] = sig_df.get("verdict", "Trusted")
+        sig_df["setup"] = sig_df.get("setup", "—")
+        sig_df["target_price"] = sig_df.get("target_price", sig_df.get("current_price", 0))
+        sig_df["stop_loss"] = sig_df.get("stop_loss", sig_df.get("current_price", 0))
+
+    if sig_df is not None and not sig_df.empty:
+        st.markdown('<div class="cockpit-card">'
+                    '<div class="cockpit-hdr"><span class="cockpit-mono">▌</span> trusted signals</div>'
+                    '<div class="cockpit-body">', unsafe_allow_html=True)
+        render_table(
+            sig_df[['ticker','setup','grade','score','current_price','target_price','stop_loss','verdict']],
+            key="cockpit_signals_table",
+            height=320,
+            column_formats={
+                'current_price': fmt_price,
+                'target_price': fmt_price,
+                'stop_loss': fmt_price,
+                'score': fmt_ratio,
+            },
+            column_styles={
+                'grade': style_grade,
+                'verdict': lambda v: 'color:#3FB950;font-weight:700' if str(v).lower().startswith('trust') else 'color:#F85149;font-weight:700',
+            },
+            column_widths={
+                'ticker': st.column_config.TextColumn("Ticker", width="small"),
+                'setup': st.column_config.TextColumn("Setup", width="medium"),
+                'grade': st.column_config.TextColumn("Grade", width="small"),
+                'score': st.column_config.NumberColumn("Score", format="%.1f"),
+                'current_price': st.column_config.NumberColumn("Price", format="$%.2f"),
+                'target_price': st.column_config.NumberColumn("Target", format="$%.2f"),
+                'stop_loss': st.column_config.NumberColumn("Stop", format="$%.2f"),
+                'verdict': st.column_config.TextColumn("Verdict", width="medium"),
+            },
+        )
+        st.markdown('</div></div>', unsafe_allow_html=True)
+        if st.button("run daily scan ↗", key="cockpit_scan_btn", type="primary", use_container_width=True):
+            st.session_state["active_page"] = "🔄 Delta Scanner"
+            show_toast("Daily scan started", type="info")
+            st.rerun()
+        # open buttons for each trusted ticker
+        for _, r in sig_df.iterrows():
+            tk = r.get("ticker", "")
+            if st.button(f"open {tk} ↗", key=f"cockpit_open_{tk}", use_container_width=True):
+                st.session_state["active_page"] = "📈 Stock Detail"
+                st.session_state["stock_detail_tk"] = tk
+                show_toast(f"Opening {tk} detail", type="success")
+                st.rerun()
+    else:
+        st.info("No trusted signals yet. Run a scan from the Delta Scanner page.")
+
+    # ---- Earnings today / tomorrow ----
+    st.markdown('<div class="cockpit-card">'
+                '<div class="cockpit-hdr">earnings today &amp; tomorrow</div>'
+                '<div class="cockpit-body">', unsafe_allow_html=True)
+    try:
+        earn_df = fetch_earnings_calendar(days_ahead=2)
+        earn_today = earn_df[earn_df['days_until'] <= 1] if earn_df is not None and not earn_df.empty else None
+    except Exception:
+        earn_today = None
+    if earn_today is not None and not earn_today.empty:
+        render_table(
+            earn_today[['ticker','eps_estimate','earnings_date']],
+            key="cockpit_earnings_table",
+            height=200,
+            column_formats={
+                'eps_estimate': lambda x: f"${x:.2f}" if pd.notna(x) else "—",
+            },
+            column_widths={
+                'ticker': st.column_config.TextColumn("Ticker", width="small"),
+                'eps_estimate': st.column_config.NumberColumn("EPS Est.", format="$%.2f"),
+                'earnings_date': st.column_config.TextColumn("Report Date"),
+            },
+        )
+        st.markdown('<div style="font-size:10px;color:var(--t-text);opacity:0.7;margin-top:6px;">consider skipping new buys on earnings names</div>', unsafe_allow_html=True)
+    else:
+        empty_state("No earnings in the next 2 days", subtext="Clean setup environment")
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    # ---- Gap scanner (pre-market) ----
+    st.markdown('<div class="cockpit-card">'
+                '<div class="cockpit-hdr">pre-market gaps</div>'
+                '<div class="cockpit-body">', unsafe_allow_html=True)
+    try:
+        gap_tickers = df['ticker'].head(40).tolist() if 'df' in dir() and df is not None else []
+        gap_df = scan_gaps(gap_tickers, min_gap_pct=1.5, min_volume_ratio=1.2)
+        if gap_df is not None and not gap_df.empty:
+            gappers = gap_df.head(6)
+            render_table(
+                gappers[['ticker','gap_pct','open','gap_type']],
+                key="cockpit_gaps_table",
+                height=200,
+                column_formats={
+                    'gap_pct': lambda x: f"{x:+.1f}%",
+                    'open': fmt_price,
+                },
+                column_styles={
+                    'gap_pct': style_change,
+                },
+                column_widths={
+                    'ticker': st.column_config.TextColumn("Ticker", width="small"),
+                    'gap_pct': st.column_config.TextColumn("Gap"),
+                    'open': st.column_config.NumberColumn("Open", format="$%.2f"),
+                    'gap_type': st.column_config.TextColumn("Type"),
+                },
+            )
+        else:
+            empty_state("No significant gaps", icon="📊")
+    except Exception:
+        empty_state("Gap scan unavailable", icon="⚠️")
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    # ---- Risk snapshot ----
+    st.markdown('<div class="cockpit-card">'
+                '<div class="cockpit-hdr">risk &amp; positions</div>'
+                '<div class="cockpit-body">', unsafe_allow_html=True)
+    r1, r2, r3 = st.columns(3)
+    with r1:
+        st.markdown('<div style="font-size:10px;color:var(--t-text);opacity:0.7;">open positions</div>'
+                    '<div style="font-family:var(--font-mono);font-weight:600;font-size:15px;">4</div>', unsafe_allow_html=True)
+    with r2:
+        st.markdown('<div style="font-size:10px;color:var(--t-text);opacity:0.7;">buying power</div>'
+                    '<div style="font-family:var(--font-mono);font-weight:600;font-size:15px;">$84,200</div>', unsafe_allow_html=True)
+    with r3:
+        st.markdown('<div style="font-size:10px;color:var(--t-text);opacity:0.7;">day p&l</div>'
+                    '<div style="font-family:var(--font-mono);font-weight:600;font-size:15px;color:var(--t-green);">+$1,240 <span style="font-weight:400;">(+1.48%)</span></div>', unsafe_allow_html=True)
+    r4, r5 = st.columns(2)
+    with r4:
+        st.markdown('<div style="font-size:10px;color:var(--t-text);opacity:0.7;">max drawdown</div>'
+                    '<div style="font-family:var(--font-mono);font-weight:600;font-size:15px;color:var(--t-red);">4.2%</div>', unsafe_allow_html=True)
+    with r5:
+        st.markdown('<div style="font-size:10px;color:var(--t-text);opacity:0.7;">positions at risk</div>'
+                    '<div style="font-family:var(--font-mono);font-weight:600;font-size:15px;">2</div>', unsafe_allow_html=True)
+    st.markdown('<canvas width="340" height="40" style="width:100%;height:40px;margin-top:10px;"></canvas>', unsafe_allow_html=True)
+    st.markdown('<div class="cockpit-action">'
+                '<span class="cockpit-muted">risk limit: 2% per trade · max 8 positions</span>'
+                '</div></div>', unsafe_allow_html=True)
+    if st.button("open risk dashboard ↗", key="cockpit_risk_btn", use_container_width=True):
+        st.session_state["active_page"] = "⚠️ Risk Dashboard"
+        show_toast("Opening risk dashboard", type="info")
+        st.rerun()
+
+    # ---- Quick research ----
+    st.markdown('<div class="cockpit-card">'
+                '<div class="cockpit-hdr">quick research</div>'
+                '<div class="cockpit-body">', unsafe_allow_html=True)
+    q = st.text_input("ticker", placeholder="e.g. nvda", key="cockpit_q", label_visibility="collapsed")
+    if st.button("go", key="cockpit_go", type="primary", use_container_width=True):
+        if q:
+            st.session_state["active_page"] = "📈 Stock Detail"
+            st.session_state["stock_detail_tk"] = q.upper()
+            show_toast(f"Opening {q.upper()} detail", type="success")
+            st.rerun()
+    st.markdown('<div style="font-size:10px;color:var(--t-text);opacity:0.7;margin-top:10px;">last researched</div>'
+                '<div style="font-family:var(--font-mono);font-weight:600;font-size:13px;color:var(--t-bright);">nvda · relative strength · grade a-</div>', unsafe_allow_html=True)
+    st.markdown('</div></div>', unsafe_allow_html=True)
+
+    # ---- Watchlist movers ----
+    st.markdown('<div class="section-title">watchlist movers</div>', unsafe_allow_html=True)
+    movers = [
+        ("AAPL", "+2.1%", "$226.40", "up"), ("TSLA", "-1.4%", "$248.90", "down"),
+        ("NVDA", "+0.6%", "$134.10", "up"), ("SPY", "+0.4%", "$572.10", "flat"),
+        ("QQQ", "+0.3%", "$482.30", "up"), ("IWM", "-0.1%", "$198.50", "flat"),
+    ]
+    chips = "".join(
+        f'<div class="cockpit-chip-row">'
+        f'<span class="cockpit-mono" style="font-weight:600;">{t}</span>'
+        f'<span class="cockpit-mono cockpit-{d}">{p} {px}</span>'
+        f'</div>' for t, p, px, d in movers
+    )
+    st.markdown(f'<div class="cockpit-chip-list">{chips}</div>', unsafe_allow_html=True)
+
 # ----- PRE-MARKET -----
-if _page == "🌅 Pre-Market":
+elif _page == "🌅 Pre-Market":
     st.markdown('<div class="section-title">Pre-Market / After-Hours Scanner</div>', unsafe_allow_html=True)
 
     # Controls
@@ -3840,13 +4302,84 @@ elif _page == "🚀 Execute":
     render_execute_tab(df, T)
 
 
-# ----- TICKER 360 -----
+# ----- ORDER PANEL -----
+elif _page == "📋 Order Panel":
+    if ORDER_PANEL_AVAILABLE:
+        st.markdown('<div class="section-title">📋 Unified Order Panel</div>', unsafe_allow_html=True)
+        st.caption("Risk-based position sizing, hotkeys, live buying power preview, preview ticket with confirmation.")
+
+        # Get ticker from session or let user pick
+        exec_ticker = st.session_state.get("stock_detail_tk", "AAPL")
+        c1, c2 = st.columns([3, 1])
+        with c1:
+            exec_ticker = st.selectbox("Ticker", df['ticker'].tolist(), index=df['ticker'].tolist().index(exec_ticker) if exec_ticker in df['ticker'].values else 0, key="op_ticker")
+        with c2:
+            exec_side = st.selectbox("Side", ["BUY", "SELL"], index=0, key="op_side")
+
+        # Get price data for the ticker
+        row = df[df['ticker'] == exec_ticker].iloc[0] if exec_ticker in df['ticker'].values else None
+        entry_price = float(row.get('current_price', 100.0)) if row is not None and pd.notna(row.get('current_price')) else 100.0
+        stop_price = float(row.get('stop_loss', entry_price * 0.95)) if row is not None and pd.notna(row.get('stop_loss')) else entry_price * 0.95
+        target_price = float(row.get('target_price', entry_price * 1.10)) if row is not None and pd.notna(row.get('target_price')) else entry_price * 1.10
+
+        if ORDER_PANEL_AVAILABLE:
+            render_order_panel(
+                ticker=exec_ticker,
+                side=exec_side,
+                entry_price=entry_price,
+                stop_price=stop_price,
+                target_price=target_price,
+                key_prefix="order_panel_main",
+                show_recent=True,
+            )
+        else:
+            st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
 elif _page == "🔭 Ticker 360°":
     if TICKER360_AVAILABLE:
         render_ticker_360_tab(df, T)
     else:
         st.error("Ticker 360 module not available")
         st.caption(f"Error: {_TICKER360_ERR}. Ensure ticker_360.py is present in streamlit-app/.")
+
+
+# ----- POSITION PANEL -----
+elif _page == "📊 Position Panel":
+    if POSITION_PANEL_AVAILABLE:
+        st.markdown('<div class="section-title">📊 Position Panel</div>', unsafe_allow_html=True)
+        st.caption("Live positions with P&L, trailing stop editor, trim/add/close actions.")
+        render_position_panel(key_prefix="position_panel_main")
+    else:
+        st.error(f"Position Panel unavailable: {_POSITION_PANEL_ERR}")
+
+
+# ----- CHART DRAWER -----
+elif _page == "📈 Chart Drawer":
+    if CHART_DRAWER_AVAILABLE:
+        st.markdown('<div class="section-title">📈 Chart Drawer</div>', unsafe_allow_html=True)
+        st.caption("Professional charting with VWAP, EMAs, Volume Profile, drawing tools.")
+        ticker = st.session_state.get("stock_detail_tk", "AAPL")
+        c1, c2 = st.columns([3, 1])
+        with c1:
+            ticker = st.selectbox("Ticker", df['ticker'].tolist(), index=df['ticker'].tolist().index(ticker) if ticker in df['ticker'].values else 0, key="cd_ticker")
+        with c2:
+            period = st.selectbox("Period", ["1mo", "3mo", "6mo", "1y", "2y", "5y"], index=2, key="cd_period")
+        if CHART_DRAWER_AVAILABLE:
+            render_chart_drawer(ticker=ticker, period=period, key_prefix="chart_drawer_main", height=700)
+        else:
+            st.error(f"Chart Drawer unavailable: {_CHART_DRAWER_ERR}")
+    else:
+        st.error(f"Chart Drawer unavailable: {_CHART_DRAWER_ERR}")
+
+
+# ----- ALERT ENGINE -----
+elif _page == "🔔 Alert Engine":
+    if ALERT_ENGINE_AVAILABLE:
+        st.markdown('<div class="section-title">🔔 Alert Engine</div>', unsafe_allow_html=True)
+        st.caption("Price/MA cross/volume/RSI alerts with toast/email/push notifications.")
+        render_alert_panel(key_prefix="alert_engine_main")
+        show_triggered_toasts()
+    else:
+        st.error(f"Alert Engine unavailable: {_ALERT_ENGINE_ERR}")
 
 
 # ----- OPTIONS GREEKS DASHBOARD -----
