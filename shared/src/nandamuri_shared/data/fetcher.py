@@ -18,6 +18,8 @@ import pandas as pd
 import requests
 import yfinance as yf
 
+from .retry_utils import backoff_fetch
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -79,10 +81,7 @@ def _polygon_request(url: str, params: dict) -> Optional[dict]:
     params = dict(params)
     params['apiKey'] = POLYGON_API_KEY
     try:
-        resp = requests.get(url, params=params, timeout=30)
-        if resp.status_code == 429:
-            logger.warning('Polygon rate limited (429)')
-            return None
+        resp = backoff_fetch(requests.get, url, params=params, timeout=30)
         resp.raise_for_status()
         return resp.json()
     except Exception as e:
@@ -97,10 +96,7 @@ def _fmp_request(url: str, params: dict) -> Optional[dict]:
     params = dict(params)
     params['apikey'] = FMP_API_KEY
     try:
-        resp = requests.get(url, params=params, timeout=30)
-        if resp.status_code == 429:
-            logger.warning('FMP rate limited (429)')
-            return None
+        resp = backoff_fetch(requests.get, url, params=params, timeout=30)
         resp.raise_for_status()
         return resp.json()
     except Exception as e:
@@ -302,9 +298,9 @@ class YahooFinanceFetcher:
 
         if stock is not None:
             try:
-                hist = stock.history(period=period, interval=interval)
+                hist = backoff_fetch(stock.history, period=period, interval=interval)
 
-                if not hist.empty:
+                if hist is not None and not hist.empty:
                     hist.columns = [col.capitalize() for col in hist.columns]
 
                     if not isinstance(hist.index, pd.DatetimeIndex):
