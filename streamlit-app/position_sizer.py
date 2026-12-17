@@ -193,6 +193,7 @@ def render_position_sizer_tab(main_df: Optional[pd.DataFrame] = None, T: Optiona
         regime = st.selectbox("Market Regime", ["Risk-On", "Neutral", "Risk-Off", "High Risk"],
                               index=1, key="ps_regime")
 
+    default_tickers = ticker or "AAPL"
     # Method-specific params
     if method == "Fixed Fractional":
         c1, c2, c3 = st.columns(3)

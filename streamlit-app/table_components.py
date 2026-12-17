@@ -1,4 +1,5 @@
 """
+<<<<<<< HEAD
 Shared UI components for the stock screener dashboard.
 Provides consistent tables, empty states, and loading skeletons.
 """
@@ -269,3 +270,46 @@ def toast(message: str, *, type: str = "info", duration: int = 3000) -> None:
 def show_toast(message: str, type: str = "info", duration: int = 3000) -> None:
     """Alias for toast() — more intuitive name for Streamlit users."""
     toast(message, type=type, duration=duration)
+=======
+Shared Table Components — common formatting and UI utilities for tables.
+Used by Order Panel, Position Panel, and other trading panels.
+"""
+
+import streamlit as st
+from typing import Optional, Union
+
+
+def fmt_price(x: Optional[Union[float, int]]) -> str:
+    """Format a price value."""
+    if x is None:
+        return "—"
+    try:
+        return f"${float(x):,.2f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def fmt_pct(x: Optional[Union[float, int]]) -> str:
+    """Format a percentage value."""
+    if x is None:
+        return "—"
+    try:
+        return f"{float(x):+.2f}%"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def fmt_int(x: Optional[Union[float, int]]) -> str:
+    """Format an integer value."""
+    if x is None:
+        return "—"
+    try:
+        return f"{int(x):,}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def show_toast(message: str, icon: str = "✅") -> None:
+    """Show a toast notification."""
+    st.toast(message, icon=icon)
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3

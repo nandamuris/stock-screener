@@ -125,7 +125,11 @@ class OrderPanel:
         risk_pct = self._safe_float(risk_pct, 0.01)
         max_position_pct = self._safe_float(max_position_pct, 0.20)
 
+<<<<<<< HEAD
         logger.info(f"DEBUG calc_shares: entry={entry_price} stop={stop_price} risk_pct={risk_pct} max_pos={max_position_pct}")
+=======
+        logger.info(f"DEBUG calc_shares: entry={entry_price} stop={stop_price} risk_pct={risk_pct}")
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
         portfolio_value = self._safe_float(self.portfolio_value, 100000.0)
         logger.info(f"DEBUG calc_shares2: portfolio_value={portfolio_value}")
@@ -155,7 +159,11 @@ class OrderPanel:
         logger.info(f"DEBUG calc_shares8: max_shares_by_bp={max_shares_by_bp}")
 
         result = min(shares_by_risk, max_shares_by_position, max_shares_by_bp)
+<<<<<<< HEAD
         logger.info(f"DEBUG calc_shares9: result={result}")
+=======
+        logger.info(f"DEBUG calc_shares8: result={result}")
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         return result
 
     def build_ticket(
@@ -336,6 +344,7 @@ def render_order_panel(
 
     # Build ticket
     try:
+<<<<<<< HEAD
         # Extra defensive: ensure all values are valid floats before any math
         def _f(v, default=0.0):
             try:
@@ -355,6 +364,12 @@ def render_order_panel(
 
         logger.info(f"DEBUG2: entry={entry} stop={stop} target={target} rp={rp}")
 
+=======
+        rp = _f(risk_val, 1.0)
+        entry = _f(entry, 100.0)
+        stop = _f(stop, _f(entry, 100.0) * 0.95)
+        target = _f(target, _f(entry, 100.0) * 1.10)
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         ticket = panel.build_ticket(
             ticker=ticker,
             side=side,

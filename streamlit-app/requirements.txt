@@ -12,5 +12,10 @@ psycopg[binary]>=3.1
 streamlit-aggrid>=0.3.4
 scipy>=1.10
 pytz>=2023.3
+<<<<<<< HEAD
 greenlet>=2.0
 alpaca-py>=0.38
+=======
+greenlet>=2.0alpaca-py>=0.20
+alpaca-py>=0.20
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3

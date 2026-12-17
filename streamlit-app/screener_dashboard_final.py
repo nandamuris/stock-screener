@@ -102,6 +102,81 @@ try:
 except Exception as _e:
     LAYOUT_AVAILABLE = False
     _LAYOUT_ERR = str(_e)
+
+# New Tier 2 Trading Tools
+try:
+    from order_panel import render_order_panel, OrderPanel
+    ORDER_PANEL_AVAILABLE = True
+except Exception as _e:
+    ORDER_PANEL_AVAILABLE = False
+    _ORDER_PANEL_ERR = str(_e)
+
+try:
+    from position_sizer import render_position_sizer_tab
+    POSITION_PANEL_AVAILABLE = True
+except Exception as _e:
+    POSITION_PANEL_AVAILABLE = False
+    _POSITION_PANEL_ERR = str(_e)
+
+try:
+    from chart_drawer import render_chart_drawer, render_quick_chart, build_multi_timeframe_chart
+    CHART_DRAWER_AVAILABLE = True
+except Exception as _e:
+    CHART_DRAWER_AVAILABLE = False
+    _CHART_DRAWER_ERR = str(_e)
+
+try:
+    from dom_panel import render_dom_panel, DOMPanel
+    DOM_PANEL_AVAILABLE = True
+except Exception as _e:
+    DOM_PANEL_AVAILABLE = False
+    _DOM_PANEL_ERR = str(_e)
+
+try:
+    from tape_panel import render_tape_panel, TapePanel
+    TAPE_PANEL_AVAILABLE = True
+except Exception as _e:
+    TAPE_PANEL_AVAILABLE = False
+    _TAPE_PANEL_ERR = str(_e)
+
+try:
+    from ticker_link import get_ticker_link, render_ticker_header, render_ticker_selector, render_watchlist_manager
+    TICKER_LINK_AVAILABLE = True
+except Exception as _e:
+    TICKER_LINK_AVAILABLE = False
+    _TICKER_LINK_ERR = str(_e)
+
+WORKSPACE_AVAILABLE = False
+_WORKSPACE_ERR = "Workspace module removed"
+
+try:
+    from linked_charts import render_linked_charts, render_compact_linked_charts
+    LINKED_CHARTS_AVAILABLE = True
+except Exception as _e:
+    LINKED_CHARTS_AVAILABLE = False
+    _LINKED_CHARTS_ERR = str(_e)
+
+try:
+    from theme_presets import get_theme_manager, render_theme_selector, render_theme_customizer, get_current_theme_css
+    THEME_PRESETS_AVAILABLE = True
+except Exception as _e:
+    THEME_PRESETS_AVAILABLE = False
+    _THEME_PRESETS_ERR = str(_e)
+
+
+try:
+    from dom_panel import render_dom_panel
+    DOM_PANEL_AVAILABLE = True
+except Exception as _e:
+    DOM_PANEL_AVAILABLE = False
+    _DOM_PANEL_ERR = str(_e)
+
+try:
+    from tape_panel import render_tape_panel
+    TAPE_PANEL_AVAILABLE = True
+except Exception as _e:
+    TAPE_PANEL_AVAILABLE = False
+    _TAPE_PANEL_ERR = str(_e)
 # Advanced Screener - robust import with absolute path
 _ADV_SCREENER_PATH = Path(__file__).parent / "advanced_screener.py"
 try:
@@ -604,6 +679,7 @@ footer {{visibility:hidden;}}
 ::-webkit-scrollbar-track {{ background:var(--t-bg); }}
 ::-webkit-scrollbar-thumb {{ background:var(--t-header); border-radius:3px; }}
 </style>
+<<<<<<< HEAD
 
 <script>
 // Keyboard Shortcuts for Market Terminal
@@ -678,6 +754,10 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 </script>
+=======
+"""
+st.markdown(get_current_theme_css() if THEME_PRESETS_AVAILABLE else get_css(T), unsafe_allow_html=True)
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
 
 # ============================================================
@@ -1966,7 +2046,11 @@ with st.sidebar:
     new_theme = st.radio("Theme", options=["dark","light"], format_func=lambda x: THEMES[x]['name'],
                          index=0 if st.session_state.theme=="dark" else 1, horizontal=True, key="theme_sel")
     if new_theme != st.session_state.theme:
-        st.session_state.theme = new_theme; st.rerun()
+        st.session_state.theme = new_theme
+        # Sync with theme_preset so CSS picks it up
+        preset = "terminal_dark" if new_theme == "dark" else "terminal_light"
+        st.session_state['theme_preset'] = preset
+        st.rerun()
     st.markdown("---")
 
     # LIVE MODE
@@ -2016,13 +2100,19 @@ with st.sidebar:
     if mtimes['json']: st.caption(f"JSON: {mtimes['json'].strftime('%b %d, %H:%M')}")
 
 
+    # Command palette in sidebar
+    if PALETTE_AVAILABLE:
+        st.markdown("---")
+        st.checkbox("⌘ Command Palette", value=st.session_state.get("show_palette", False), key="show_palette_sidebar",
+                   help="Open command palette (⌘K / Ctrl+K)")
+
     st.markdown("---")
     st.markdown('<div style="font-size:0.78rem;font-weight:700;margin:0.1rem 0 0.05rem;">Navigation</div>', unsafe_allow_html=True)
     # To add a page: add its label here AND add an `elif _page == "<label>":` block in PAGE CONTENT below.
     _nav_groups = [
-        ("Main", ["🏠 Cockpit", "🌅 Pre-Market", "📋 Watchlist", "🔍 Compare", "📊 Analytics"]),
+        ("Main", ["🏠 Cockpit", "🌅 Pre-Market", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
         ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality", "🔬 Advanced Screener"]),
-        ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal", "🔔 Alerts", "📄 Paper Trading"]),
+        ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "🔔 Alerts", "📄 Paper Trading"]),
         ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
         ("Charts", ["📈 Chart Drawer"]),
         ("Alerts", ["🔔 Alert Engine"]),
@@ -2032,13 +2122,23 @@ with st.sidebar:
         ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("Performance", ["📊 Strategy Attribution"]),
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-        ("Execution", ["[OK] Trusted Signals", "🚀 Execute", "📋 Order Panel", "📊 Position Panel"]),
+<<<<<<< HEAD
+        ("Execution", ["[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Position Panel"]),
+=======
+        ("Execution", ["✅ Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Position Panel"]),
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         ("Research", ["🔭 Ticker 360°"]),
         ("Options", ["🎯 Options Greeks Dashboard"]),
+        ("Charts", ["📈 Chart Drawer", "🔗 Linked Charts"]),
+        ("Alerts", ["🔔 Alert Engine"]),
         ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
         ("Backtest", ["🔬 Walk-Forward Backtest"]),
         ("Risk", ["🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
+<<<<<<< HEAD
         ("Data", ["[REFRESH] Delta Scanner"]),
+=======
+        ("Data", ["🔄 Delta Scanner", "📊 DOM Panel", "[LIST] Time & Sales"]),
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -2050,6 +2150,7 @@ with st.sidebar:
                       type="primary" if st.session_state["active_page"] == _pg else "secondary",
                       on_click=lambda p=_pg: st.session_state.__setitem__("active_page", p))
     _page = st.session_state["active_page"]
+<<<<<<< HEAD
     # Command palette (sidebar toggle; overlay renders in main area below)
     if PALETTE_AVAILABLE:
         st.caption("[CMD]K — Command Palette")
@@ -2145,6 +2246,8 @@ if tape_data:
         }}
     </style>
     """, unsafe_allow_html=True)
+=======
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
 
 # ============================================================
@@ -2186,6 +2289,116 @@ with hc[3]:
     # Sentiment ratio
     bull_pct = buys / (buys + sells + 1) * 100
     health_bar("Bullish Ratio", int(bull_pct), "Bearish", int(100-bull_pct), c1=T['green'], c2=T['red'])
+
+
+# ============================================================
+# HEADER BAR: Ticker Display + Command Palette
+# ============================================================
+header_cols = st.columns([3, 2, 2])
+
+with header_cols[0]:
+    # Active ticker display (linked)
+    if TICKER_LINK_AVAILABLE:
+        link = get_ticker_link()
+        snap = link.snapshot
+        color = T['green'] if snap.change_pct >= 0 else T['red']
+        st.markdown(f"""
+        <div style="display:flex;align-items:center;gap:12px;padding:4px 8px;
+                    background:var(--t-card);border:0.5px solid var(--t-border);border-radius:8px;">
+            <span style="font-family:var(--font-mono);font-weight:700;font-size:14px;color:var(--t-bright);">
+                {link.ticker}
+            </span>
+            <span style="font-family:var(--font-mono);font-weight:600;font-size:13px;color:{color};">
+                {snap.price:,.2f} <span style="font-size:0.85rem;">({snap.change_pct:+.2f}%)</span>
+            </span>
+        </div>
+        """, unsafe_allow_html=True)
+
+# Divider
+st.markdown('<hr style="margin:0.5rem 0;border-color:var(--t-border);">', unsafe_allow_html=True)
+
+
+# ============================================================
+# MARKET REGIME BANNER (top of page)
+# ============================================================
+# SPY vs 200 SMA, advance/decline, breadth %
+try:
+    spy = yf.Ticker("SPY")
+    spy_hist = spy.history(period="1y")
+    if not spy_hist.empty and len(spy_hist) > 200:
+        spy_price = float(spy_hist['Close'].iloc[-1])
+        spy_sma200 = float(spy_hist['Close'].rolling(200).mean().iloc[-1])
+        spy_above = spy_price > spy_sma200
+        spy_pct = ((spy_price - spy_sma200) / spy_sma200) * 100
+    else:
+        spy_price = spy_sma200 = 0
+        spy_above = False
+        spy_pct = 0
+except Exception:
+    spy_price = spy_sma200 = 0
+    spy_above = False
+    spy_pct = 0
+
+# Advance/Decline from screener data
+if 'price_vs_sma50_pct' in df.columns:
+    adv = int((df['price_vs_sma50_pct'] > 0).sum())
+    dec = int((df['price_vs_sma50_pct'] <= 0).sum())
+    total_ad = adv + dec
+    breadth_pct = (adv / total_ad * 100) if total_ad > 0 else 50
+else:
+    adv = dec = breadth_pct = 0
+
+# Regime classification
+if spy_above and breadth_pct >= 55:
+    regime = "Risk-On"
+    regime_color = T['green']
+    regime_icon = "🟢"
+elif spy_above and breadth_pct >= 45:
+    regime = "Caution"
+    regime_color = T['yellow']
+    regime_icon = "🟡"
+else:
+    regime = "Risk-Off"
+    regime_color = T['red']
+    regime_icon = "🔴"
+
+# Render banner
+st.markdown(f"""
+<div style="background:linear-gradient(90deg,var(--t-card),var(--t-header));
+            border:1px solid var(--t-border);
+            border-left:4px solid {regime_color};
+            border-radius:8px;
+            padding:12px 16px;
+            margin-bottom:16px;
+            display:flex;align-items:center;justify-content:space-between;gap:16px;
+            flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:1.5rem;">{regime_icon}</span>
+        <div>
+            <div style="font-size:1.1rem;font-weight:700;color:{regime_color};font-family:var(--font-mono);">
+                {regime}
+            </div>
+            <div style="font-size:0.75rem;color:var(--t-text);opacity:0.8;">
+                SPY: ${spy_price:,.2f} vs SMA200: ${spy_sma200:,.2f} ({spy_pct:+.2f}%)
+            </div>
+        </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:24px;font-size:0.85rem;font-family:var(--font-mono);">
+        <div style="display:flex;align-items:center;gap:6px;">
+            <span style="color:{T['green']};font-weight:600;">▲ {adv}</span>
+            <span style="color:var(--t-text);opacity:0.6;">Advancing</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+            <span style="color:{T['red']};font-weight:600;">▼ {dec}</span>
+            <span style="color:var(--t-text);opacity:0.6;">Declining</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+            <span style="color:{regime_color};font-weight:600;">{breadth_pct:.1f}%</span>
+            <span style="color:var(--t-text);opacity:0.6;">Breadth</span>
+        </div>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
 
 # ============================================================
@@ -2403,13 +2616,14 @@ if PALETTE_AVAILABLE:
     except Exception as _pe:
         st.warning(f"Command palette error: {_pe}")
 
+<<<<<<< HEAD
 # Global keyboard shortcuts (Cmd+1-9 for tabs, ? for help, Enter for actions)
 st.markdown("""
 <script>
 const KEY_MAP = {
     '1': '🏠 Cockpit',
     '2': '🌅 Pre-Market',
-    '3': '📋 Watchlist',
+    '3': '[LIST] Watchlist',
     '4': '🔍 Compare',
     '5': '📊 Analytics',
     '6': '💼 Portfolio',
@@ -2686,6 +2900,140 @@ if _page == "🏠 Cockpit":
         f'</div>' for t, p, px, d in movers
     )
     st.markdown(f'<div class="cockpit-chip-list">{chips}</div>', unsafe_allow_html=True)
+=======
+# ----- COCKPIT (Home) -----
+if _page == "🏠 Cockpit":
+    st.markdown('<div class="section-title">🏠 Cockpit — Command Center</div>', unsafe_allow_html=True)
+    st.caption("Regime, trusted signals, earnings, gaps, risk snapshot, and quick research at a glance.")
+
+    # Connection status bar
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        st.markdown(f"""
+        <div style="display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--t-card);border:0.5px solid var(--t-border);border-radius:4px;">
+            <span style="width:8px;height:8px;background:var(--t-green);border-radius:50%;"></span>
+            <span style="font-size:0.75rem;font-family:var(--font-mono);">DB Connected</span>
+        </div>
+        """, unsafe_allow_html=True)
+    with c2:
+        st.markdown(f"""
+        <div style="display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--t-card);border:0.5px solid var(--t-border);border-radius:4px;">
+            <span style="width:8px;height:8px;background:var(--t-green);border-radius:50%;"></span>
+            <span style="font-size:0.75rem;font-family:var(--font-mono);">Alpaca Connected</span>
+        </div>
+        """, unsafe_allow_html=True)
+    with c3:
+        st.markdown(f"""
+        <div style="display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--t-card);border:0.5px solid var(--t-border);border-radius:4px;">
+            <span style="width:8px;height:8px;background:var(--t-green);border-radius:50%;"></span>
+            <span style="font-size:0.75rem;font-family:var(--font-mono);">Polygon Connected</span>
+        </div>
+        """, unsafe_allow_html=True)
+    with c4:
+        st.markdown(f"""
+        <div style="display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--t-card);border:0.5px solid var(--t-border);border-radius:4px;">
+            <span style="width:8px;height:8px;background:var(--t-green);border-radius:50%;"></span>
+            <span style="font-size:0.75rem;font-family:var(--font-mono);">FMP Connected</span>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("---")
+
+    # Top metrics row
+    m1, m2, m3, m4 = st.columns(4)
+    with m1:
+        buys = int((df['signal']=='🟢 BUY').sum()) if 'signal' in df.columns else 0
+        st.metric("Buy Signals", buys)
+    with m2:
+        sells = int((df['signal']=='🔴 SELL').sum()) if 'signal' in df.columns else 0
+        st.metric("Sell Signals", sells)
+    with m3:
+        total = len(df)
+        st.metric("Universe", total)
+    with m4:
+        adv = int((df['price_vs_sma50_pct'] > 0).sum()) if 'price_vs_sma50_pct' in df.columns else 0
+        st.metric("Advancing", adv)
+
+    st.markdown("---")
+
+    # Regime banner + signals side by side
+    col1, col2 = st.columns([2, 3])
+
+    with col1:
+        st.markdown("### 📊 Market Regime")
+        try:
+            regime = analyze_macro_regime()
+            if regime:
+                st.info(f"**{regime.get('regime', 'Unknown')}** — {regime.get('description', '')}")
+            else:
+                st.warning("Regime data unavailable")
+        except Exception:
+            st.warning("Regime data unavailable")
+
+    with col2:
+        st.markdown("### 🎯 Trusted Signals")
+        sig_df = df[df['signal'].isin(['🟢 BUY', '🔴 SELL'])].head(10) if 'signal' in df.columns else df.head(10)
+        if not sig_df.empty:
+            st.dataframe(
+                sig_df[['ticker', 'signal', 'buy_score']].copy() if 'buy_score' in sig_df.columns else sig_df[['ticker', 'signal']].copy(),
+                use_container_width=True,
+                hide_index=True,
+                height=300,
+            )
+        else:
+            st.info("No active signals")
+
+    st.markdown("---")
+
+    # Earnings & Gaps
+    ec1, ec2 = st.columns(2)
+    with ec1:
+        st.markdown("### 📅 Earnings This Week")
+        econ_events = get_economic_calendar()
+        for ev in econ_events[:5]:
+            badge_color = T['red'] if ev['impact'] == 'High' else (T['yellow'] if ev['impact'] == 'Medium' else T['blue'])
+            st.markdown(f"""
+            <div style="padding:4px 8px;background:var(--t-card);border:0.5px solid var(--t-border);border-left:3px solid {badge_color};margin-bottom:4px;border-radius:4px;">
+                <div style="font-size:0.75rem;font-weight:600;">{ev['event']}</div>
+                <div style="font-size:0.65rem;color:{badge_color};">{ev['date']} {ev['time']} ET — {ev['impact']} impact</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with ec2:
+        st.markdown("### 📈 Top Gaps")
+        try:
+            watchlist_tickers = df['ticker'].head(20).tolist() if 'ticker' in df.columns else []
+            pm_data = fetch_premarket_data(watchlist_tickers)
+            if not pm_data.empty:
+                top_gaps = pm_data.nlargest(5, 'gap_pct')[['ticker', 'gap_pct', 'price']]
+                top_gaps['gap_pct'] = top_gaps['gap_pct'].apply(lambda x: f"{x:+.2f}%")
+                top_gaps['price'] = top_gaps['price'].apply(fmt_price)
+                st.dataframe(top_gaps, use_container_width=True, hide_index=True, height=250)
+            else:
+                st.info("No gap data")
+        except Exception:
+            st.info("No gap data")
+
+    st.markdown("---")
+    st.markdown("### [LIVE] Quick Actions")
+    q1, q2, q3, q4, q5 = st.columns(5)
+    with q1:
+        if st.button("🔄 Refresh Data", use_container_width=True, key="cockpit_refresh"):
+            st.cache_data.clear(); st.rerun()
+    with q2:
+        if st.button("📊 Chart Drawer", use_container_width=True, key="cockpit_chart"):
+            st.session_state["active_page"] = "📈 Chart Drawer"; st.rerun()
+    with q3:
+        if st.button("🔗 Linked Charts", use_container_width=True, key="cockpit_linked"):
+            st.session_state["active_page"] = "🔗 Linked Charts"; st.rerun()
+    with q4:
+        if st.button("[LIST] Watchlist", use_container_width=True, key="cockpit_watchlist"):
+            st.session_state["active_page"] = "[LIST] Watchlist"; st.rerun()
+    with q5:
+        if st.button("[WARN]️ Risk Dashboard", use_container_width=True, key="cockpit_risk"):
+            st.session_state["active_page"] = "[WARN]️ Risk Dashboard"; st.rerun()
+
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
 # ----- PRE-MARKET -----
 elif _page == "🌅 Pre-Market":
@@ -2769,7 +3117,7 @@ elif _page == "🌅 Pre-Market":
             </div>""", unsafe_allow_html=True)
 
 # ----- WATCHLIST (Main Dashboard) -----
-elif _page == "📋 Watchlist":
+elif _page == "[LIST] Watchlist":
     # --- TOP: MARKET SIGNALS TABLES ---
     st.markdown('<div class="section-title">Top Buy Signals (Institutional Grade)</div>', unsafe_allow_html=True)
     tb = df[df['signal']=='[GREEN] BUY'].sort_values('buy_score', ascending=False).head(16)
@@ -4245,7 +4593,7 @@ elif _page == "📁 Watchlists":
         st.info("Click a watchlist group button above to load filtered results.")
 
 # ----- TRADE PLAN -----
-elif _page == "📋 Trade Plan":
+elif _page == "[LIST] Trade Plan":
     st.markdown('<div class="section-title">Trade Plan Builder</div>', unsafe_allow_html=True)
     st.caption("Structure your trade before entry. Copy the output to your broker or journal.")
 
@@ -4294,7 +4642,7 @@ elif _page == "📋 Trade Plan":
         tp_invalidation = st.text_area("Invalidation Condition", height=80, key="tp_inv")
 
         st.markdown("---")
-        if st.button("📋 Generate Trade Plan", type="primary", use_container_width=True, key="tp_gen"):
+        if st.button("[LIST] Generate Trade Plan", type="primary", use_container_width=True, key="tp_gen"):
             plan = f"""
 TRADE PLAN — {tp_ticker} ({tp_dir})
 ==========================================
@@ -4369,15 +4717,15 @@ elif _page == "[OK] Trusted Signals":
 
 
 # ----- EXECUTE (One-Click Broker) -----
-elif _page == "🚀 Execute":
+elif _page == "[ROCKET] Execute":
     from execute_tab import render_execute_tab as render_execute_tab
     render_execute_tab(df, T)
 
 
 # ----- ORDER PANEL -----
-elif _page == "📋 Order Panel":
+elif _page == "[LIST] Order Panel":
     if ORDER_PANEL_AVAILABLE:
-        st.markdown('<div class="section-title">📋 Unified Order Panel</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">[LIST] Unified Order Panel</div>', unsafe_allow_html=True)
         st.caption("Risk-based position sizing, hotkeys, live buying power preview, preview ticket with confirmation.")
 
         # Get ticker from session or let user pick
@@ -4390,9 +4738,15 @@ elif _page == "📋 Order Panel":
 
         # Get price data for the ticker
         row = df[df['ticker'] == exec_ticker].iloc[0] if exec_ticker in df['ticker'].values else None
+<<<<<<< HEAD
         entry_price = float(row.get('current_price', 100.0)) if row is not None and pd.notna(row.get('current_price')) else 100.0
         stop_price = float(row.get('stop_loss', entry_price * 0.95)) if row is not None and pd.notna(row.get('stop_loss')) else entry_price * 0.95
         target_price = float(row.get('target_price', entry_price * 1.10)) if row is not None and pd.notna(row.get('target_price')) else entry_price * 1.10
+=======
+        entry_price = row.get('current_price', 100.0) if row is not None else 100.0
+        stop_price = row.get('stop_loss', entry_price * 0.95) if row is not None else entry_price * 0.95
+        target_price = row.get('target_price', entry_price * 1.10) if row is not None else entry_price * 1.10
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
         if ORDER_PANEL_AVAILABLE:
             render_order_panel(
@@ -4406,6 +4760,90 @@ elif _page == "📋 Order Panel":
             )
         else:
             st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
+<<<<<<< HEAD
+=======
+    else:
+        st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
+
+
+# ----- POSITION PANEL -----
+elif _page == "📊 Position Panel":
+    if POSITION_PANEL_AVAILABLE:
+        st.markdown('<div class="section-title">📊 Position Sizer</div>', unsafe_allow_html=True)
+        st.caption("Risk-based position sizing (Kelly/ATR/Vol) with portfolio constraints.")
+        render_position_sizer_tab(df, T)
+    else:
+        st.error(f"Position Panel unavailable: {_POSITION_PANEL_ERR}")
+
+
+# ----- CHART DRAWER -----
+elif _page == "📈 Chart Drawer":
+    if CHART_DRAWER_AVAILABLE:
+        st.markdown('<div class="section-title">📈 Chart Drawer</div>', unsafe_allow_html=True)
+        st.caption("Professional charting with VWAP, EMAs, Volume Profile, drawing tools.")
+        ticker = st.session_state.get("stock_detail_tk", "AAPL")
+        c1, c2 = st.columns([3, 1])
+        with c1:
+            ticker = st.selectbox("Ticker", df['ticker'].tolist(), index=df['ticker'].tolist().index(ticker) if ticker in df['ticker'].values else 0, key="cd_ticker")
+        with c2:
+            period = st.selectbox("Period", ["1mo", "3mo", "6mo", "1y", "2y", "5y"], index=2, key="cd_period")
+        if CHART_DRAWER_AVAILABLE:
+            render_chart_drawer(ticker=ticker, period=period, key_prefix="chart_drawer_main", height=700)
+        else:
+            st.error(f"Chart Drawer unavailable: {_CHART_DRAWER_ERR}")
+    else:
+        st.error(f"Chart Drawer unavailable: {_CHART_DRAWER_ERR}")
+
+
+# ----- LINKED CHARTS -----
+elif _page == "🔗 Linked Charts":
+    if LINKED_CHARTS_AVAILABLE:
+        st.markdown('<div class="section-title">🔗 Linked Multi-Timeframe Charts</div>', unsafe_allow_html=True)
+        st.caption("4-pane synchronized charts (Daily/1H/15m/5m) with crosshair sync and click-to-zoom.")
+        link = get_ticker_link()
+        ticker = st.session_state.get("stock_detail_tk", link.ticker)
+        c1, c2 = st.columns([3, 1])
+        with c1:
+            ticker = st.selectbox("Ticker", df['ticker'].tolist(), index=df['ticker'].tolist().index(ticker) if ticker in df['ticker'].values else 0, key="lc_ticker")
+        with c2:
+            height = st.selectbox("Height", [600, 700, 800, 900, 1000], index=3, key="lc_height")
+        render_linked_charts(ticker=ticker, key_prefix="linked_charts_main", height=height)
+    else:
+        st.error(f"Linked Charts unavailable: {_LINKED_CHARTS_ERR}")
+
+
+# ----- DOM PANEL -----
+elif _page == "📊 DOM Panel":
+    if DOM_PANEL_AVAILABLE:
+        st.markdown('<div class="section-title">📊 DOM Panel</div>', unsafe_allow_html=True)
+        st.caption("Level 2 order book with depth chart, heatmap, and liquidity analysis.")
+        render_dom_panel(key_prefix="dom_panel_main")
+    else:
+        st.error(f"DOM Panel unavailable: {_DOM_PANEL_ERR}")
+
+
+# ----- TIME & SALES -----
+elif _page == "[LIST] Time & Sales":
+    if TAPE_PANEL_AVAILABLE:
+        st.markdown('<div class="section-title">[LIST] Time & Sales</div>', unsafe_allow_html=True)
+        st.caption("Real-time trade flow with size/price/color coding and filtering.")
+        render_tape_panel(key_prefix="tape_panel_main")
+    else:
+        st.error(f"Tape Panel unavailable: {_TAPE_PANEL_ERR}")
+
+
+# ----- ALERT ENGINE -----
+elif _page == "🔔 Alert Engine":
+    if ALERTS_AVAILABLE:
+        st.markdown('<div class="section-title">🔔 Alert Engine</div>', unsafe_allow_html=True)
+        st.caption("Price/MA cross/volume/RSI alerts with toast/email/push notifications.")
+        render_alert_manager()
+    else:
+        st.error(f"Alert Engine unavailable: {_ALERTS_ERR}")
+
+
+# ----- TICKER 360 -----
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 elif _page == "🔭 Ticker 360°":
     if TICKER360_AVAILABLE:
         render_ticker_360_tab(df, T)
@@ -5358,7 +5796,7 @@ elif _page == "📈 SuperTrend Weekly":
 # ============================================================
 # POSITION MANAGEMENT
 # ============================================================
-elif _page == "📋 Position Mgmt":
+elif _page == "[LIST] Position Mgmt":
     st.markdown('<div class="section-title">Position Management — Trailing Stops, Partial Exits, Hold Estimates</div>', unsafe_allow_html=True)
     st.caption("Manage active positions: trailing stop strategies, scale-out rules, and expected hold durations.")
 
@@ -5725,7 +6163,7 @@ elif _page == "📈 Stock Detail":
                     st.metric("Day Range", stock_data['day_range'])
 
                 # Detailed metrics
-                st.markdown("### 📋 Detailed Metrics")
+                st.markdown("### [LIST] Detailed Metrics")
                 d1, d2, d3 = st.columns(3)
                 with d1:
                     st.metric("Previous Close", stock_data['prev_close'])

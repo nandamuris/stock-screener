@@ -1,8 +1,16 @@
 1
 /var/lib/postgresql/data
+<<<<<<< HEAD
 1797547719
 5432
 /run/postgresql
 *
     55556         0
+=======
+1797542316
+5432
+/run/postgresql
+*
+    55556         5
+>>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 ready   
