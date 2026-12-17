@@ -101,7 +101,7 @@ def yahoo_url(ticker):
     return f"https://finance.yahoo.com/quote/{ticker}"
 
 
-def format_buy(signal):
+def format_buy(signal, scan_date):
     ticker = signal.get("ticker", "?")
     score = signal.get("score", 0)
     rr = signal.get("rr_ratio", 0)
@@ -110,22 +110,35 @@ def format_buy(signal):
     reasons = signal.get("reasons") or []
     key_reason = reasons[0] if reasons else ""
     price = price_from_stop_risk(signal)
+
+    risk_pct = 0
+    reward_pct = 0
+    if price and price > 0:
+        if stop: risk_pct = (price - stop) / price * 100
+        if target: reward_pct = (target - price) / price * 100
+
     lines = [
-        f"📈 {ticker} — Score: {score}/100 | R/R: {rr:.1f}:1",
+        scan_date,
+        f"Price: ${price:,.2f}" if price else "Price: ?",
     ]
-    if price is not None:
-        lines.append(f"Price: ${price:,.2f}")
-    if target is not None:
-        lines.append(f"Target: ${target:,.2f}")
     if stop is not None:
-        lines.append(f"Stop: ${stop:,.2f}")
-    lines.append(f"Key: {key_reason}")
-    lines.append(f"Chart: {chart_url(ticker)}")
-    lines.append(f"Yahoo: {yahoo_url(ticker)}")
+        lines.append(f"Stop Loss: ${stop:,.2f} (-{risk_pct:.1f}%)")
+    if target is not None:
+        lines.append(f"Target: ${target:,.2f} (+{reward_pct:.1f}%)")
+    lines.append(f"R/R Ratio: {rr:.1f}:1")
+    lines.append(f"Phase: {signal.get('phase', 2)}")
+    lines.append(f"Reason: {key_reason}")
+
+    rs_slope = signal.get("rs_slope")
+    if rs_slope is not None:
+        lines.append(f"RS Slope: {rs_slope:.3f}")
+
+    lines.append("")
+    lines.append("📊 Minervini Stage 2 | 🔍 Full analysis in app")
     return "\n".join(lines)
 
 
-def format_sell(signal):
+def format_sell(signal, scan_date):
     ticker = signal.get("ticker", "?")
     score = signal.get("score", 0)
     phase = signal.get("phase", "?")
@@ -133,14 +146,23 @@ def format_sell(signal):
     reasons = signal.get("reasons") or []
     key_reason = reasons[0] if reasons else (f"Severity: {severity}" if severity else "")
     bd = signal.get("breakdown_level")
+    price = signal.get("price")
+
+    pct_below = 0
+    if bd and price:
+        pct_below = ((bd - price) / bd * 100) if bd > 0 else 0
+
     lines = [
-        f"📉 {ticker} — Score: {score}/100 | Phase: {phase}",
+        scan_date,
+        f"Price: ${price:,.2f}" if price else "Price: ?",
     ]
     if bd is not None:
-        lines.append(f"Breakdown: ${bd:,.2f}")
-    lines.append(f"Key: {key_reason}")
-    lines.append(f"Chart: {chart_url(ticker)}")
-    lines.append(f"Yahoo: {yahoo_url(ticker)}")
+        lines.append(f"Breakdown: ${bd:,.2f} ({pct_below:.1f}% below)")
+    lines.append(f"Phase: {phase}")
+    lines.append(f"Reason: {key_reason}")
+
+    lines.append("")
+    lines.append("⚠️ Consider reducing/exiting position")
     return "\n".join(lines)
 
 
@@ -155,33 +177,84 @@ def send_alerts():
     top_buys = top_n(buys, 5)
     top_sells = top_n(sells, 5)
 
-    # Individual buy alerts: priority 4, tags trending_up + alert
+    # Individual buy alerts
     buy_ok = True
     buy_notifier = NtfyNotifier()
     for b in top_buys:
-        msg = format_buy(b)
-        print(f"\n--- BUY ALERT: {b['ticker']} ---")
+        msg = format_buy(b, scan_date)
+        ticker = b.get("ticker", "")
+        score = b.get("score", 0)
+
+        # Determine signal strength label
+        if score >= 85:
+            strength = "STRONG BUY"
+            emoji = "🔥"
+        else:
+            strength = "BUY"
+            emoji = "✅"
+
+        title = f"📈 💰 ✅ {emoji} {ticker} {strength} | Score: {score}/100"
+
+        chart_link = f"https://www.tradingview.com/chart/?symbol={ticker}"
+        yahoo_link = f"https://finance.yahoo.com/quote/{ticker}"
+        attach_url = f"https://elite.finviz.com/chart.ashx?t={ticker}&ty=c&ta=1&p=d&s=l"
+
+        actions = [
+            {"action": "view", "label": "📈 Chart", "url": chart_link},
+            {"action": "view", "label": "📊 Yahoo Finance", "url": yahoo_link}
+        ]
+
+        print(f"\n--- BUY ALERT: {ticker} ---")
         print(msg)
         ok = buy_notifier._send(
-            f"📈 {b['ticker']} — Score {b.get('score')}/100",
+            title,
             msg,
             priority=4,
             tags=["trending_up", "alert"],
+            click=chart_link,
+            attach=attach_url,
+            actions=actions
         )
         buy_ok = buy_ok and ok
 
-    # Individual sell alerts: priority 3, tags trending_down + alert
+    # Individual sell alerts
     sell_ok = True
     sell_notifier = NtfyNotifier()
     for s in top_sells:
-        msg = format_sell(s)
-        print(f"\n--- SELL ALERT: {s['ticker']} ---")
+        msg = format_sell(s, scan_date)
+        ticker = s.get("ticker", "")
+        score = s.get("score", 0)
+        severity = s.get("severity", "").lower()
+
+        # Determine emoji and label
+        if severity == 'critical':
+            strength = "STRONG SELL"
+            emoji = "🔴"
+        else:
+            strength = "SELL"
+            emoji = "🟠"
+
+        title = f"📉 💰 🔴 {emoji} {ticker} {strength} | Score: {score}/100"
+
+        chart_link = f"https://www.tradingview.com/chart/?symbol={ticker}"
+        yahoo_link = f"https://finance.yahoo.com/quote/{ticker}"
+        attach_url = f"https://elite.finviz.com/chart.ashx?t={ticker}&ty=c&ta=1&p=d&s=l"
+
+        actions = [
+            {"action": "view", "label": "📈 Chart", "url": chart_link},
+            {"action": "view", "label": "📊 Yahoo Finance", "url": yahoo_link}
+        ]
+
+        print(f"\n--- SELL ALERT: {ticker} ---")
         print(msg)
         ok = sell_notifier._send(
-            f"📉 {s['ticker']} — Score {s.get('score')}/100",
+            title,
             msg,
             priority=3,
             tags=["trending_down", "alert"],
+            click=chart_link,
+            attach=attach_url,
+            actions=actions
         )
         sell_ok = sell_ok and ok
 

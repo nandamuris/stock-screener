@@ -6,6 +6,7 @@ No authentication required for public topics.
 
 import logging
 import os
+import time
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -73,9 +74,11 @@ class NtfyNotifier:
         message: str,
         priority: Optional[int] = None,
         tags: Optional[List[str]] = None,
-        actions: Optional[List[Dict]] = None
+        actions: Optional[List[Dict]] = None,
+        click: Optional[str] = None,
+        attach: Optional[str] = None
     ) -> bool:
-        """Send a message to ntfy.
+        """Send a message to ntfy with retry logic for rate limits.
 
         Args:
             title: Message title (shown in notification)
@@ -83,45 +86,72 @@ class NtfyNotifier:
             priority: Priority override (1-5)
             tags: Tags override
             actions: List of action buttons (URL, label)
+            click: URL to open when notification is clicked
+            attach: URL of an image or file to attach/preview
 
         Returns:
             True if successful, False otherwise.
         """
-        try:
-            # Encode title for ntfy header (must be UTF-8, not latin-1)
-            # ntfy expects Title header to be UTF-8 encoded
-            encoded_title = title.encode('utf-8').decode('latin-1', errors='replace')
+        max_retries = 3
+        backoff_factor = 2  # Seconds
 
-            headers = {
-                "Title": encoded_title,
-                "Priority": str(priority or self.priority),
-                "Tags": ",".join(tags or self.tags),
-            }
+        for attempt in range(max_retries + 1):
+            try:
+                # Encode title for ntfy header (must be UTF-8, not latin-1)
+                # ntfy expects Title header to be UTF-8 encoded
+                encoded_title = title.encode('utf-8').decode('latin-1', errors='replace')
 
-            if actions:
-                import json
-                headers["Actions"] = json.dumps(actions)
+                headers = {
+                    "Title": encoded_title,
+                    "Priority": str(priority or self.priority),
+                    "Tags": ",".join(tags or self.tags),
+                }
 
-            response = requests.post(
-                self.url,
-                data=message.encode('utf-8'),
-                headers=headers,
-                timeout=10
-            )
+                if click:
+                    headers["Click"] = click
+                if attach:
+                    headers["Attach"] = attach
 
-            if response.status_code == 200:
-                logger.info(f"✓ ntfy message sent successfully to {self.topic}")
-                return True
-            else:
-                logger.error(f"ntfy failed: {response.status_code} - {response.text}")
+                if actions:
+                    import json
+                    headers["Actions"] = json.dumps(actions)
+
+                response = requests.post(
+                    self.url,
+                    data=message.encode('utf-8'),
+                    headers=headers,
+                    timeout=10
+                )
+
+                if response.status_code == 200:
+                    logger.info(f"✓ ntfy message sent successfully to {self.topic}")
+                    return True
+                elif response.status_code == 429:
+                    if attempt < max_retries:
+                        sleep_time = backoff_factor * (2 ** attempt)
+                        logger.warning(f"ntfy rate limited (429). Retrying in {sleep_time}s (attempt {attempt + 1}/{max_retries})...")
+                        time.sleep(sleep_time)
+                        continue
+                    else:
+                        logger.error(f"ntfy failed after {max_retries} retries: 429 - {response.text}")
+                        return False
+                else:
+                    logger.error(f"ntfy failed: {response.status_code} - {response.text}")
+                    return False
+
+            except ImportError:
+                logger.error("requests library not installed. Install with: pip install requests")
+                return False
+            except Exception as e:
+                if attempt < max_retries:
+                    sleep_time = backoff_factor * (2 ** attempt)
+                    logger.warning(f"ntfy send failed: {e}. Retrying in {sleep_time}s...")
+                    time.sleep(sleep_time)
+                    continue
+                logger.error(f"ntfy send failed after {max_retries} retries: {e}")
                 return False
 
-        except ImportError:
-            logger.error("requests library not installed. Install with: pip install requests")
-            return False
-        except Exception as e:
-            logger.error(f"ntfy send failed: {e}")
-            return False
+        return False
 
     def send_buy_signal(
         self,
@@ -197,14 +227,16 @@ Reason: {reason}"""
 
         message += f"\n\n📊 Minervini Stage 2 | 🔍 Full analysis in app"
 
-        # Add action buttons for mobile
-        actions = [
-            {"action": "view", "label": "📈 Chart", "url": f"https://www.tradingview.com/chart/?symbol={ticker}"},
-            {"action": "view", "label": "📊 Yahoo Finance", "url": f"https://finance.yahoo.com/quote/{ticker}"},
-            {"action": "view", "label": "🌐 Nandamuri Stocks", "url": "https://nandamuris.github.io/stock-screener/"}
-        ]
+        chart_url = f"https://www.tradingview.com/chart/?symbol={ticker}"
+        attach_url = f"https://elite.finviz.com/chart.ashx?t={ticker}&ty=c&ta=1&p=d&s=l"
 
-        return self._send(title, message, tags=self.tags + ["white_check_mark"], actions=actions)
+        return self._send(
+            title,
+            message,
+            tags=self.tags + ["white_check_mark"],
+            click=chart_url,
+            attach=attach_url,
+        )
 
     def send_sell_signal(
         self,
@@ -240,7 +272,17 @@ Reason: {reason}"""
             'low': '⚠️'
         }.get(severity.lower(), '⚠️')
 
-        title = f"{severity_emoji} {ticker} SELL | Score: {score}/100 | {severity.upper()}"
+        # Determine signal strength label
+        if severity.lower() == 'critical':
+            signal_strength = "STRONG SELL"
+        elif severity.lower() == 'high':
+            signal_strength = "SELL"
+        elif severity.lower() == 'medium':
+            signal_strength = "SELL"
+        else:
+            signal_strength = "CONSIDER SELL"
+
+        title = f"{severity_emoji} {ticker} {signal_strength} | Score: {score}/100 | {severity.upper()}"
 
         pct_below = ((breakdown_level - price) / breakdown_level * 100) if breakdown_level > 0 else 0
 
@@ -257,13 +299,17 @@ Reason: {reason}"""
 
         message += f"\n\n⚠️ Consider reducing/exiting position"
 
-        actions = [
-            {"action": "view", "label": "📈 Chart", "url": f"https://www.tradingview.com/chart/?symbol={ticker}"},
-            {"action": "view", "label": "📊 Yahoo Finance", "url": f"https://finance.yahoo.com/quote/{ticker}"},
-            {"action": "view", "label": "🌐 Nandamuri Stocks", "url": "https://nandamuris.github.io/stock-screener/"}
-        ]
+        chart_url = f"https://www.tradingview.com/chart/?symbol={ticker}"
+        attach_url = f"https://elite.finviz.com/chart.ashx?t={ticker}&ty=c&ta=1&p=d&s=l"
 
-        return self._send(title, message, priority=4, tags=["warning", "chart_with_downwards_trend"], actions=actions)
+        return self._send(
+            title,
+            message,
+            priority=4,
+            tags=["warning", "chart_with_downwards_trend"],
+            click=chart_url,
+            attach=attach_url,
+        )
 
     def send_daily_summary(
         self,
