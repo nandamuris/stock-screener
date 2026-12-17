@@ -388,6 +388,13 @@ class DeltaScanner:
                         'fund_grade': 'B',
                         'fund_score': 65.0,
                         'fund_reasons': 'revG 18%; epsG 25%; GM 55%; ROE 22%',
+                    # MFE/MAE Tracking fields (initialized, updated later)
+                    'mfe_pct': None,  # Maximum Adverse Excursion %
+                    'mae_pct': None,  # Maximum Favorable Excursion %
+                    'outcome': None,  # 'win', 'loss', 'break_even'
+                    'exit_date': None,
+                    'exit_reason': None,
+                    'return_pct': None,  # Final return %
                     }
                     signals.append(signal_data)
 

@@ -604,8 +604,80 @@ footer {{visibility:hidden;}}
 ::-webkit-scrollbar-track {{ background:var(--t-bg); }}
 ::-webkit-scrollbar-thumb {{ background:var(--t-header); border-radius:3px; }}
 </style>
-"""
-st.markdown(get_css(T), unsafe_allow_html=True)
+
+<script>
+// Keyboard Shortcuts for Market Terminal
+document.addEventListener('keydown', function(e) {
+    // Ignore if typing in input/textarea
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
+
+    // Tab navigation (1-9)
+    if (e.key >= '1' && e.key <= '9') {
+        const tabNum = parseInt(e.key) - 1;
+        const tabs = document.querySelectorAll('[data-baseweb="tab"]');
+        if (tabs[tabNum]) {
+            tabs[tabNum].click();
+        }
+    }
+
+    // Navigation shortcuts
+    switch(e.key) {
+        case 'r':
+        case 'R':
+            // Refresh - trigger browser reload
+            window.location.reload();
+            break;
+        case ' ':
+            // Space - pause/resume live mode
+            const liveToggle = document.querySelector('[data-testid="stCheckbox"] input[aria-label="[LIVE] Live Mode (1m auto-refresh)"]');
+            if (liveToggle) liveToggle.click();
+            break;
+        case '/':
+            // Open command palette
+            e.preventDefault();
+            const cmdPalette = document.querySelector('[data-testid="stCheckbox"] input[aria-label="[CMD] Command Palette"]');
+            if (cmdPalette) cmdPalette.click();
+            break;
+        case 'Escape':
+            // Close any open panels/modals
+            document.querySelectorAll('[data-testid="stModal"]').forEach(m => m.remove());
+            break;
+    }
+
+    // Trading shortcuts (B/S/F) - only on certain pages
+    if (['b', 'B', 's', 'S', 'f', 'F'].includes(e.key.toLowerCase())) {
+        const orderPanelBtn = document.querySelector('button:contains("Order Panel")') ||
+                              document.querySelector('button:contains("Order")');
+        if (orderPanelBtn) {
+            const action = e.key.toLowerCase();
+            if (action === 'b') {
+                // Set to BUY
+                const buyBtn = document.querySelector('button:contains("BUY")');
+                if (buyBtn) buyBtn.click();
+            } else if (action === 's') {
+                // Set to SELL
+                const sellBtn = document.querySelector('button:contains("SELL")');
+                if (sellBtn) sellBtn.click();
+            } else if (action === 'f') {
+                // Fill - submit order
+                const fillBtn = document.querySelector('button:contains("Submit")') ||
+                                document.querySelector('button:contains("Execute")');
+                if (fillBtn) fillBtn.click();
+            }
+        }
+});
+
+// Tab navigation via number keys
+document.addEventListener('DOMContentLoaded', function() {
+    // Add keyboard hints to tab labels
+    const tabs = document.querySelectorAll('[data-baseweb="tab"]');
+    tabs.forEach((tab, idx) => {
+        if (idx < 9) {
+            tab.setAttribute('title', 'Press ' + (idx + 1) + ' to switch');
+        }
+    });
+});
+</script>
 
 
 # ============================================================
@@ -619,7 +691,7 @@ def fmt_pct(x): return f"{x:+.2f}%" if pd.notna(x) else "—"
 def get_download_link(data, filename, text, mime="text/csv"):
     content = data.to_csv(index=False) if isinstance(data, pd.DataFrame) else str(data)
     b64 = base64.b64encode(content.encode()).decode()
-    return f'<a href="data:{mime};base64,{b64}" download="{filename}" style="color:var(--t-blue); text-decoration:none; font-size:0.72rem;">📥 {text}</a>'
+    return f'<a href="data:{mime};base64,{b64}" download="{filename}" style="color:var(--t-blue); text-decoration:none; font-size:0.72rem;">[DOWNLOAD] {text}</a>'
 
 # ============================================================
 # PRE-MARKET / AFTER-HOURS UTILITIES
@@ -835,7 +907,7 @@ def init_trade_journal():
     """Initialize trade journal database (PostgreSQL).
 
     Must be called within an async context (e.g., during app startup).
-    Creates the trades table if it doesn't exist.
+    Creates the trades table if it does not exist.
     """
     # Note: In practice, this should be called during app startup,
     # but we provide a sync wrapper for compatibility
@@ -1253,7 +1325,7 @@ WATCHLIST_GROUPS = {
     "🎯 High Analyst Target": {"filter": "upside", "threshold": 20.0},
     "📅 Earnings This Week": {"filter": "earnings_soon", "threshold": 7},
     "💪 Strong Institutional": {"filter": "inst_pct", "threshold": 80.0},
-    "⚡ Pre-Market Gappers": {"filter": "gap", "threshold": 2.0},
+    "[LIVE] Pre-Market Gappers": {"filter": "gap", "threshold": 2.0},
 }
 
 
@@ -1369,7 +1441,7 @@ def load_universe():
     if not csv_path.exists(): return None, None
 
     df = pd.read_csv(csv_path)
-    df['signal'] = '🟡 HOLD'
+    df['signal'] = '[YELLOW] HOLD'
     mtimes = {"csv": datetime.fromtimestamp(csv_path.stat().st_mtime), "json": None}
 
     for col in ['score','entry_quality','stop_loss','target','rr_ratio','reasons',
@@ -1400,8 +1472,8 @@ def load_universe():
         mtimes['json'] = datetime.fromtimestamp(json_path.stat().st_mtime)
 
         buys = d.get('buys', []); sells = d.get('sells', [])
-        df.loc[df['ticker'].isin([b['ticker'] for b in buys]), 'signal'] = '🟢 BUY'
-        df.loc[df['ticker'].isin([s['ticker'] for s in sells]), 'signal'] = '🔴 SELL'
+        df.loc[df['ticker'].isin([b['ticker'] for b in buys]), 'signal'] = '[GREEN] BUY'
+        df.loc[df['ticker'].isin([s['ticker'] for s in sells]), 'signal'] = '[RED] SELL'
 
         detail_cols = ['score','entry_quality','stop_loss','target','rr_ratio','reasons',
                        'breakout','risk_amount','reward_amount','rs_slope','volume_ratio']
@@ -1527,7 +1599,7 @@ def tv_axes(fig, T, title=None, height=None, rows=1):
     """TradingView-style axes for a (possibly multi-row subplot) figure.
 
     Prices go on the RIGHT like TradingView. The rangeslider is attached
-    ONLY to the bottom x-axis (xaxisN of the last row) — setting it on the
+    ONLY to the bottom x-axis (xaxisN of the last row) - setting it on the
     shared/top axis of a subplot figure is what produced the stray
     miniature candlestick pane that crushed the Volume pane.
 
@@ -1667,7 +1739,7 @@ def candlestick_chart(ticker, df, strategy, interval, indicators, heikin=False,
             text=['BUY'],
             textposition='bottom center',
             textfont=dict(color=TV_UP, size=10, family='Inter', weight='bold'),
-            name='🟢 BUY Signal', hovertemplate="<b>BUY Signal</b><br>Price: %{y:,.2f}<extra></extra>",
+            name='[GREEN] BUY Signal', hovertemplate="<b>BUY Signal</b><br>Price: %{y:,.2f}<extra></extra>",
         ), row=1, col=1)
     elif sig == 'SELL':
         y_sell = float(hist['High'].iloc[-1]) + rng_last * 0.35
@@ -1679,7 +1751,7 @@ def candlestick_chart(ticker, df, strategy, interval, indicators, heikin=False,
             text=['SELL'],
             textposition='top center',
             textfont=dict(color=TV_DOWN, size=10, family='Inter', weight='bold'),
-            name='🔴 SELL Signal', hovertemplate="<b>SELL Signal</b><br>Price: %{y:,.2f}<extra></extra>",
+            name='[RED] SELL Signal', hovertemplate="<b>SELL Signal</b><br>Price: %{y:,.2f}<extra></extra>",
         ), row=1, col=1)
 
     for m, col in mas:
@@ -1854,7 +1926,7 @@ def comparison_chart(tickers, period="6mo", interval="1d"):
 # ============================================================
 df, mtimes = load_universe()
 if df is None:
-    st.error("❌ No data found. Run your scanner first.")
+    st.error("[ERROR] No data found. Run your scanner first.")
     st.stop()
 
 # ============================================================
@@ -1862,7 +1934,7 @@ if df is None:
 # ============================================================
 if 'live_mode' in st.session_state and st.session_state.live_mode:
     # Get tickers to update: top BUY/SELL signals + active watchlist (max 100)
-    signal_tickers = df[df['signal'].isin(['🟢 BUY', '🔴 SELL'])]['ticker'].tolist()
+    signal_tickers = df[df['signal'].isin(['[GREEN] BUY', '[RED] SELL'])]['ticker'].tolist()
     # Add top 50 by volume/price if needed
     if len(signal_tickers) < 100:
         additional = df[~df['ticker'].isin(signal_tickers)]['ticker'].tolist()[:100-len(signal_tickers)]
@@ -1882,8 +1954,8 @@ if 'live_mode' in st.session_state and st.session_state.live_mode:
             st.session_state['live_tickers_count'] = len(live_data)
 
 total = len(df)
-buys = int((df['signal']=='🟢 BUY').sum())
-sells = int((df['signal']=='🔴 SELL').sum())
+buys = int((df['signal']=='[GREEN] BUY').sum())
+sells = int((df['signal']=='[RED] SELL').sum())
 holds = total - buys - sells
 
 # ============================================================
@@ -1898,9 +1970,9 @@ with st.sidebar:
     st.markdown("---")
 
     # LIVE MODE
-    live_mode = st.toggle("⚡ Live Mode (1m auto-refresh)", value=False, key="live_mode")
+    live_mode = st.toggle("[LIVE] Live Mode (1m auto-refresh)", value=False, key="live_mode")
     if live_mode:
-        st.info("🔴 LIVE — Auto-refreshing every 60s")
+        st.info("[RED] LIVE — Auto-refreshing every 60s")
         if 'last_live_update' in st.session_state:
             st.caption(f"Last update: {st.session_state['last_live_update'].strftime('%H:%M:%S')}")
         if 'live_tickers_count' in st.session_state:
@@ -1924,7 +1996,7 @@ with st.sidebar:
         """, unsafe_allow_html=True)
 
         # Manual refresh button
-        if st.button("🔄 Refresh Now", use_container_width=True, key="live_refresh_btn"):
+        if st.button("[REFRESH] Refresh Now", use_container_width=True, key="live_refresh_btn"):
             st.cache_data.clear()
             st.rerun()
 
@@ -1932,13 +2004,13 @@ with st.sidebar:
     <div class="terminal-card"><div class="terminal-card-header"><span class="terminal-card-title">Quick Stats</span></div>
     <div class="terminal-card-body" style="font-family:var(--font-mono); font-size:0.75rem;">
         <div style="display:flex;justify-content:space-between;"><span>Universe</span><b>{total:,}</b></div>
-        <div style="display:flex;justify-content:space-between;"><span style="color:{T['green']}">🟢 BUY</span><b>{buys:,}</b></div>
-        <div style="display:flex;justify-content:space-between;"><span style="color:{T['red']}">🔴 SELL</span><b>{sells:,}</b></div>
-        <div style="display:flex;justify-content:space-between;"><span style="color:{T['yellow']}">🟡 HOLD</span><b>{holds:,}</b></div>
+        <div style="display:flex;justify-content:space-between;"><span style="color:{T['green']}">[BUY]</span><b>{buys:,}</b></div>
+        <div style="display:flex;justify-content:space-between;"><span style="color:{T['red']}">[SELL]</span><b>{sells:,}</b></div>
+        <div style="display:flex;justify-content:space-between;"><span style="color:{T['yellow']}">[HOLD]</span><b>{holds:,}</b></div>
     </div></div>
     """, unsafe_allow_html=True)
     st.markdown("---")
-    if st.button("🔄 Refresh Data", use_container_width=True, type="primary"):
+    if st.button("[REFRESH] Refresh Data", use_container_width=True, type="primary"):
         st.cache_data.clear(); st.rerun()
     st.caption(f"CSV: {mtimes['csv'].strftime('%b %d, %H:%M')}")
     if mtimes['json']: st.caption(f"JSON: {mtimes['json'].strftime('%b %d, %H:%M')}")
@@ -1955,18 +2027,18 @@ with st.sidebar:
         ("Charts", ["📈 Chart Drawer"]),
         ("Alerts", ["🔔 Alert Engine"]),
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
-        ("Risk & Models", ["⚠️ Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
+        ("Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
         ("Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
         ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("Performance", ["📊 Strategy Attribution"]),
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-        ("Execution", ["✅ Trusted Signals", "🚀 Execute", "📋 Order Panel", "📊 Position Panel"]),
+        ("Execution", ["[OK] Trusted Signals", "🚀 Execute", "📋 Order Panel", "📊 Position Panel"]),
         ("Research", ["🔭 Ticker 360°"]),
         ("Options", ["🎯 Options Greeks Dashboard"]),
         ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
         ("Backtest", ["🔬 Walk-Forward Backtest"]),
         ("Risk", ["🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
-        ("Data", ["🔄 Delta Scanner"]),
+        ("Data", ["[REFRESH] Delta Scanner"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -1980,7 +2052,7 @@ with st.sidebar:
     _page = st.session_state["active_page"]
     # Command palette (sidebar toggle; overlay renders in main area below)
     if PALETTE_AVAILABLE:
-        st.caption("⌘K — Command Palette")
+        st.caption("[CMD]K — Command Palette")
 
 
 # ============================================================
@@ -2154,9 +2226,9 @@ def get_stock_data(ticker):
         # Sentiment (derived from screener data)
         stock_signal = df[df['ticker'] == ticker].iloc[0] if ticker in df['ticker'].values else None
         sentiment = "Neutral"
-        if stock_signal is not None and stock_signal.get('signal') == '🟢 BUY':
+        if stock_signal is not None and stock_signal.get('signal') == '[GREEN] BUY':
             sentiment = "Bullish"
-        elif stock_signal is not None and stock_signal.get('signal') == '🔴 SELL':
+        elif stock_signal is not None and stock_signal.get('signal') == '[RED] SELL':
             sentiment = "Bearish"
 
         # Phase
@@ -2300,10 +2372,10 @@ def get_current_phase(ticker):
 def get_current_phase_name(phase_num):
     """Convert phase number to name"""
     phases = {
-        1: "🟡 Phase 1 (Basing)",
-        2: "🟢 Phase 2 (Uptrend)",
-        3: "🔴 Phase 3 (Distribution)",
-        4: "🔴 Phase 4 (Downtrend)"
+        1: "[YELLOW] Phase 1 (Basing)",
+        2: "[GREEN] Phase 2 (Uptrend)",
+        3: "[RED] Phase 3 (Distribution)",
+        4: "[RED] Phase 4 (Downtrend)"
     }
     return phases.get(phase_num, "Unknown")
 
@@ -2442,7 +2514,7 @@ if _page == "🏠 Cockpit":
     # ---- Trusted signals queue ----
     sig_df = None
     if 'df' in dir() and df is not None and not df.empty:
-        sig_df = df[df['signal'] == '🟢 BUY'].copy().head(8)
+        sig_df = df[df['signal'] == '[GREEN] BUY'].copy().head(8)
         sig_df["grade"] = sig_df.get("grade", "B")
         sig_df["verdict"] = sig_df.get("verdict", "Trusted")
         sig_df["setup"] = sig_df.get("setup", "—")
@@ -2480,7 +2552,7 @@ if _page == "🏠 Cockpit":
         )
         st.markdown('</div></div>', unsafe_allow_html=True)
         if st.button("run daily scan ↗", key="cockpit_scan_btn", type="primary", use_container_width=True):
-            st.session_state["active_page"] = "🔄 Delta Scanner"
+            st.session_state["active_page"] = "[REFRESH] Delta Scanner"
             show_toast("Daily scan started", type="info")
             st.rerun()
         # open buttons for each trusted ticker
@@ -2552,7 +2624,7 @@ if _page == "🏠 Cockpit":
         else:
             empty_state("No significant gaps", icon="📊")
     except Exception:
-        empty_state("Gap scan unavailable", icon="⚠️")
+        empty_state("Gap scan unavailable", icon="[WARN]")
     st.markdown('</div>', unsafe_allow_html=True)
 
     # ---- Risk snapshot ----
@@ -2581,7 +2653,7 @@ if _page == "🏠 Cockpit":
                 '<span class="cockpit-muted">risk limit: 2% per trade · max 8 positions</span>'
                 '</div></div>', unsafe_allow_html=True)
     if st.button("open risk dashboard ↗", key="cockpit_risk_btn", use_container_width=True):
-        st.session_state["active_page"] = "⚠️ Risk Dashboard"
+        st.session_state["active_page"] = "[WARN] Risk Dashboard"
         show_toast("Opening risk dashboard", type="info")
         st.rerun()
 
@@ -2686,7 +2758,7 @@ elif _page == "🌅 Pre-Market":
     for i, ev in enumerate(econ_events):
         with econ_cols[i % 5]:
             badge_color = T['red'] if ev['impact'] == 'High' else (T['yellow'] if ev['impact'] == 'Medium' else T['blue'])
-            today_badge = " 🔴" if ev['is_today'] else ""
+            today_badge = " [RED]" if ev['is_today'] else ""
             st.markdown(f"""
             <div style="background:var(--t-card);border:1px solid var(--t-border);border-left:3px solid {badge_color};padding:8px;margin-bottom:6px;border-radius:4px;">
                 <div style="font-size:0.6rem;font-weight:700;color:var(--t-bright);">{ev['date']}{today_badge}</div>
@@ -2700,7 +2772,7 @@ elif _page == "🌅 Pre-Market":
 elif _page == "📋 Watchlist":
     # --- TOP: MARKET SIGNALS TABLES ---
     st.markdown('<div class="section-title">Top Buy Signals (Institutional Grade)</div>', unsafe_allow_html=True)
-    tb = df[df['signal']=='🟢 BUY'].sort_values('buy_score', ascending=False).head(16)
+    tb = df[df['signal']=='[GREEN] BUY'].sort_values('buy_score', ascending=False).head(16)
     html_buy = '<table class="term-table"><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Score</th><th>Short%</th><th>Reason</th></tr>'
     for _, r in tb.iterrows():
         nm = str(r.get('name') or '')[:16]
@@ -2715,7 +2787,7 @@ elif _page == "📋 Watchlist":
     st.markdown(f'<div class="terminal-card"><div class="terminal-card-body" style="padding:4px 6px;">{html_buy}</div></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="section-title">Top Sell Signals</div>', unsafe_allow_html=True)
-    ts = df[df['signal']=='🔴 SELL'].sort_values('sell_score', ascending=False).head(16)
+    ts = df[df['signal']=='[RED] SELL'].sort_values('sell_score', ascending=False).head(16)
     html_sell = '<table class="term-table"><tr><th>Ticker</th><th>Company</th><th>Price</th><th>Score</th><th>Chg</th><th>Signal</th></tr>'
     for _, r in ts.iterrows():
         chg = r.get('price_vs_sma50_pct', 0)
@@ -2757,7 +2829,7 @@ elif _page == "📋 Watchlist":
 
         # BUY Signal Sector Allocation
         st.markdown('<div class="section-title">BUY Signal Sector Allocation</div>', unsafe_allow_html=True)
-        buy_sector = df[df['signal']=='🟢 BUY'].groupby('sector').size().reset_index(name='count').sort_values('count', ascending=False)
+        buy_sector = df[df['signal']=='[GREEN] BUY'].groupby('sector').size().reset_index(name='count').sort_values('count', ascending=False)
         if not buy_sector.empty:
             sec_cols = st.columns(min(len(buy_sector), 4))
             for i, (_, row) in enumerate(buy_sector.head(4).iterrows()):
@@ -2787,9 +2859,9 @@ elif _page == "📋 Watchlist":
         st.markdown(f"""<div class="terminal-card">
             <div class="terminal-card-header">
                 <span class="terminal-card-title">{chart_tk} — {comp_name}</span>
-                {'<span class="badge badge-buy">🟢 BUY</span>' if 'BUY' in row["signal"] else
-                 '<span class="badge badge-sell">🔴 SELL</span>' if 'SELL' in row["signal"] else
-                 '<span class="badge badge-hold">🟡 HOLD</span>'}
+                {'<span class="badge badge-buy">[GREEN] BUY</span>' if 'BUY' in row["signal"] else
+                 '<span class="badge badge-sell">[RED] SELL</span>' if 'SELL' in row["signal"] else
+                 '<span class="badge badge-hold">[YELLOW] HOLD</span>'}
             </div>
             <div class="terminal-card-body">""", unsafe_allow_html=True)
 
@@ -2828,7 +2900,7 @@ elif _page == "📋 Watchlist":
     st.markdown('<div class="section-title">Institutional Catalyst & Short Squeeze Watch</div>', unsafe_allow_html=True)
     st.markdown("Stocks with **High Buy Scores** combined with **High Short Interest (>5%)** or strong upside targets.")
 
-    squeeze_candidates = df[(df['signal'] == '🟢 BUY') & (df['short_pct'] > 3.0)].sort_values('buy_score', ascending=False)
+    squeeze_candidates = df[(df['signal'] == '[GREEN] BUY') & (df['short_pct'] > 3.0)].sort_values('buy_score', ascending=False)
     if not squeeze_candidates.empty:
         sq_cols = ['ticker', 'name', 'sector', 'current_price', 'buy_score', 'short_pct', 'target_mean', 'rr_ratio']
         sq_avail = [c for c in sq_cols if c in squeeze_candidates.columns]
@@ -2843,7 +2915,7 @@ elif _page == "📋 Watchlist":
     # --- FILTERED WATCHLIST TABLE ---
     c1, c2, c3, c4 = st.columns([1.2, 1, 1, 1])
     with c1:
-        sig_f = st.multiselect("Signal", ['🟢 BUY','🔴 SELL','🟡 HOLD'], default=['🟢 BUY','🔴 SELL','🟡 HOLD'], label_visibility="collapsed")
+        sig_f = st.multiselect("Signal", ['[GREEN] BUY','[RED] SELL','[YELLOW] HOLD'], default=['[GREEN] BUY','[RED] SELL','[YELLOW] HOLD'], label_visibility="collapsed")
     with c2:
         ph_f = st.multiselect("Phase", [1,2,3,4], default=[1,2,3,4],
                               format_func=lambda x:{1:"Base",2:"Uptrend",3:"Top",4:"Decline"}[x], label_visibility="collapsed")
@@ -2945,7 +3017,7 @@ elif _page == "💼 Portfolio":
         max_positions = st.slider("Max Positions", 3, 20, 10, key="port_max")
 
     # Select buy candidates for portfolio
-    buy_candidates = df[df['signal'] == '🟢 BUY'].sort_values('buy_score', ascending=False).head(max_positions)
+    buy_candidates = df[df['signal'] == '[GREEN] BUY'].sort_values('buy_score', ascending=False).head(max_positions)
 
     if not buy_candidates.empty:
         st.markdown('<div class="section-title">Suggested Positions (Risk-Based Sizing)</div>', unsafe_allow_html=True)
@@ -2999,7 +3071,7 @@ elif _page == "📅 Catalysts & Earnings":
     st.markdown('<div class="section-title">Institutional Catalyst & Short Squeeze Watch</div>', unsafe_allow_html=True)
     st.markdown("Stocks with **High Buy Scores** combined with **High Short Interest (>5%)** or strong upside targets.")
 
-    squeeze_candidates = df[(df['signal'] == '🟢 BUY') & (df['short_pct'] > 3.0)].sort_values('buy_score', ascending=False)
+    squeeze_candidates = df[(df['signal'] == '[GREEN] BUY') & (df['short_pct'] > 3.0)].sort_values('buy_score', ascending=False)
     if not squeeze_candidates.empty:
         sq_cols = ['ticker', 'name', 'sector', 'current_price', 'buy_score', 'short_pct', 'target_mean', 'rr_ratio']
         sq_avail = [c for c in sq_cols if c in squeeze_candidates.columns]
@@ -3197,8 +3269,8 @@ elif _page == "🔗 Correlation":
 
     corr_tickers = st.multiselect(
         "Select Tickers (max 20)",
-        df[df['signal'].isin(['🟢 BUY', '🔴 SELL'])]['ticker'].unique().tolist(),
-        default=df[df['signal'] == '🟢 BUY'].head(10)['ticker'].tolist(),
+        df[df['signal'].isin(['[GREEN] BUY', '[RED] SELL'])]['ticker'].unique().tolist(),
+        default=df[df['signal'] == '[GREEN] BUY'].head(10)['ticker'].tolist(),
         max_selections=20,
         key="corr_tk"
     )
@@ -3218,7 +3290,7 @@ elif _page == "🔗 Correlation":
             with c2:
                 st.metric("Max Correlation", f"{max_corr:.2f}")
             with c3:
-                diversified = "✅ Good" if avg_corr < 0.5 else ("⚠️ Moderate" if avg_corr < 0.7 else "🔴 High")
+                diversified = "[OK] Good" if avg_corr < 0.5 else ("[WARN] Moderate" if avg_corr < 0.7 else "[RED] High")
                 st.metric("Diversification", diversified)
 
             # Heatmap
@@ -3375,7 +3447,7 @@ elif _page == "📊 Analyst Estimates":
         analyst_tickers = st.multiselect(
             "Select Tickers (max 20)",
             df['ticker'].unique().tolist(),
-            default=df[df['signal'] == '🟢 BUY'].head(10)['ticker'].tolist(),
+            default=df[df['signal'] == '[GREEN] BUY'].head(10)['ticker'].tolist(),
             max_selections=20,
             key="an_tk"
         )
@@ -3586,7 +3658,7 @@ elif _page == "📉 Short Interest":
                     'float_shares': float_shares,
                     'inst_pct': inst_pct,
                     'insider_pct': insider_pct,
-                    'signal': df[df['ticker'] == tk]['signal'].iloc[0] if tk in df['ticker'].values else '🟡 HOLD',
+                    'signal': df[df['ticker'] == tk]['signal'].iloc[0] if tk in df['ticker'].values else '[YELLOW] HOLD',
                 })
             except Exception as e:
                 pass
@@ -3665,9 +3737,9 @@ elif _page == "📉 Short Interest":
 
             # Short squeeze candidates
             st.markdown('<div class="section-title">Potential Short Squeeze Candidates</div>', unsafe_allow_html=True)
-            squeeze_df = short_df[(short_df['short_pct'] > 10) & (short_df['short_ratio'] > 5) & (short_df['signal'] == '🟢 BUY')]
+            squeeze_df = short_df[(short_df['short_pct'] > 10) & (short_df['short_ratio'] > 5) & (short_df['signal'] == '[GREEN] BUY')]
             if not squeeze_df.empty:
-                st.warning(f"⚠️ {len(squeeze_df)} BUY signals with high short interest (>10%) and days to cover >5!")
+                st.warning(f"[WARN] {len(squeeze_df)} BUY signals with high short interest (>10%) and days to cover >5!")
                 st.dataframe(
                     squeeze_df[['ticker', 'signal', 'curr_price', 'short_pct', 'short_ratio', 'short_change_pct', 'inst_pct']].style.map(style_sig, subset=['signal']).format(fmt_sh, na_rep="—"),
                     use_container_width=True, hide_index=True
@@ -3704,7 +3776,7 @@ elif _page == "📅 Econ Calendar":
         day_events = [e for e in econ_events if e['date'] == day]
         if day_events:
             is_today = day_events[0]['is_today']
-            day_label = f"{day} {'🔴 TODAY' if is_today else ''}"
+            day_label = f"{day} {'[RED] TODAY' if is_today else ''}"
             with st.expander(day_label, expanded=is_today):
                 for ev in day_events:
                     badge_color = T['red'] if ev['impact'] == 'High' else (T['yellow'] if ev['impact'] == 'Medium' else T['blue'])
@@ -4069,7 +4141,7 @@ elif _page == "🏭 Sector View":
             with m1:
                 st.metric("Avg Correlation", f"{avg_corr:.2f}")
             with m2:
-                diversified = "✅ Good" if avg_corr < 0.5 else ("⚠️ Moderate" if avg_corr < 0.7 else "🔴 High")
+                diversified = "[OK] Good" if avg_corr < 0.5 else ("[WARN] Moderate" if avg_corr < 0.7 else "[RED] High")
                 st.metric("Diversification", diversified)
 
             # Heatmap
@@ -4243,7 +4315,7 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}
             st.success("Trade plan generated — copy above")
 
 # ----- RISK DASHBOARD -----
-elif _page == "⚠️ Risk Dashboard":
+elif _page == "[WARN] Risk Dashboard":
     if RISK_DASHBOARD_AVAILABLE:
         integrate_risk_dashboard(df)
     else:
@@ -4288,7 +4360,7 @@ elif _page == "🎯 Regime-Aware Risk Budget":
 
 
 # ----- TRUSTED SIGNALS -----
-elif _page == "✅ Trusted Signals":
+elif _page == "[OK] Trusted Signals":
     if TRUSTED_SIG_AVAILABLE:
         render_trusted_signals_tab(df, T)
     else:
@@ -4428,7 +4500,7 @@ elif _page == "🎲 Monte Carlo Simulation":
 
 
 # ----- DELTA SCANNER -----
-elif _page == "🔄 Delta Scanner":
+elif _page == "[REFRESH] Delta Scanner":
     if DELTA_SCANNER_AVAILABLE:
         render_delta_scanner_page_tab(df, T)
     else:
@@ -4540,7 +4612,7 @@ elif _page == "🌍 Market Regime":
             st.metric("Term Structure", regime['vix_term_structure'])
         with m3:
             st.metric("SPY Trend", regime['spy_trend'])
-            st.metric("Above SMA50", "✅" if regime['spy_above_50'] else "❌")
+            st.metric("Above SMA50", "[OK]" if regime['spy_above_50'] else "[ERROR]")
         with m4:
             st.metric("Breadth", f"{regime['breadth_pct']:.0f}%")
             st.metric("Adv/Dec", f"{regime['advancing']}/{regime['declining']}")
@@ -4584,10 +4656,10 @@ elif _page == "🌍 Market Regime":
         # Regime interpretation
         st.markdown('<div class="section-title">Regime Interpretation</div>', unsafe_allow_html=True)
         interpretations = {
-            "Risk-On / Bullish": "✅ **Favorable for longs** — Trend up, breadth strong, VIX in contango, normal yield curve. Favor breakout/momentum strategies.",
-            "Neutral / Cautious": "⚠️ **Selective longs** — Mixed signals. Favor high-quality setups, tight stops, reduced size. Avoid aggressive chasing.",
+            "Risk-On / Bullish": "[OK] **Favorable for longs** — Trend up, breadth strong, VIX in contango, normal yield curve. Favor breakout/momentum strategies.",
+            "Neutral / Cautious": "[WARN] **Selective longs** — Mixed signals. Favor high-quality setups, tight stops, reduced size. Avoid aggressive chasing.",
             "Risk-Off / Defensive": "🛡️ **Defensive posture** — Breadth weakening or VIX elevated. Reduce exposure, favor mean reversion, raise cash.",
-            "High Risk / Bearish": "🔴 **Avoid new longs** — Trend down, breadth poor, inverted yield curve. Focus on capital preservation, consider shorts/hedges."
+            "High Risk / Bearish": "[RED] **Avoid new longs** — Trend down, breadth poor, inverted yield curve. Focus on capital preservation, consider shorts/hedges."
         }
         st.markdown(interpretations.get(regime['regime'], "Monitor closely."))
 
@@ -4943,11 +5015,11 @@ elif _page == "🔗 Corr Heatmap":
             # Diversification suggestion
             st.markdown('<div class="section-title">Diversification Analysis</div>', unsafe_allow_html=True)
             if avg_corr > 0.7:
-                st.warning(f"⚠️ High average correlation ({avg_corr:.2f}). Consider adding uncorrelated assets (bonds, commodities, international).")
+                st.warning(f"[WARN] High average correlation ({avg_corr:.2f}). Consider adding uncorrelated assets (bonds, commodities, international).")
             elif avg_corr > 0.5:
                 st.info(f"ℹ️ Moderate correlation ({avg_corr:.2f}). Some diversification benefit.")
             else:
-                st.success(f"✅ Good diversification ({avg_corr:.2f}). Low average correlation.")
+                st.success(f"[OK] Good diversification ({avg_corr:.2f}). Low average correlation.")
 
             # Cluster analysis (simple) - optional, requires scipy
             if len(corr_tickers) >= 5:
@@ -5085,7 +5157,7 @@ elif _page == "📈 SuperTrend Weekly":
                     'ticker': tk,
                     'close': curr_close,
                     'supertrend': curr_st,
-                    'direction': '🟢 UP' if curr_dir == 1 else '🔴 DOWN',
+                    'direction': '[GREEN] UP' if curr_dir == 1 else '[RED] DOWN',
                     'buy_signal': buy_signal,
                     'in_uptrend': in_uptrend,
                     'dist_pct': dist_pct,
@@ -5110,7 +5182,7 @@ elif _page == "📈 SuperTrend Weekly":
         # Filter controls
         f1, f2, f3 = st.columns(3)
         with f1:
-            signal_filter = st.selectbox("Filter", ["All", "🔔 Fresh Buy Signal", "🟢 In Uptrend", "🔴 In Downtrend"], key="st_filter")
+            signal_filter = st.selectbox("Filter", ["All", "🔔 Fresh Buy Signal", "[GREEN] In Uptrend", "[RED] In Downtrend"], key="st_filter")
         with f2:
             min_dist = st.slider("Min Distance from ST %", -50.0, 50.0, -10.0, key="st_dist")
         with f3:
@@ -5119,9 +5191,9 @@ elif _page == "📈 SuperTrend Weekly":
         # Apply filters
         if signal_filter == "🔔 Fresh Buy Signal":
             st_df = st_df[st_df['buy_signal'] == True]
-        elif signal_filter == "🟢 In Uptrend":
+        elif signal_filter == "[GREEN] In Uptrend":
             st_df = st_df[st_df['in_uptrend'] == True]
-        elif signal_filter == "🔴 In Downtrend":
+        elif signal_filter == "[RED] In Downtrend":
             st_df = st_df[~st_df['in_uptrend']]
 
         st_df = st_df[st_df['dist_pct'] >= min_dist]
@@ -5138,10 +5210,10 @@ elif _page == "📈 SuperTrend Weekly":
             st.metric("🔔 Fresh Buy Signals", fresh_buys)
         with s2:
             in_trend = len(st_df[st_df['in_uptrend'] == True])
-            st.metric("🟢 In Uptrend", in_trend)
+            st.metric("[GREEN] In Uptrend", in_trend)
         with s3:
             downtrend = len(st_df[~st_df['in_uptrend']])
-            st.metric("🔴 In Downtrend", downtrend)
+            st.metric("[RED] In Downtrend", downtrend)
         with s4:
             avg_dist = st_df['dist_pct'].mean()
             st.metric("Avg Distance %", f"{avg_dist:+.1f}%")
@@ -5157,7 +5229,7 @@ elif _page == "📈 SuperTrend Weekly":
             'atr': lambda x: f"{x:.2f}",
             'dist_pct': lambda x: f"{x:+.1f}%",
             'buy_signal': lambda x: "🔔 BUY" if x else "—",
-            'in_uptrend': lambda x: "✅" if x else "❌",
+            'in_uptrend': lambda x: "[OK]" if x else "[ERROR]",
         }
 
         def style_dir(v):
@@ -5177,9 +5249,9 @@ elif _page == "📈 SuperTrend Weekly":
         # Export
         e1, e2 = st.columns(2)
         with e1:
-            st.markdown(get_download_link(st_df[avail], f"supertrend_weekly_{datetime.now():%Y%m%d}.csv", "📥 Export CSV"), unsafe_allow_html=True)
+            st.markdown(get_download_link(st_df[avail], f"supertrend_weekly_{datetime.now():%Y%m%d}.csv", "[DOWNLOAD] Export CSV"), unsafe_allow_html=True)
         with e2:
-            st.markdown(get_download_link(st_df[avail].to_json(orient='records', indent=2), f"supertrend_weekly_{datetime.now():%Y%m%d}.json", "📥 Export JSON", "application/json"), unsafe_allow_html=True)
+            st.markdown(get_download_link(st_df[avail].to_json(orient='records', indent=2), f"supertrend_weekly_{datetime.now():%Y%m%d}.json", "[DOWNLOAD] Export JSON", "application/json"), unsafe_allow_html=True)
 
         # Weekly History Detail
         st.markdown('<div class="section-title">Recent Weekly SuperTrend History (Last 12 Weeks)</div>', unsafe_allow_html=True)
@@ -5310,7 +5382,7 @@ elif _page == "📋 Position Mgmt":
     entry_price = row.get('current_price', 0) if row is not None else 0
     stop_loss = row.get('stop_loss', 0) if row is not None else 0
     target = row.get('target', 0) if row is not None else 0
-    signal = row.get('signal', '🟡 HOLD') if row is not None else '🟡 HOLD'
+    signal = row.get('signal', '[YELLOW] HOLD') if row is not None else '[YELLOW] HOLD'
     phase = row.get('phase', 0) if row is not None else 0
     rr_ratio = row.get('rr_ratio', 0) if row is not None else 0
 
@@ -5532,10 +5604,10 @@ elif _page == "📋 Position Mgmt":
     # Current phase guidance
     if phase:
         phase_guide = {
-            1: "🟡 **Phase 1 (Basing)** — Not a buy yet. Watch for breakout above resistance on volume. Typical hold: N/A (wait for Phase 2).",
-            2: "🟢 **Phase 2 (Stage 2 Uptrend)** — **HOLD**. Ride the trend. Trail stop with 50 SMA or SuperTrend. Typical hold: 3-18+ months. Exit on Phase 3 transition.",
-            3: "🔴 **Phase 3 (Distribution)** — **REDUCE/EXIT**. Failed breakouts, heavy selling. Exit on breakdown below 50 SMA. Do not add.",
-            4: "🔴 **Phase 4 (Downtrend)** — **AVOID**. Downtrend confirmed. Only short/hedge. Wait for Phase 1 base to form."
+            1: "[YELLOW] **Phase 1 (Basing)** — Not a buy yet. Watch for breakout above resistance on volume. Typical hold: N/A (wait for Phase 2).",
+            2: "[GREEN] **Phase 2 (Stage 2 Uptrend)** — **HOLD**. Ride the trend. Trail stop with 50 SMA or SuperTrend. Typical hold: 3-18+ months. Exit on Phase 3 transition.",
+            3: "[RED] **Phase 3 (Distribution)** — **REDUCE/EXIT**. Failed breakouts, heavy selling. Exit on breakdown below 50 SMA. Do not add.",
+            4: "[RED] **Phase 4 (Downtrend)** — **AVOID**. Downtrend confirmed. Only short/hedge. Wait for Phase 1 base to form."
         }
         st.markdown(phase_guide.get(phase, ""))
 
@@ -5555,7 +5627,7 @@ elif _page == "📋 Position Mgmt":
         with cc[i % 4]:
             st.checkbox(label, key=f"risk_{key}")
 
-    st.caption("✅ Check all boxes before entering position. Review weekly.")
+    st.caption("[OK] Check all boxes before entering position. Review weekly.")
 
 
 elif _page == "📈 Stock Detail":
@@ -5680,7 +5752,7 @@ elif _page == "📈 Stock Detail":
                     st.metric("Recommendation", stock_data['recommendation'])
 
                 # Risk management
-                st.markdown("### ⚠️ Risk Management")
+                st.markdown("### [WARN] Risk Management")
                 r1, r2 = st.columns(2)
                 with r1:
                     stop_loss = stock_data['current_price'] * 0.92
@@ -5785,7 +5857,7 @@ elif _page == "📄 Paper Trading":
         st.markdown("### 📂 Open Paper Trades")
 
         # Update daily prices for open trades
-        if st.button("🔄 Update Prices", key="update_pt_prices"):
+        if st.button("[REFRESH] Update Prices", key="update_pt_prices"):
             tickers = [t.ticker for t in open_trades]
             price_data = {}
             for ticker in tickers:
@@ -5900,7 +5972,7 @@ elif _page == "📄 Paper Trading":
         st.info("No closed trades yet.")
 
     # Export
-    if st.button("📥 Export Paper Trades (CSV)"):
+    if st.button("[DOWNLOAD] Export Paper Trades (CSV)"):
         all_trades = [t.to_dict() for t in tracker.trades]
         export_df = pd.DataFrame(all_trades)
         csv = export_df.to_csv(index=False)

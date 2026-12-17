@@ -107,6 +107,48 @@ def render_delta_scanner_page(main_df: Optional[pd.DataFrame] = None, T: Optiona
                 'Status': s.status,
             } for s in scans])
 
+            # Export buttons
+            col1, col2, col3 = st.columns([1, 1, 8])
+            with col1:
+                csv = scan_df.to_csv(index=False).encode('utf-8')
+                st.download_button(
+                    label="📥 CSV",
+                    data=csv,
+                    file_name=f"scan_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+            with col2:
+                # Export detailed signals
+                all_signals = []
+                for s in scans:
+                    signals = session.query(ScanSignal).filter(ScanSignal.scan_id == s.id).all()
+                    for sig in signals:
+                        all_signals.append({
+                            'Scan Run Time': s.run_ts.strftime('%Y-%m-%d %H:%M:%S'),
+                            'Ticker': sig.ticker,
+                            'Signal': sig.signal,
+                            'Score': sig.score,
+                            'Entry': sig.entry_price,
+                            'Stop': sig.stop_loss,
+                            'Target': sig.target_price,
+                            'MFE%': sig.mfe_pct,
+                            'MAE%': sig.mae_pct,
+                            'Outcome': sig.outcome,
+                            'Exit Reason': sig.exit_reason,
+                            'Return%': sig.return_pct,
+                        })
+                if all_signals:
+                    detail_df = pd.DataFrame(all_signals)
+                    csv_detail = detail_df.to_csv(index=False).encode('utf-8')
+                    st.download_button(
+                        label="📥 Detail",
+                        data=csv_detail,
+                        file_name=f"signal_details_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                        mime="text/csv",
+                        use_container_width=True
+                    )
+
             def _style_status(v):
                 if v == 'success': return f'background:{T["green"]}2e;color:{T["green"]};font-weight:700'
                 if v == 'running': return f'background:{T["blue"]}2e;color:{T["blue"]};font-weight:700'
@@ -153,6 +195,11 @@ def render_delta_scanner_page(main_df: Optional[pd.DataFrame] = None, T: Optiona
                         'Risk $': f"${s.risk_dollars:,.0f}" if s.risk_dollars else "—",
                         'Verdict': s.verdict,
                         'Grade': f"{s.grade} ({s.grade_points:.1f})" if s.grade else "—",
+                        'MFE%': f"{s.mfe_pct:.2f}%" if s.mfe_pct is not None else "—",
+                        'MAE%': f"{s.mae_pct:.2f}%" if s.mae_pct is not None else "—",
+                        'Outcome': s.outcome or "—",
+                        'Exit': s.exit_reason or "—",
+                        'Return%': f"{s.return_pct:.2f}%" if s.return_pct is not None else "—",
                     } for s in signals])
 
                     def _sig_color(v):
@@ -193,6 +240,11 @@ def render_delta_scanner_page(main_df: Optional[pd.DataFrame] = None, T: Optiona
                     'Risk $': f"${s.risk_dollars:,.0f}" if s.risk_dollars else "—",
                     'Verdict': s.verdict,
                     'Grade': f"{s.grade} ({s.grade_points:.1f})" if s.grade else "—",
+                    'MFE%': f"{s.mfe_pct:.2f}%" if s.mfe_pct is not None else "—",
+                    'MAE%': f"{s.mae_pct:.2f}%" if s.mae_pct is not None else "—",
+                    'Outcome': s.outcome or "—",
+                    'Exit': s.exit_reason or "—",
+                    'Return%': f"{s.return_pct:.2f}%" if s.return_pct is not None else "—",
                 } for s in signals])
 
                 def _sig_color(v):
