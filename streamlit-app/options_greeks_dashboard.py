@@ -117,6 +117,11 @@ def _fetch_full_chain_with_greeks(ticker: str) -> Optional[Dict]:
     try:
         chain = fetch_options_chain(ticker)
         if 'error' in chain:
+            st.warning(f"Options data warning for {ticker}: {chain['error']}")
+            return None
+
+        if not chain.get('expirations'):
+            st.warning(f"No options expirations found for {ticker}. The ticker may not have options trading, or yfinance may be temporarily unavailable.")
             return None
 
         # Compute Greeks for each expiration
@@ -139,7 +144,8 @@ def _fetch_full_chain_with_greeks(ticker: str) -> Optional[Dict]:
                 for g, vals in greeks.items():
                     df[g] = vals
         return enhanced
-    except Exception:
+    except Exception as e:
+        st.warning(f"Options data error for {ticker}: {str(e)}")
         return None
 
 

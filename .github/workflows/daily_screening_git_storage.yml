@@ -38,7 +38,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1  # Shallow clone for speed
+          fetch-depth: 0  # Full history so we can rebase local scan/cache commits
+                          # onto the remote tip before pushing (avoids non-fast-forward rejects)
 
       - name: Get current date
         id: date
@@ -159,6 +160,22 @@ jobs:
             echo "Committing $CHANGED_FILES changed files"
             git commit -m "chore: update scan JSON, simulation, and fundamental cache - ${{ steps.date.outputs.date }}"
             echo "has_changes=true" >> $GITHUB_OUTPUT
+          fi
+
+      # Before pushing, bring local main in sync with the remote tip so the push
+      # is fast-forwardable (avoids 'atomic push failed / fetch first' rejects
+      # when another commit landed between checkout and push).
+      - name: Rebase onto remote main before push
+        if: steps.commit.outputs.has_changes == 'true'
+        run: |
+          git fetch origin main
+          # Rebase our local commit(s) on top of origin/main. If rebase hits
+          # conflicts, abort (this restores our local commit intact) and fail
+          # the step safely — no scan data is lost, someone can resolve manually.
+          if ! git rebase origin/main; then
+            git rebase --abort
+            echo "::error::Push blocked: local main diverged from origin/main. Resolve conflicts manually and rerun."
+            exit 1
           fi
 
       - name: Push changes

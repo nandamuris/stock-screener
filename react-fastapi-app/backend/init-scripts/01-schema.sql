@@ -359,3 +359,68 @@ ON CONFLICT (ticker) DO NOTHING;
 -- ============================================================================
 -- GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO screener;
 -- GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO screener;
+-- ============================================================================
+-- SCAN METADATA (Delta Scanner history)
+-- ============================================================================
+CREATE TABLE scan_metadata (
+    id                      BIGSERIAL PRIMARY KEY,
+    run_ts                  TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+    universe                VARCHAR(50),
+    tickers_requested       INTEGER,
+    tickers_scanned         INTEGER,
+    tickers_with_new_data   INTEGER,
+    new_bars_inserted       INTEGER,
+    signals_generated       INTEGER,
+    buy_signals             INTEGER,
+    sell_signals            INTEGER,
+    duration_ms             INTEGER,
+    status                  VARCHAR(20),
+    error_message           TEXT,
+    config_json             TEXT
+);
+
+CREATE INDEX idx_scan_metadata_run_ts ON scan_metadata (run_ts DESC);
+
+-- ============================================================================
+-- SCAN SIGNALS (Individual signals from each scan)
+-- ============================================================================
+CREATE TABLE scan_signals (
+    id                      BIGSERIAL PRIMARY KEY,
+    scan_id                 BIGINT NOT NULL REFERENCES scan_metadata(id) ON DELETE CASCADE,
+    ticker                  VARCHAR(20) NOT NULL,
+    signal_ts               TIMESTAMPTZ NOT NULL,
+    signal_type             VARCHAR(10) NOT NULL,
+    phase                   SMALLINT,
+    score                   SMALLINT,
+    entry_price             NUMERIC(12, 4),
+    stop_loss               NUMERIC(12, 4),
+    target_price            NUMERIC(12, 4),
+    risk_reward             NUMERIC(6, 2),
+    sma_20                  NUMERIC(12, 4),
+    sma_50                  NUMERIC(12, 4),
+    sma_200                 NUMERIC(12, 4),
+    rsi                     NUMERIC(6, 2),
+    macd                    NUMERIC(12, 4),
+    macd_signal             NUMERIC(12, 4),
+    volume_ratio            NUMERIC(6, 2),
+    rs_slope                NUMERIC(10, 6),
+    distance_50sma          NUMERIC(8, 2),
+    distance_200sma         NUMERIC(8, 2),
+    revenue_yoy             NUMERIC(10, 2),
+    eps_yoy                 NUMERIC(10, 2),
+    inventory_qoq           NUMERIC(10, 2),
+    max_favorable_pct       NUMERIC(8, 4),
+    max_adverse_pct         NUMERIC(8, 4),
+    exit_price              NUMERIC(12, 4),
+    exit_date               DATE,
+    exit_reason             VARCHAR(30),
+    return_pct              NUMERIC(8, 4),
+    status                  VARCHAR(20) DEFAULT 'open',
+    acknowledged            BOOLEAN DEFAULT FALSE,
+    acknowledged_at         TIMESTAMPTZ,
+    created_at              TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_scan_signals_scan_id ON scan_signals (scan_id);
+CREATE INDEX idx_scan_signals_ticker_ts ON scan_signals (ticker, signal_ts DESC);
+

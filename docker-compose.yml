@@ -3,7 +3,7 @@ services:
   # SHARED INFRASTRUCTURE
   # ============================================================================
   postgres:
-    image: pgvector/pgvector:pg16
+    image: timescale/timescaledb:latest-pg16
     container_name: stock-screener-db
     environment:
       POSTGRES_DB: stock_screener
