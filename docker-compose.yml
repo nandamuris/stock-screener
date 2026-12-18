@@ -51,7 +51,7 @@ services:
       - ALPACA_SECRET_KEY=${ALPACA_SECRET_KEY:-}
       - ALPACA_PAPER=${ALPACA_PAPER:-true}
       - POLYGON_API_KEY=${POLYGON_API_KEY:-}
-      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
+      - PYTHONPATH=/app:/app/shared/src
     ports:
       - "8503:8501"
     volumes:
@@ -70,8 +70,8 @@ services:
   # ============================================================================
   backend:
     build:
-      context: ./react-fastapi-app/backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: react-fastapi-app/backend/Dockerfile
     container_name: stock-screener-api
     environment:
       - DATABASE_URL=${DATABASE_URL}
@@ -95,27 +95,19 @@ services:
   execution-engine:
     build:
       context: .
-      dockerfile: react-fastapi-app/backend/Dockerfile
+      dockerfile: react-fastapi-app/backend/Dockerfile.worker
     container_name: stock-screener-execution
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
       - NTFY_TOPIC=${NTFY_TOPIC}
       - NTFY_SERVER=${NTFY_SERVER}
-<<<<<<< Updated upstream
-      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
-=======
       - PYTHONPATH=/app:/app/shared/src
->>>>>>> Stashed changes
       - ACCOUNT_EQUITY=${ACCOUNT_EQUITY:-100000}
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
       - ./data:/app/data
-<<<<<<< Updated upstream
-      - ./data:/app/data
-=======
->>>>>>> Stashed changes
     depends_on:
       postgres:
         condition: service_healthy
@@ -127,24 +119,16 @@ services:
   signal-tracker:
     build:
       context: .
-      dockerfile: react-fastapi-app/backend/Dockerfile
+      dockerfile: react-fastapi-app/backend/Dockerfile.worker
     container_name: stock-screener-tracker
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-<<<<<<< Updated upstream
-      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
-=======
       - PYTHONPATH=/app:/app/shared/src
->>>>>>> Stashed changes
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
       - ./data:/app/data
-<<<<<<< Updated upstream
-      - ./data:/app/data
-=======
->>>>>>> Stashed changes
     depends_on:
       postgres:
         condition: service_healthy
@@ -155,8 +139,8 @@ services:
 
   execution-notifier:
     build:
-      context: ./react-fastapi-app/backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: react-fastapi-app/backend/Dockerfile.worker
     container_name: stock-screener-notifier
     environment:
       - DATABASE_URL=${DATABASE_URL}
@@ -165,7 +149,7 @@ services:
       - NTFY_SERVER=${NTFY_SERVER}
       - NTFY_PRIORITY=${NTFY_PRIORITY}
       - NTFY_TAGS=${NTFY_TAGS}
-      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
+      - PYTHONPATH=/app:/app/shared/src
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
@@ -179,24 +163,16 @@ services:
   scheduler:
     build:
       context: .
-      dockerfile: react-fastapi-app/backend/Dockerfile
+      dockerfile: react-fastapi-app/backend/Dockerfile.worker
     container_name: stock-screener-scheduler
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-<<<<<<< Updated upstream
-      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
-=======
       - PYTHONPATH=/app:/app/shared/src
->>>>>>> Stashed changes
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
       - ./data:/app/data
-<<<<<<< Updated upstream
-      - ./data:/app/data
-=======
->>>>>>> Stashed changes
     depends_on:
       postgres:
         condition: service_healthy
@@ -214,19 +190,11 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=${REDIS_URL}
-<<<<<<< Updated upstream
-      - PYTHONPATH=/app:/app/shared/src:/app/shared/src
-=======
       - PYTHONPATH=/app:/app/shared/src
->>>>>>> Stashed changes
     volumes:
       - ./react-fastapi-app/backend:/app
       - ./shared:/app/shared
       - ./data:/app/data
-<<<<<<< Updated upstream
-      - ./data:/app/data
-=======
->>>>>>> Stashed changes
     depends_on:
       postgres:
         condition: service_healthy

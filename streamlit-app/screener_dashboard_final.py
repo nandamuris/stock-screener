@@ -472,21 +472,21 @@ T = THEMES[st.session_state.theme]
 
 
 def get_css(t):
-    return f"""
+    return """
 <style>
 :root {{
-    --t-bg: {t['bg']};
-    --t-card: {t['card']};
-    --t-header: {t['header']};
-    --t-border: {t['border']};
-    --t-text: {t['text']};
-    --t-bright: {t['bright']};
-    --t-green: {t['green']};
-    --t-red: {t['red']};
-    --t-blue: {t['blue']};
-    --t-yellow: {t['yellow']};
-    --t-purple: {t['purple']};
-    --t-cyan: {t['cyan']};
+    --t-bg: {bg};
+    --t-card: {card};
+    --t-header: {header};
+    --t-border: {border};
+    --t-text: {text};
+    --t-bright: {bright};
+    --t-green: {green};
+    --t-red: {red};
+    --t-blue: {blue};
+    --t-yellow: {yellow};
+    --t-purple: {purple};
+    --t-cyan: {cyan};
     --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 }}
@@ -522,8 +522,8 @@ p, div, span {{ font-size: 13px; }}
 /* TERMINAL TABLES */
 .term-table {{ width:100%; border-collapse:collapse; font-size:12px; font-family:var(--font-mono); }}
 .term-table th {{ text-align:left; color:var(--t-text); border-bottom:0.5px solid var(--t-border); padding:6px 8px; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.3px; }}
-.term-table td {{ padding:6px 8px; border-bottom:0.5px solid {t['border']}33; }}
-.term-table tr:hover td {{ background:{t['blue']}1a; }}
+.term-table td {{ padding:6px 8px; border-bottom:0.5px solid var(--t-border)33; }}
+.term-table tr:hover td {{ background:var(--t-blue)1a; }}
 .term-ticker {{ color:var(--t-bright); font-weight:700; }}
 .term-up {{ color:var(--t-green); }}
 .term-down {{ color:var(--t-red); }}
@@ -538,9 +538,9 @@ p, div, span {{ font-size: 13px; }}
 
 /* BADGES */
 .badge {{ display:inline-flex; align-items:center; padding:1px 6px; border-radius:10px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.2px; }}
-.badge-buy {{ background:{t['green']}2e; color:var(--t-green); border:0.5px solid {t['green']}55; }}
-.badge-sell {{ background:{t['red']}2e; color:var(--t-red); border:0.5px solid {t['red']}55; }}
-.badge-hold {{ background:{t['yellow']}2e; color:var(--t-yellow); border:0.5px solid {t['yellow']}55; }}
+.badge-buy {{ background:var(--t-green)2e; color:var(--t-green); border:0.5px solid var(--t-green)55; }}
+.badge-sell {{ background:var(--t-red)2e; color:var(--t-red); border:0.5px solid var(--t-red)55; }}
+.badge-hold {{ background:var(--t-yellow)2e; color:var(--t-yellow); border:0.5px solid var(--t-yellow)55; }}
 
 /* STATUS BAR */
 .status-bar {{
@@ -583,7 +583,7 @@ p, div, span {{ font-size: 13px; }}
 .cockpit-mono {{ font-family: var(--font-mono); }}
 .cockpit-table {{ width:100%; border-collapse:collapse; font-size:12px; font-family:var(--font-mono); }}
 .cockpit-table th {{ text-align:left; color:var(--t-text); border-bottom:0.5px solid var(--t-border); padding:6px 8px; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.3px; }}
-.cockpit-table td {{ padding:6px 8px; border-bottom:0.5px solid {t['border']}33; }}
+.cockpit-table td {{ padding:6px 8px; border-bottom:0.5px solid {{t['border']}}33; }}
 .cockpit-table tr:last-child td {{ border-bottom:none; }}
 .cockpit-table tr:hover td {{ background:{t['blue']}1a; }}
 .cockpit-pill {{ display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:600; border-radius:10px; padding:2px 8px; border:0.5px solid; }}
@@ -679,7 +679,6 @@ footer {{visibility:hidden;}}
 ::-webkit-scrollbar-track {{ background:var(--t-bg); }}
 ::-webkit-scrollbar-thumb {{ background:var(--t-header); border-radius:3px; }}
 </style>
-<<<<<<< HEAD
 
 <script>
 // Keyboard Shortcuts for Market Terminal
@@ -752,12 +751,9 @@ document.addEventListener('DOMContentLoaded', function() {
             tab.setAttribute('title', 'Press ' + (idx + 1) + ' to switch');
         }
     });
-});
 </script>
-=======
 """
 st.markdown(get_current_theme_css() if THEME_PRESETS_AVAILABLE else get_css(T), unsafe_allow_html=True)
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
 
 # ============================================================
@@ -2114,31 +2110,20 @@ with st.sidebar:
         ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality", "🔬 Advanced Screener"]),
         ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "🔔 Alerts", "📄 Paper Trading"]),
         ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
-        ("Charts", ["📈 Chart Drawer"]),
-        ("Alerts", ["🔔 Alert Engine"]),
+        ("Charts", ["📈 Chart Drawer", "🔗 Linked Charts"]),
         ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
         ("Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
         ("Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
         ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("Performance", ["📊 Strategy Attribution"]),
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-<<<<<<< HEAD
         ("Execution", ["[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Position Panel"]),
-=======
-        ("Execution", ["✅ Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Position Panel"]),
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         ("Research", ["🔭 Ticker 360°"]),
         ("Options", ["🎯 Options Greeks Dashboard"]),
-        ("Charts", ["📈 Chart Drawer", "🔗 Linked Charts"]),
-        ("Alerts", ["🔔 Alert Engine"]),
         ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
         ("Backtest", ["🔬 Walk-Forward Backtest"]),
         ("Risk", ["🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
-<<<<<<< HEAD
-        ("Data", ["[REFRESH] Delta Scanner"]),
-=======
         ("Data", ["🔄 Delta Scanner", "📊 DOM Panel", "[LIST] Time & Sales"]),
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -2150,7 +2135,6 @@ with st.sidebar:
                       type="primary" if st.session_state["active_page"] == _pg else "secondary",
                       on_click=lambda p=_pg: st.session_state.__setitem__("active_page", p))
     _page = st.session_state["active_page"]
-<<<<<<< HEAD
     # Command palette (sidebar toggle; overlay renders in main area below)
     if PALETTE_AVAILABLE:
         st.caption("[CMD]K — Command Palette")
@@ -2246,8 +2230,6 @@ if tape_data:
         }}
     </style>
     """, unsafe_allow_html=True)
-=======
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
 
 # ============================================================
@@ -2616,7 +2598,6 @@ if PALETTE_AVAILABLE:
     except Exception as _pe:
         st.warning(f"Command palette error: {_pe}")
 
-<<<<<<< HEAD
 # Global keyboard shortcuts (Cmd+1-9 for tabs, ? for help, Enter for actions)
 st.markdown("""
 <script>
@@ -2900,7 +2881,6 @@ if _page == "🏠 Cockpit":
         f'</div>' for t, p, px, d in movers
     )
     st.markdown(f'<div class="cockpit-chip-list">{chips}</div>', unsafe_allow_html=True)
-=======
 # ----- COCKPIT (Home) -----
 if _page == "🏠 Cockpit":
     st.markdown('<div class="section-title">🏠 Cockpit — Command Center</div>', unsafe_allow_html=True)
@@ -3033,7 +3013,6 @@ if _page == "🏠 Cockpit":
         if st.button("[WARN]️ Risk Dashboard", use_container_width=True, key="cockpit_risk"):
             st.session_state["active_page"] = "[WARN]️ Risk Dashboard"; st.rerun()
 
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
 # ----- PRE-MARKET -----
 elif _page == "🌅 Pre-Market":
@@ -4738,15 +4717,12 @@ elif _page == "[LIST] Order Panel":
 
         # Get price data for the ticker
         row = df[df['ticker'] == exec_ticker].iloc[0] if exec_ticker in df['ticker'].values else None
-<<<<<<< HEAD
         entry_price = float(row.get('current_price', 100.0)) if row is not None and pd.notna(row.get('current_price')) else 100.0
         stop_price = float(row.get('stop_loss', entry_price * 0.95)) if row is not None and pd.notna(row.get('stop_loss')) else entry_price * 0.95
         target_price = float(row.get('target_price', entry_price * 1.10)) if row is not None and pd.notna(row.get('target_price')) else entry_price * 1.10
-=======
         entry_price = row.get('current_price', 100.0) if row is not None else 100.0
         stop_price = row.get('stop_loss', entry_price * 0.95) if row is not None else entry_price * 0.95
         target_price = row.get('target_price', entry_price * 1.10) if row is not None else entry_price * 1.10
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
         if ORDER_PANEL_AVAILABLE:
             render_order_panel(
@@ -4760,8 +4736,6 @@ elif _page == "[LIST] Order Panel":
             )
         else:
             st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
-<<<<<<< HEAD
-=======
     else:
         st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
 
@@ -4843,7 +4817,6 @@ elif _page == "🔔 Alert Engine":
 
 
 # ----- TICKER 360 -----
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 elif _page == "🔭 Ticker 360°":
     if TICKER360_AVAILABLE:
         render_ticker_360_tab(df, T)

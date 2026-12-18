@@ -1,15 +1,8 @@
 """
-<<<<<<< HEAD
-Chart Drawer — Professional Charting with Indicators & Drawing Tools
-====================================================================
-VWAP, EMAs (9/20/50/200), Volume Profile, Drawing Tools (trendlines, fibs),
-save/load layouts.
-=======
 Multi-Timeframe Linked Charts with Crosshair Sync
 ===================================================
 Professional charting component with linked crosshairs across timeframes,
 click-to-zoom, and synchronized tooltips.
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 """
 
 import streamlit as st
@@ -17,17 +10,10 @@ import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-<<<<<<< HEAD
-from typing import Optional, Dict, List
-import sys
-from pathlib import Path
-import json
-=======
 from typing import Optional, Dict, List, Tuple
 from dataclasses import dataclass
 import sys
 from pathlib import Path
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "shared" / "src"))
 
@@ -55,12 +41,31 @@ def calculate_sma(df: pd.DataFrame, period: int) -> pd.Series:
     return df['Close'].rolling(window=period).mean()
 
 
-<<<<<<< HEAD
 def calculate_volume_profile(df: pd.DataFrame, bins: int = 50) -> Dict:
     """Calculate volume profile (volume at price)."""
-    price_range = df['High'].max() - df['Low'].min()
-    if price_range == 0:
-=======
+    price_min = df['Low'].min()
+    price_max = df['High'].max()
+    if price_max == price_min:
+        return {}
+
+    hist, bin_edges = np.histogram(
+        df['Close'],
+        bins=bins,
+        range=(price_min, price_max),
+        weights=df['Volume']
+    )
+
+    bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2
+    max_vol = hist.max() if hist.max() > 0 else 1
+
+    return {
+        'prices': bin_centers.tolist(),
+        'volumes': hist.tolist(),
+        'max_volume': float(max_vol),
+        'poc_price': float(bin_centers[np.argmax(hist)]),  # Point of Control
+    }
+
+
 def calculate_rsi(df: pd.DataFrame, period: int = 14) -> pd.Series:
     """Calculate RSI."""
     delta = df['Close'].diff()
@@ -89,17 +94,12 @@ def calculate_volume_profile(df: pd.DataFrame, bins: int = 50) -> Dict:
     price_min = df['Low'].min()
     price_max = df['High'].max()
     if price_max == price_min:
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         return {}
 
     hist, bin_edges = np.histogram(
         df['Close'],
         bins=bins,
-<<<<<<< HEAD
-        range=(df['Low'].min(), df['High'].max()),
-=======
         range=(price_min, price_max),
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         weights=df['Volume']
     )
 
@@ -118,7 +118,6 @@ def calculate_volume_profile(df: pd.DataFrame, bins: int = 50) -> Dict:
 # CHART BUILDING
 # ============================================================
 
-<<<<<<< HEAD
 def build_chart(
     df: pd.DataFrame,
     ticker: str,
@@ -232,7 +231,6 @@ def build_chart(
         )
 
     # --- EMAs ---
-=======
 @dataclass
 class ChartConfig:
     """Configuration for chart rendering."""
@@ -272,7 +270,7 @@ def build_multi_timeframe_chart(
         Plotly Figure with linked subplots
     """
     if config is None:
-        config = ChartConfig()
+        config=ChartConfig()
 
     # Define timeframes and their order
     timeframes = ['1d', '1h', '15m', '5m', '1m']
@@ -345,7 +343,6 @@ def build_multi_timeframe_chart(
         )
 
     # Color scheme
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     ema_colors = {
         9: '#539BF5',    # Blue
         20: '#3FB950',   # Green
@@ -353,7 +350,6 @@ def build_multi_timeframe_chart(
         200: '#A371F7',  # Purple
     }
 
-<<<<<<< HEAD
     for period in ema_periods:
         col = f'EMA_{period}'
         if col in df.columns:
@@ -428,7 +424,8 @@ def build_multi_timeframe_chart(
         template=template,
         height=height,
         title=f"{ticker} — Professional Chart",
-=======
+    )
+
     # Build each timeframe chart
     for i, tf in enumerate(available_tfs):
         row = i + 1
@@ -562,7 +559,6 @@ def build_multi_timeframe_chart(
         template=config.template,
         height=config.height,
         title=f"{ticker} — Multi-Timeframe Charts",
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         title_font_size=16,
         title_font_family="var(--font-sans)",
         xaxis_rangeslider_visible=False,
@@ -577,7 +573,6 @@ def build_multi_timeframe_chart(
             side='right',
             title='Price',
         ),
-<<<<<<< HEAD
         yaxis2=dict(
             showgrid=False,
             visible=False,
@@ -585,8 +580,6 @@ def build_multi_timeframe_chart(
         xaxis2=dict(
             visible=False,
         ),
-=======
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         legend=dict(
             orientation='h',
             yanchor='bottom',
@@ -601,17 +594,12 @@ def build_multi_timeframe_chart(
     )
 
     # Volume axis
-<<<<<<< HEAD
-    if show_volume:
-=======
     if config.show_volume:
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         fig.update_yaxes(
             title='Volume',
             showgrid=True,
             gridcolor='rgba(128,128,128,0.1)',
-<<<<<<< HEAD
-            row=2, col=1,
+            row=len(available_tfs), col=1,
         )
 
     # Volume profile axis
@@ -623,17 +611,13 @@ def build_multi_timeframe_chart(
         fig.update_xaxes(
             title='Vol',
             showgrid=False,
-            row=1, col=2,
-=======
             row=len(available_tfs), col=1,
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         )
 
     return fig
 
 
 # ============================================================
-<<<<<<< HEAD
 # DRAWING TOOLS STATE (client-side via session_state)
 # ============================================================
 
@@ -696,7 +680,6 @@ def import_drawings(json_str: str, key: str = 'chart_drawings') -> bool:
 
 # ============================================================
 # CHART RENDERER WITH DRAWING TOOLS UI
-=======
 # QUICK CHART (for embedding)
 # ============================================================
 
@@ -725,7 +708,6 @@ def render_quick_chart(
 
 # ============================================================
 # CHART RENDERER WITH CONTROLS
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
 # ============================================================
 
 def render_chart_drawer(
@@ -734,23 +716,14 @@ def render_chart_drawer(
     period: str = "6mo",
     interval: str = "1d",
     key_prefix: str = "chart",
-<<<<<<< HEAD
     height: int = 700,
-) -> None:
-    """
-    Render the chart drawer with indicators and drawing tools.
-=======
-    height: int = 800,
     multi_timeframe: bool = True,
 ) -> None:
     """
-    Render the chart drawer with indicators and controls.
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
-
+    Render the chart drawer with indicators and drawing tools.
     Args:
         ticker: Stock ticker
         period: Data period (1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, max)
-<<<<<<< HEAD
         interval: Data interval (1m, 2m, 5m, 15m, 30m, 60m, 90m, 1h, 1d, 5d, 1wk, 1mo)
         key_prefix: Unique key prefix for Streamlit widgets
         height: Chart height in pixels
@@ -771,12 +744,9 @@ def render_chart_drawer(
     df = fetch_data(ticker, period, interval)
 
     if df is None or df.empty:
-=======
-        interval: Base interval (1m, 2m, 5m, 15m, 30m, 60m, 90m, 1h, 1d, 5d, 1wk, 1mo)
-        key_prefix: Unique key prefix for Streamlit widgets
-        height: Chart height in pixels
-        multi_timeframe: Whether to show multi-timeframe linked charts
-    """
+        st.error(f"No data available for {ticker}")
+        return
+
     # Fetch data for multiple timeframes
     @st.cache_data(ttl=300)
     def fetch_multi_tf_data(tk, per, intv):
@@ -819,7 +789,6 @@ def render_chart_drawer(
             return
 
     if not dfs:
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         st.error(f"No data available for {ticker}")
         return
 
@@ -843,8 +812,6 @@ def render_chart_drawer(
     with c5:
         template = st.selectbox("Theme", ["plotly_dark", "plotly_white"], index=0, key=f"{key_prefix}_theme")
 
-<<<<<<< HEAD
-=======
     # Drawing tools info
     st.markdown("""
     <div style="font-size:12px;color:var(--t-text);opacity:0.7;margin:8px 0;">
@@ -853,7 +820,6 @@ def render_chart_drawer(
     </div>
     """, unsafe_allow_html=True)
 
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     # Drawing tools
     st.markdown("### 🎨 Drawing Tools")
     dt1, dt2, dt3, dt4, dt5, dt6 = st.columns(6)
@@ -889,31 +855,18 @@ def render_chart_drawer(
             st.toast("Layout exported", icon="📥")
 
     # Build and render chart
-<<<<<<< HEAD
     fig = build_chart(
         df,
         ticker,
-=======
-    config = ChartConfig(
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
-        show_vwap=True,
-        ema_periods=[9, 20, 50, 200],
-        show_volume=True,
-        show_volume_profile=True,
-<<<<<<< HEAD
-        height=700,
-        template="plotly_dark",
+        config=ChartConfig(
+            show_vwap=True,
+            ema_periods=[9, 20, 50, 200],
+            show_volume=True,
+            show_volume_profile=True,
+            height=700,
+            template="plotly_dark",
+        )
     )
-
-    st.plotly_chart(fig, use_container_width=True, config={
-        'displayModeBar': True,
-        'displaylogo': False,
-        'modeBarButtonsToAdd': ['drawline', 'drawopenpath', 'drawclosedpath', 'drawcircle', 'drawrect', 'eraseshape'],
-=======
-        height=800,
-        template="plotly_dark",
-    )
-
     fig = build_multi_timeframe_chart(
         dfs,
         ticker,
@@ -929,12 +882,9 @@ def render_chart_drawer(
             'drawcircle', 'drawrect', 'eraseshape',
             'v1hovermode', 'hoverclosest', 'hovercompare'
         ],
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     })
 
-
 # ============================================================
-<<<<<<< HEAD
 # QUICK CHART (for embedding in other pages)
 # ============================================================
 
@@ -958,7 +908,6 @@ def render_quick_chart(
         template="plotly_dark",
     )
     return fig
-=======
 # TICKER LINKING HELPER
 # ============================================================
 
@@ -978,4 +927,3 @@ def set_linked_ticker(ticker: str) -> None:
     """Set linked ticker and trigger rerun."""
     st.session_state['linked_ticker'] = ticker.upper()
     st.rerun()
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
