@@ -93,19 +93,7 @@ def price_from_stop_risk(signal):
     return None
 
 
-def chart_url(ticker):
-    return f"https://www.tradingview.com/chart/?symbol={ticker}"
-
-
-def yahoo_url(ticker):
-    return f"https://finance.yahoo.com/quote/{ticker}"
-
-
-<<<<<<< HEAD
-def format_buy(signal):
-=======
 def format_buy(signal, scan_date):
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     ticker = signal.get("ticker", "?")
     score = signal.get("score", 0)
     rr = signal.get("rr_ratio", 0)
@@ -114,24 +102,6 @@ def format_buy(signal, scan_date):
     reasons = signal.get("reasons") or []
     key_reason = reasons[0] if reasons else ""
     price = price_from_stop_risk(signal)
-<<<<<<< HEAD
-    lines = [
-        f"📈 {ticker} — Score: {score}/100 | R/R: {rr:.1f}:1",
-    ]
-    if price is not None:
-        lines.append(f"Price: ${price:,.2f}")
-    if target is not None:
-        lines.append(f"Target: ${target:,.2f}")
-    if stop is not None:
-        lines.append(f"Stop: ${stop:,.2f}")
-    lines.append(f"Key: {key_reason}")
-    lines.append(f"Chart: {chart_url(ticker)}")
-    lines.append(f"Yahoo: {yahoo_url(ticker)}")
-    return "\n".join(lines)
-
-
-def format_sell(signal):
-=======
 
     risk_pct = 0
     reward_pct = 0
@@ -161,7 +131,6 @@ def format_sell(signal):
 
 
 def format_sell(signal, scan_date):
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     ticker = signal.get("ticker", "?")
     score = signal.get("score", 0)
     phase = signal.get("phase", "?")
@@ -169,16 +138,6 @@ def format_sell(signal, scan_date):
     reasons = signal.get("reasons") or []
     key_reason = reasons[0] if reasons else (f"Severity: {severity}" if severity else "")
     bd = signal.get("breakdown_level")
-<<<<<<< HEAD
-    lines = [
-        f"📉 {ticker} — Score: {score}/100 | Phase: {phase}",
-    ]
-    if bd is not None:
-        lines.append(f"Breakdown: ${bd:,.2f}")
-    lines.append(f"Key: {key_reason}")
-    lines.append(f"Chart: {chart_url(ticker)}")
-    lines.append(f"Yahoo: {yahoo_url(ticker)}")
-=======
     price = signal.get("price")
 
     pct_below = 0
@@ -196,7 +155,6 @@ def format_sell(signal, scan_date):
 
     lines.append("")
     lines.append("⚠️ Consider reducing/exiting position")
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
     return "\n".join(lines)
 
 
@@ -211,35 +169,6 @@ def send_alerts():
     top_buys = top_n(buys, 5)
     top_sells = top_n(sells, 5)
 
-<<<<<<< HEAD
-    # Individual buy alerts: priority 4, tags trending_up + alert
-    buy_ok = True
-    buy_notifier = NtfyNotifier()
-    for b in top_buys:
-        msg = format_buy(b)
-        print(f"\n--- BUY ALERT: {b['ticker']} ---")
-        print(msg)
-        ok = buy_notifier._send(
-            f"📈 {b['ticker']} — Score {b.get('score')}/100",
-            msg,
-            priority=4,
-            tags=["trending_up", "alert"],
-        )
-        buy_ok = buy_ok and ok
-
-    # Individual sell alerts: priority 3, tags trending_down + alert
-    sell_ok = True
-    sell_notifier = NtfyNotifier()
-    for s in top_sells:
-        msg = format_sell(s)
-        print(f"\n--- SELL ALERT: {s['ticker']} ---")
-        print(msg)
-        ok = sell_notifier._send(
-            f"📉 {s['ticker']} — Score {s.get('score')}/100",
-            msg,
-            priority=3,
-            tags=["trending_down", "alert"],
-=======
     # Individual buy alerts
     buy_ok = True
     buy_notifier = NtfyNotifier()
@@ -318,7 +247,6 @@ def send_alerts():
             click=chart_link,
             attach=attach_url,
             actions=actions
->>>>>>> aa01bf70d2412d4405fd783803a765d21c2369e3
         )
         sell_ok = sell_ok and ok
 
