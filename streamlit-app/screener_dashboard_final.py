@@ -487,7 +487,7 @@ def get_css(t):
     --t-yellow: {yellow};
     --t-purple: {purple};
     --t-cyan: {cyan};
-    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 }}
 .stApp {{ background-color: var(--t-bg); color: var(--t-text); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; }}
@@ -2907,6 +2907,17 @@ document.addEventListener('keydown', function(e) {
 # COCKPIT HOME PAGE — signals + risk + research at a glance
 # ============================================================
 if _page == "🏠 Cockpit":
+    render_pro_header("Stock Screener", "Terminal • Live Data")
+
+    # Account row from Alpaca if connected, else placeholders
+    _op_panel = None
+    if ORDER_PANEL_AVAILABLE:
+        try:
+            _op_panel = OrderPanel()
+        except Exception:
+            _op_panel = None
+    render_pro_account_row(_op_panel)
+
     st.markdown('<div class="section-title">Cockpit</div>', unsafe_allow_html=True)
     st.caption("Morning workflow: regime check → trusted signals → earnings watchlist → risk → research.")
 
@@ -5029,6 +5040,10 @@ elif _page == "[ROCKET] Execute":
 # ----- ORDER PANEL -----
 elif _page == "[LIST] Order Panel":
     if ORDER_PANEL_AVAILABLE:
+        render_pro_header("Order Panel", "Execute • Size • Risk")
+        _op_panel = OrderPanel()
+        render_pro_account_row(_op_panel)
+
         st.markdown('<div class="section-title">[LIST] Unified Order Panel</div>', unsafe_allow_html=True)
         st.caption("Risk-based position sizing, hotkeys, live buying power preview, preview ticket with confirmation.")
 
