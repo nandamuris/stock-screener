@@ -190,7 +190,7 @@ def render_table(
     if show_row_numbers:
         work.insert(0, '#', range(1, len(work) + 1))
 
-    # Build style functions
+    # Build style functions: apply per column via .map(subset=[col])
     style_map = {}
     for col, fn in (column_styles or {}).items():
         if col in work.columns:
@@ -203,8 +203,8 @@ def render_table(
             fmt_map[col] = fn
 
     styler = work.style
-    if style_map:
-        styler = styler.map(style_map)
+    for col, fn in style_map.items():
+        styler = styler.map(fn, subset=[col])
     if fmt_map:
         styler = styler.format(fmt_map, na_rep="—")
 
@@ -215,12 +215,6 @@ def render_table(
 
     # column_config reserved for advanced features (unused by Styler HTML path)
     column_config = {}
-
-    styler = work.style
-    if style_map:
-        styler = styler.map(style_map)
-    if fmt_map:
-        styler = styler.format(fmt_map, na_rep="—")
 
     # Render with professional styles
     html = f"""
