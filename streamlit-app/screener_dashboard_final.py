@@ -678,6 +678,188 @@ footer {{visibility:hidden;}}
 ::-webkit-scrollbar {{ width:5px; height:5px; }}
 ::-webkit-scrollbar-track {{ background:var(--t-bg); }}
 ::-webkit-scrollbar-thumb {{ background:var(--t-header); border-radius:3px; }}
+
+/* ===== TRADING APP LAYOUT ===== */
+.app-shell {{
+    max-width: 100%;
+    padding: 0 0 16px 0;
+    margin: 0 auto;
+}}
+
+/* Top header bar — like Robinhood / modern broker */
+.top-header {{
+    background: var(--t-header);
+    border-bottom: 1px solid var(--t-border);
+    padding: 10px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; border-radius: 0 0 14px 14px;
+    margin-bottom: 14px;
+}}
+.app-brand {{
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 800; font-size: 1.15rem; letter-spacing: -0.5px;
+    color: var(--t-bright);
+}}
+.app-brand .dot {{
+    width: 8px; height: 8px; border-radius: 50%; background: var(--t-green);
+    box-shadow: 0 0 0 2px rgba(0,0,0,0.4);
+}}
+.app-subtitle {{
+    font-size: 0.72rem; color: var(--t-text); opacity: 0.6;
+    font-weight: 500; margin-top: 2px;
+}}
+.app-brand-inner {{ display:flex; flex-direction:column; }}
+.search-wrap {{
+    flex: 0 0 auto; min-width: 220px;
+}}
+.app-actions {{
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--font-mono);
+}}
+
+/* Account summary row */
+.account-row {{
+    display: flex; gap: 10px; margin-bottom: 14px;
+    flex-wrap: wrap;
+}}
+.account-card {{
+    flex: 1; min-width: 150px;
+    background: var(--t-card);
+    border: 1px solid var(--t-border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 4px;
+}}
+.account-card .label {{
+    font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.4px; color: var(--t-text); opacity: 0.55;
+    margin-bottom: 2px;
+}}
+.account-card .value {{
+    font-family: var(--font-mono); font-size: 1.18rem; font-weight: 700;
+    color: var(--t-bright); line-height: 1.1;
+}}
+.account-card .change {{
+    font-size: 0.82rem; font-weight: 600; font-family: var(--font-mono);
+}}
+.account-card .change.up {{ color: var(--t-green); }}
+.account-card .change.down {{ color: var(--t-red); }}
+.account-card .change.flat {{ color: var(--t-text); opacity: 0.6; }}
+.account-card .sub {{
+    font-size: 0.72rem; color: var(--t-text); opacity: 0.5;
+    margin-top: 4px;
+}}
+
+/* Modern section cards */
+.pro-card {{
+    background: var(--t-card);
+    border: 1px solid var(--t-border);
+    border-radius: 16px;
+    padding: 0; overflow: hidden;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+}}
+.pro-card-hdr {{
+    background: var(--t-header);
+    border-bottom: 1px solid var(--t-border);
+    padding: 10px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+}}
+.pro-card-title {{
+    font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--t-bright);
+    display: flex; align-items: center; gap: 6px;
+}}
+.pro-card-body {{ padding: 12px 16px; }}
+
+/* Horizontal watchlist chips */
+.watchlist-wrap {{
+    display: flex; gap: 8px; overflow-x: auto;
+    padding-bottom: 8px; margin-bottom: 8px;
+    scrollbar-width: none;
+}}
+.watchlist-wrap::-webkit-scrollbar {{ display: none; }}
+.wl-chip {{
+    flex: 0 0 auto;
+    background: var(--t-card);
+    border: 1px solid var(--t-border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    min-width: 72px;
+    cursor: pointer;
+    transition: all 0.15s;
+}}
+.wl-chip:hover {{ border-color: var(--t-blue); transform: translateY(-1px); }}
+.wl-chip.selected {{ border-color: var(--t-blue); background: var(--t-blue)12; }}
+.wl-chip .ticker {{
+    font-family: var(--font-mono); font-weight: 700; font-size: 0.92rem;
+    color: var(--t-bright); display: block;
+}}
+.wl-chip .price {{
+    font-size: 0.8rem; font-weight: 600; margin-top: 2px;
+}}
+.wl-chip .price.up {{ color: var(--t-green); }}
+.wl-chip .price.down {{ color: var(--t-red); }}
+.wl-chip .change {{
+    font-size: 0.7rem; margin-top: 1px;
+    font-weight: 600; font-family: var(--font-mono);
+}}
+
+/* CTA buttons */
+.cta-row {{ display: flex; gap: 8px; margin-bottom: 12px; }}
+.btn-buy {{
+    flex: 1; background: var(--t-green); color: white;
+    border: none; border-radius: 12px; padding: 12px 16px;
+    font-weight: 800; font-size: 1rem; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; font-family: var(--font-sans);
+}}
+.btn-buy:hover {{ filter: brightness(1.12); }}
+.btn-sell {{
+    flex: 1; background: var(--t-red); color: white;
+    border: none; border-radius: 12px; padding: 12px 16px;
+    font-weight: 800; font-size: 1rem; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; font-family: var(--font-sans);
+}}
+.btn-sell:hover {{ filter: brightness(1.12); }}
+.btn-flat {{
+    flex: 1; background: transparent; border: 1px solid var(--t-border);
+    color: var(--t-text); border-radius: 12px; padding: 12px 16px;
+    font-weight: 600; font-size: 0.9rem; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; font-family: var(--font-sans);
+}}
+.btn-flat:hover {{ background: var(--t-header); }}
+
+/* Signal pills */
+.signal-pill {{
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 0.72rem;
+    font-weight: 700; font-family: var(--font-mono);
+}}
+.signal-pill.buy {{
+    background: var(--t-green)18; color: var(--t-green);
+    border: 0.5px solid var(--t-green)55;
+}}
+.signal-pill.sell {{
+    background: var(--t-red)18; color: var(--t-red);
+    border: 0.5px solid var(--t-red)55;
+}}
+.signal-pill.hold {{
+    background: var(--t-yellow)18; color: var(--t-yellow);
+    border: 0.5px solid var(--t-yellow)55;
+}}
+
+/* Hero stat */
+.hero-stat {{
+    font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700;
+    color: var(--t-bright);
+}}
+.hero-caption {{
+    font-size: 0.72rem; color: var(--t-text); opacity: 0.55;
+    margin-top: 2px;
+}}
 </style>
 
 <script>
@@ -754,6 +936,81 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 """
 st.markdown(get_current_theme_css() if THEME_PRESETS_AVAILABLE else get_css(T), unsafe_allow_html=True)
+
+
+# ============================================================
+# PRO HEADER + ACCOUNT ROW COMPONENTS
+# ============================================================
+def render_pro_header(app_name: str = "Stock Screener", subtitle: str = "Terminal • Live Data"):
+    """Render a Robinhood-style top header bar with brand + search + actions."""
+    st.markdown(f"""
+    <div class="top-header">
+        <div class="app-brand">
+            <div class="app-brand-inner">
+                <div class="app-brand"><span class="dot"></span>{app_name}</div>
+                <div class="app-subtitle">{subtitle}</div>
+            </div>
+        </div>
+        <div class="search-wrap">
+            <input class="form-input" type="text" placeholder="Search stocks, ETFs, crypto…"
+                   key="pro_search" autocomplete="off"/>
+        </div>
+        <div class="app-actions">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+                <div class="hero-stat" id="pro_portfolio_value">$—</div>
+                <div class="hero-caption">Portfolio</div>
+            </div>
+            <div style="width:1px;height:20px;background:var(--t-border);opacity:0.4;margin:0 10px;"></div>
+            <div style="display:flex;flex-direction:column;gap:2px;">
+                <div class="hero-stat" id="pro_buying_power">$—</div>
+                <div class="hero-caption">Buying Power</div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def render_pro_account_row(panel: Any = None):
+    """Render a row of account summary cards (portfolio, BP, cash, P&L)."""
+    if panel is None:
+        panel = type('P', (), {
+            'portfolio_value': 100000.0, 'buying_power': 100000.0,
+            'cash': 100000.0, 'day_trading_buying_power': 100000.0,
+            'is_connected': False, 'cash': 100000.0,
+        })()
+
+    pv = getattr(panel, 'portfolio_value', 100000.0) or 100000.0
+    bp = getattr(panel, 'buying_power', 0.0) or 0.0
+    cash = getattr(panel, 'cash', 0.0) or 0.0
+    day_pnl = 0.0
+    pnl_class = "up" if day_pnl >= 0 else "down"
+    pnl_sign = "+" if day_pnl >= 0 else ""
+
+    st.markdown(f"""
+    <div class="account-row">
+        <div class="account-card">
+            <div class="label">Portfolio Value</div>
+            <div class="value">${pv:,.2f}</div>
+            <div class="change {pnl_class}">{pnl_sign}{day_pnl:,.2f} (0.00%)</div>
+            <div class="sub">Total account value</div>
+        </div>
+        <div class="account-card">
+            <div class="label">Buying Power</div>
+            <div class="value">${bp:,.2f}</div>
+            <div class="sub">Available to trade</div>
+        </div>
+        <div class="account-card">
+            <div class="label">Cash</div>
+            <div class="value">${cash:,.2f}</div>
+            <div class="sub">Settled cash</div>
+        </div>
+        <div class="account-card">
+            <div class="label">Day P&L</div>
+            <div class="change {pnl_class}">{pnl_sign}${day_pnl:,.2f}</div>
+            <div class="sub">Today's unrealized</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
 
 # ============================================================
