@@ -13,7 +13,7 @@ import pickle
 import sqlite3
 import os
 import logging
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 
 logger = logging.getLogger(__name__)
 
@@ -860,6 +860,98 @@ footer {{visibility:hidden;}}
     font-size: 0.72rem; color: var(--t-text); opacity: 0.55;
     margin-top: 2px;
 }}
+
+/* ===== LAYOUT REFINEMENTS ===== */
+.block-container {{
+    padding-top: 1rem !important;
+    padding-bottom: 2rem !important;
+    max-width: none !important;
+}}
+
+[data-testid="stSidebar"] {{
+    width: 260px !important;
+    min-width: 260px !important;
+}}
+
+.main .block-container {{
+    max-width: none !important;
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+}}
+
+/* PAGE HEADER */
+.page-header {{
+    display: flex; flex-direction: column; gap: 4px;
+    margin-bottom: 14px;
+}}
+.page-title {{
+    font-size: 1.1rem; font-weight: 800; color: var(--t-bright);
+    letter-spacing: -0.3px;
+}}
+.page-subtitle {{
+    font-size: 0.8rem; color: var(--t-text); opacity: 0.6;
+    font-weight: 500;
+}}
+
+/* ZEBRA STRIPING FOR TABLES */
+.term-table tr:nth-child(even) td {{
+    background: var(--t-card) !important;
+}}
+.term-table tr:nth-child(odd) td {{
+    background: var(--t-bg) !important;
+}}
+
+/* EMPTY STATE */
+.empty-state {{
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 40px 20px;
+    background: var(--t-card); border: 1px solid var(--t-border);
+    border-radius: 16px; margin: 20px 0;
+}}
+.empty-icon {{
+    font-size: 3rem; margin-bottom: 12px;
+}}
+.empty-title {{
+    font-size: 1rem; font-weight: 700; color: var(--t-bright); margin-bottom: 4px;
+}}
+.empty-sub {{
+    font-size: 0.85rem; color: var(--t-text); opacity: 0.6;
+}}
+
+/* TOAST NOTIFICATIONS */
+.toast-wrap {{
+    position: fixed; top: 16px; right: 16px; z-index: 9999;
+    display: flex; flex-direction: column; gap: 8px;
+    pointer-events: none;
+}}
+.toast {{
+    pointer-events: auto;
+    background: var(--t-card); border: 1px solid var(--t-border);
+    border-left: 4px solid var(--t-blue);
+    border-radius: 10px; padding: 10px 14px; min-width: 260px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    font-size: 0.85rem; color: var(--t-text);
+    animation: slideIn 0.2s ease-out;
+}}
+.toast.success {{ border-left-color: var(--t-green); }}
+.toast.error {{ border-left-color: var(--t-red); }}
+.toast .toast-title {{
+    font-weight: 700; font-size: 0.85rem; margin-bottom: 2px;
+}}
+.toast .toast-msg {{
+    font-size: 0.78rem; opacity: 0.9;
+}}
+@keyframes slideIn {{
+    from {{ transform: translateX(100%); opacity: 0; }}
+    to {{ transform: translateX(0); opacity: 1; }}
+}}
+
+/* WATCHLIST CHIP - ACTIVE STATE ENHANCEMENT */
+.wl-chip.active {{
+    border-color: var(--t-blue);
+    background: var(--t-blue)12;
+    box-shadow: 0 0 0 2px var(--t-blue)22;
+}}
 </style>
 
 <script>
@@ -971,7 +1063,7 @@ def render_pro_header(app_name: str = "Stock Screener", subtitle: str = "Termina
 
 
 def render_pro_account_row(panel: Any = None):
-    """Render a row of account summary cards (portfolio, BP, cash, P&L)."""
+    """Render account summary as a compact table (portfolio, BP, cash, P&L)."""
     if panel is None:
         panel = type('P', (), {
             'portfolio_value': 100000.0, 'buying_power': 100000.0,
@@ -983,31 +1075,59 @@ def render_pro_account_row(panel: Any = None):
     bp = getattr(panel, 'buying_power', 0.0) or 0.0
     cash = getattr(panel, 'cash', 0.0) or 0.0
     day_pnl = 0.0
-    pnl_class = "up" if day_pnl >= 0 else "down"
     pnl_sign = "+" if day_pnl >= 0 else ""
 
+    _rows = [
+        {"Metric": "Portfolio Value", "Value": f"${pv:,.2f}", "Detail": "Total account value"},
+        {"Metric": "Buying Power", "Value": f"${bp:,.2f}", "Detail": "Available to trade"},
+        {"Metric": "Cash", "Value": f"${cash:,.2f}", "Detail": "Settled cash"},
+        {"Metric": "Day P&L", "Value": f"{pnl_sign}${day_pnl:,.2f}", "Detail": "Today's unrealized"},
+    ]
+
+    st.dataframe(
+        _rows,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Metric": st.column_config.TextColumn("Metric", width="medium"),
+            "Value": st.column_config.TextColumn("Value", width="small"),
+            "Detail": st.column_config.TextColumn("Detail", width="large"),
+        },
+    )
+
+
+# ============================================================
+# PAGE HEADER + EMPTY STATE + TOAST COMPONENTS
+# ============================================================
+def render_page_header(title: str, subtitle: str):
+    """Render a modern page header with title and subtitle."""
     st.markdown(f"""
-    <div class="account-row">
-        <div class="account-card">
-            <div class="label">Portfolio Value</div>
-            <div class="value">${pv:,.2f}</div>
-            <div class="change {pnl_class}">{pnl_sign}{day_pnl:,.2f} (0.00%)</div>
-            <div class="sub">Total account value</div>
-        </div>
-        <div class="account-card">
-            <div class="label">Buying Power</div>
-            <div class="value">${bp:,.2f}</div>
-            <div class="sub">Available to trade</div>
-        </div>
-        <div class="account-card">
-            <div class="label">Cash</div>
-            <div class="value">${cash:,.2f}</div>
-            <div class="sub">Settled cash</div>
-        </div>
-        <div class="account-card">
-            <div class="label">Day P&L</div>
-            <div class="change {pnl_class}">{pnl_sign}${day_pnl:,.2f}</div>
-            <div class="sub">Today's unrealized</div>
+    <div class="page-header">
+        <div class="page-title">{title}</div>
+        <div class="page-subtitle">{subtitle}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def render_empty_state(icon: str, title: str, subtitle: str):
+    """Render a centered empty state card."""
+    st.markdown(f"""
+    <div class="empty-state">
+        <div class="empty-icon">{icon}</div>
+        <div class="empty-title">{title}</div>
+        <div class="empty-sub">{subtitle}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def render_toast(title: str, msg: str, kind: str = "info"):
+    """Render a toast notification (top-right)."""
+    kind_class = "success" if kind == "success" else ("error" if kind == "error" else "")
+    st.markdown(f"""
+    <div class="toast-wrap">
+        <div class="toast {kind_class}">
+            <div class="toast-title">{title}</div>
+            <div class="toast-msg">{msg}</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -2918,8 +3038,46 @@ if _page == "🏠 Cockpit":
             _op_panel = None
     render_pro_account_row(_op_panel)
 
-    st.markdown('<div class="section-title">Cockpit</div>', unsafe_allow_html=True)
-    st.caption("Morning workflow: regime check → trusted signals → earnings watchlist → risk → research.")
+    render_page_header("Cockpit", "Morning workflow: regime → signals → earnings → risk → research")
+
+    # Top Signals table — compact tabular format
+    _chip_tickers = []
+    if 'df' in dir() and df is not None and not df.empty:
+        _buys_df = df[df['signal'] == '[GREEN] BUY'].head(10)
+        if not _buys_df.empty:
+            _chip_tickers = _buys_df['ticker'].tolist()
+
+    if _chip_tickers:
+        st.markdown('<div class="section-title">Top Signals</div>', unsafe_allow_html=True)
+        _rows = []
+        for _tk in _chip_tickers:
+            _row = df[df['ticker'] == _tk].iloc[0] if _tk in df['ticker'].values else None
+            if _row is None:
+                continue
+            _px = float(_row.get('current_price', 0)) if pd.notna(_row.get('current_price')) else 0
+            _chg = float(_row.get('price_vs_sma50_pct', 0)) if pd.notna(_row.get('price_vs_sma50_pct')) else 0
+            _score = float(_row.get('score', 0)) if pd.notna(_row.get('score')) else 0
+            _phase = str(_row.get('phase', '—'))
+            _rows.append({
+                'Ticker': _tk,
+                'Price': f"${_px:,.2f}",
+                'Chg': f"{_chg:+.2f}%",
+                'Score': f"{_score:.0f}",
+                'Phase': _phase,
+            })
+        if _rows:
+            st.dataframe(
+                _rows,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Ticker": st.column_config.TextColumn("Ticker", width="small"),
+                    "Price": st.column_config.TextColumn("Price", width="small"),
+                    "Chg": st.column_config.TextColumn("Chg", width="small"),
+                    "Score": st.column_config.TextColumn("Score", width="small"),
+                    "Phase": st.column_config.TextColumn("Phase", width="small"),
+                },
+            )
 
     # ---- Market regime banner ----
     try:
@@ -5044,8 +5202,7 @@ elif _page == "[LIST] Order Panel":
         _op_panel = OrderPanel()
         render_pro_account_row(_op_panel)
 
-        st.markdown('<div class="section-title">[LIST] Unified Order Panel</div>', unsafe_allow_html=True)
-        st.caption("Risk-based position sizing, hotkeys, live buying power preview, preview ticket with confirmation.")
+        render_page_header("Unified Order Panel", "Risk-based position sizing, hotkeys, live buying power preview, preview ticket with confirmation.")
 
         # Get ticker from session or let user pick
         exec_ticker = st.session_state.get("stock_detail_tk", "AAPL")
