@@ -634,6 +634,21 @@ def render_trusted_signals_tab(main_df: pd.DataFrame = None, T: Optional[Dict] =
         st.error("No screener data available.")
         return
 
+    # Normalize signal column: accept both bracketed [GREEN] BUY (screener df)
+    # and emoji 🟢 BUY / 🔴 SELL (legacy) so the module works with either source.
+    if 'signal' in main_df.columns:
+        def _norm_sig(s):
+            t = str(s).upper()
+            if 'BUY' in t and 'SELL' not in t:
+                return '🟢 BUY'
+            if 'SELL' in t and 'BUY' not in t:
+                return '🔴 SELL'
+            if 'HOLD' in t or 'YELLOW' in t or 'NONE' in t or t == 'NAN':
+                return '🟡 HOLD'
+            return str(s)
+        main_df = main_df.copy()
+        main_df['signal'] = main_df['signal'].apply(_norm_sig)
+
     # --- Inputs ---
     c1, c2, c3, c4 = st.columns(4)
     with c1:

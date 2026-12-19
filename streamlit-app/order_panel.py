@@ -43,6 +43,26 @@ class OrderPanel:
         self.broker = AlpacaBroker()
         self.account = None
         self._load_account()
+        # Auto-trade state
+        self.auto_trade_enabled = True  # Enabled by default
+        self.auto_trade_config = {
+            'enabled': True,
+            'min_score': 70,
+            'max_positions': 5,
+            'max_daily_trades': 10,
+            'max_position_pct': 20.0,
+            'risk_per_trade': 1.0,
+            'cooldown_minutes': 30,
+            'require_rrr': 1.5,
+            'allowed_signals': ['BUY', 'SELL'],
+        }
+        self.auto_trade_stats = {
+            'trades_today': 0,
+            'last_trade_time': None,
+            'positions_count': 0,
+            'last_signal_time': None,
+            'last_signal_ticker': None,
+        }
 
     def _load_account(self):
         """Load account data from Alpaca."""
@@ -218,6 +238,117 @@ class OrderPanel:
                 return []
         return []
 
+    def check_auto_trade(self, signals: list, df: pd.DataFrame) -> int:
+        """
+        Check signals and auto-execute trades based on auto-trade config.
+        Returns number of trades executed.
+        """
+        if not self.auto_trade_enabled:
+            return 0
+        if not self.is_connected:
+            return 0
+
+        import time
+        from datetime import datetime, timedelta
+
+        trades_executed = 0
+        now = datetime.now()
+
+        # Check daily trade limit
+        if self.auto_trade_stats['trades_today'] >= self.auto_trade_config['max_daily_trades']:
+            return 0
+
+        # Check cooldown
+        if self.auto_trade_stats['last_trade_time']:
+            cooldown = timedelta(minutes=self.auto_trade_config['cooldown_minutes'])
+            if datetime.now() - self.auto_trade_stats['last_trade_time'] < cooldown:
+                return 0
+
+        # Check position count limit
+        positions_count = 0
+        try:
+            if self.broker.client:
+                positions = self.broker.client.get_all_positions()
+                positions_count = len([p for p in positions if float(p.qty) != 0])
+        except Exception:
+            pass
+        self.auto_trade_stats['positions_count'] = positions_count
+
+        if positions_count >= self.auto_trade_config.get('max_positions', 10):
+            return 0
+
+        # Check each signal
+        for signal in signals:
+            if trades_executed >= self.auto_trade_config['max_daily_trades']:
+                break
+
+            ticker = signal.get('ticker')
+            signal_type = signal.get('signal')
+            score = signal.get('score', 0)
+            rrr = signal.get('rrr', 0)
+
+            # Check if signal type is allowed
+            if signal_type not in self.auto_trade_config.get('allowed_signals', ['BUY', 'SELL']):
+                continue
+
+            # Check minimum score
+            if score < self.auto_trade_config.get('min_score', 70):
+                continue
+
+            # Check R:R requirement
+            if signal.get('rrr', 0) < self.auto_trade_config.get('require_rrr', 1.5):
+                continue
+
+            # Check if we already have a position in this ticker
+            try:
+                if self.broker.client:
+                    positions = self.broker.client.get_all_positions()
+                    has_position = any(p.symbol == ticker for p in positions)
+                    if has_position:
+                        continue
+            except Exception:
+                pass
+
+            # Check cooldown per ticker
+            last_signal = self.auto_trade_stats.get('last_signal_time', {}).get(ticker)
+            if last_signal:
+                if datetime.now() - last_signal < timedelta(minutes=self.auto_trade_config.get('cooldown_minutes', 30)):
+                    continue
+
+            # Get signal data for entry/stop/target
+            # We need to build a ticket from the signal
+            try:
+                entry_price = signal.get('entry_price')
+                stop_price = signal.get('stop_price')
+                target_price = signal.get('target_price')
+                score = signal.get('score', 0)
+
+                if not entry_price or not stop_price:
+                    continue
+
+                # Build ticket
+                ticket = self.build_ticket(
+                    ticker=ticker,
+                    side=signal['signal'],
+                    entry_price=signal.get('entry_price'),
+                    stop_price=signal.get('stop_price'),
+                    target_price=signal.get('target_price', entry_price * 1.3 if signal.get('signal') == 'BUY' else entry_price * 0.7),
+                    risk_pct=self.auto_trade_config.get('risk_per_trade', 1.0) / 100.0,
+                )
+
+                # Execute
+                res = self.place_order(ticket)
+                if res:
+                    self.auto_trade_stats['trades_today'] += 1
+                    self.auto_trade_stats['last_trade_time'] = datetime.now()
+                    self.auto_trade_stats['last_signal_time'][signal['ticker']] = datetime.now()
+                    self.auto_trade_stats['last_signal_ticker'] = signal['ticker']
+                    logger.info(f"Auto-trade executed: {signal['signal']} {ticket.shares} {ticker} @ {ticket.entry_price}")
+            except Exception as e:
+                logger.warning(f"Auto-trade failed for {ticker}: {e}")
+
+        return trades_executed
+
 
 def render_order_panel(
     ticker: str,
@@ -287,13 +418,92 @@ def render_order_panel(
             key=f"{key_prefix}_max_pos",
             help="Maximum portfolio allocation per position"
         )
-    with col_r3:
-        order_type = st.selectbox(
-            "Order Type",
-            ["Market", "Limit", "Stop Limit"],
-            index=0,
-            key=f"{key_prefix}_order_type"
+
+    # Auto-trade settings
+    st.markdown("### 🤖 Auto-Trade")
+    col_at1, col_at2, col_at3 = st.columns(3)
+    with col_at1:
+        auto_enabled = st.checkbox(
+            "🤖 Auto-Trade Signals",
+            value=panel.auto_trade_enabled,
+            key=f"{key_prefix}_auto_enable",
+            help="Automatically execute BUY/SELL signals from scanner"
         )
+        if auto_enabled != panel.auto_trade_enabled:
+            panel.auto_trade_enabled = auto_enabled
+    with col_at2:
+        min_score = st.number_input(
+            "Min Score",
+            min_value=50,
+            max_value=100,
+            value=panel.auto_trade_config.get('min_score', 70),
+            step=5,
+            key=f"{key_prefix}_auto_score",
+            help="Minimum signal score to auto-trade"
+        )
+        panel.auto_trade_config['min_score'] = min_score
+    with col_at3:
+        max_daily = st.number_input(
+            "Max Trades/Day",
+            min_value=1,
+            max_value=50,
+            value=panel.auto_trade_config.get('max_daily_trades', 10),
+            key=f"{key_prefix}_auto_maxdaily",
+        )
+        panel.auto_trade_config['max_daily_trades'] = max_daily
+
+    # Advanced auto-trade settings
+    with st.expander("🔧 Advanced Auto-Trade Settings"):
+        col_adv1, col_adv2, col_adv3 = st.columns(3)
+        with col_adv1:
+            panel.auto_trade_config['max_position_pct'] = st.number_input(
+                "Max Position %",
+                min_value=1.0,
+                max_value=100.0,
+                value=panel.auto_trade_config.get('max_position_pct', 20.0),
+                step=1.0,
+                key=f"{key_prefix}_auto_maxpos",
+            )
+            panel.auto_trade_config['risk_per_trade'] = st.number_input(
+                "Risk/Trade %",
+                min_value=0.1,
+                max_value=10.0,
+                value=panel.auto_trade_config.get('risk_per_trade', 1.0),
+                step=0.1,
+                key=f"{key_prefix}_auto_risk",
+            )
+        with col_adv2:
+            panel.auto_trade_config['cooldown_minutes'] = st.number_input(
+                "Cooldown (min)",
+                min_value=1,
+                max_value=120,
+                value=panel.auto_trade_config.get('cooldown_minutes', 30),
+                key=f"{key_prefix}_auto_cooldown",
+            )
+            panel.auto_trade_config['require_rrr'] = st.number_input(
+                "Min R:R",
+                min_value=0.5,
+                max_value=5.0,
+                value=panel.auto_trade_config.get('require_rrr', 1.5),
+                step=0.1,
+                key=f"{key_prefix}_auto_rrr",
+            )
+        with col_adv3:
+            allowed = st.multiselect(
+                "Allowed Signals",
+                ['BUY', 'SELL'],
+                default=panel.auto_trade_config.get('allowed_signals', ['BUY', 'SELL']),
+                key=f"{key_prefix}_auto_signals",
+            )
+            panel.auto_trade_config['allowed_signals'] = allowed
+
+        # Auto-trade status
+        if panel.auto_trade_enabled:
+            st.success(f"🤖 Auto-trade ACTIVE — {panel.auto_trade_stats['trades_today']} trades today")
+            if panel.auto_trade_stats['last_trade_time']:
+                st.caption(f"Last trade: {panel.auto_trade_stats['last_trade_time'].strftime('%H:%M:%S')} — {panel.auto_trade_stats['last_signal_ticker']}")
+        else:
+            st.info("🤖 Auto-trade disabled")
 
     # Price inputs
     st.markdown("### 💰 Price Levels")
@@ -433,17 +643,37 @@ def render_order_panel(
 
 
 def _execute_order(panel: OrderPanel, ticket: OrderTicket, side: str) -> None:
-    """Execute an order with confirmation."""
+    """Execute an order via Alpaca API."""
     try:
         ticket.side = side
-        res = panel.place_order(ticket)
+
+        if not panel.is_connected:
+            from table_components import show_toast
+            show_toast("Not connected to broker", type="error")
+            return
+
+        # Validate ticket
+        if ticket.shares <= 0:
+            from table_components import show_toast
+            show_toast("Invalid share quantity", type="error")
+            return
+
+        # Execute via Alpaca
+        res = panel.broker.place_order(
+            ticker=ticket.ticker,
+            shares=ticket.shares,
+            side=side
+        )
+
         if res:
             from table_components import show_toast
             show_toast(f"✅ {side} order placed: {ticket.shares} {ticket.ticker} @ market", type="success")
             st.balloons()
+            st.rerun()  # Refresh to update positions
         else:
             from table_components import show_toast
-            show_toast("Order submission failed", type="error")
+            show_toast("Order submission failed - no response from broker", type="error")
+
     except Exception as e:
         from table_components import show_toast
         show_toast(f"Execution error: {e}", type="error")

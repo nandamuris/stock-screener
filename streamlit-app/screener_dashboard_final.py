@@ -2885,7 +2885,6 @@ if _page == "🏠 Cockpit":
 if _page == "🏠 Cockpit":
     st.markdown('<div class="section-title">🏠 Cockpit — Command Center</div>', unsafe_allow_html=True)
     st.caption("Regime, trusted signals, earnings, gaps, risk snapshot, and quick research at a glance.")
-
     # Connection status bar
     c1, c2, c3, c4 = st.columns(4)
     with c1:
@@ -2919,20 +2918,32 @@ if _page == "🏠 Cockpit":
 
     st.markdown("---")
 
-    # Top metrics row
+    # Top metrics row (uses bracketed signals — the format load_universe writes)
+    total = len(df)
+    buys = int((df['signal'] == '[GREEN] BUY').sum()) if 'signal' in df.columns else 0
+    sells = int((df['signal'] == '[RED] SELL').sum()) if 'signal' in df.columns else 0
+    holds = total - buys - sells
+    adv = int((df['price_vs_sma50_pct'] > 0).sum()) if 'price_vs_sma50_pct' in df.columns else 0
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        buys = int((df['signal']=='🟢 BUY').sum()) if 'signal' in df.columns else 0
         st.metric("Buy Signals", buys)
     with m2:
-        sells = int((df['signal']=='🔴 SELL').sum()) if 'signal' in df.columns else 0
         st.metric("Sell Signals", sells)
     with m3:
-        total = len(df)
-        st.metric("Universe", total)
+        st.metric("Universe", total, delta=f"{holds} hold")
     with m4:
-        adv = int((df['price_vs_sma50_pct'] > 0).sum()) if 'price_vs_sma50_pct' in df.columns else 0
-        st.metric("Advancing", adv)
+        st.metric("Advancing", adv, delta=f"{adv/total*100:.1f}% of universe" if total else None)
+
+    # Data freshness (change #5) — placed after metrics so total/buys/sells exist
+    try:
+        _lj = Path("data/daily_scans/latest.json")
+        _scan_ts = datetime.fromtimestamp(_lj.stat().st_mtime) if _lj.exists() else None
+    except Exception:
+        _scan_ts = None
+    if _scan_ts:
+        st.caption(f"Data as of {_scan_ts.strftime('%Y-%m-%d %H:%M')} \u00b7 {total} names \u00b7 {buys} buys / {sells} sells")
+    else:
+        st.caption(f"Data source: daily_scans CSV \u00b7 {total} names \u00b7 {buys} buys / {sells} sells")
 
     st.markdown("---")
 
@@ -2944,7 +2955,37 @@ if _page == "🏠 Cockpit":
         try:
             regime = analyze_macro_regime()
             if regime:
-                st.info(f"**{regime.get('regime', 'Unknown')}** — {regime.get('description', '')}")
+                _rname = str(regime.get('regime', 'Unknown'))
+                # Build a description from available fields (description key may not exist)
+                _ns = regime.get('net_score')
+                _ron = regime.get('risk_on_signals')
+                _roff = regime.get('risk_off_signals')
+                _parts = []
+                if _ns is not None:
+                    _parts.append(f"net score {_ns:+.2f}" if isinstance(_ns, (int, float)) else f"net score {_ns}")
+                if _ron is not None:
+                    _parts.append(f"{_ron} risk-on signals")
+                if _roff is not None:
+                    _parts.append(f"{_roff} risk-off signals")
+                _rdesc = "; ".join(_parts) if _parts else "Macro regime analysis complete"
+                # Map regime name to pill color (change #6)
+                _rl = _rname.lower()
+                if 'risk-on' in _rl or 'bullish' in _rl or 'risk on' in _rl:
+                    _pill = 'cockpit-pill-ok'
+                    _dot = '🟢'
+                elif 'risk-off' in _rl or 'bearish' in _rl or 'defensive' in _rl or 'high risk' in _rl:
+                    _pill = 'cockpit-pill-err'
+                    _dot = '🔴'
+                else:
+                    _pill = 'cockpit-pill-warn'
+                    _dot = '🟡'
+                _html = (
+                    f'<div style="margin:4px 0 8px 0;">'
+                    f'<span class="cockpit-pill {_pill}">{_dot} {_rname}</span>'
+                    f'</div>'
+                    f'<div style="font-size:0.75rem;color:var(--t-text);line-height:1.4;">{_rdesc}</div>'
+                )
+                st.markdown(_html, unsafe_allow_html=True)
             else:
                 st.warning("Regime data unavailable")
         except Exception:
@@ -2952,14 +2993,41 @@ if _page == "🏠 Cockpit":
 
     with col2:
         st.markdown("### 🎯 Trusted Signals")
-        sig_df = df[df['signal'].isin(['🟢 BUY', '🔴 SELL'])].head(10) if 'signal' in df.columns else df.head(10)
-        if not sig_df.empty:
-            st.dataframe(
-                sig_df[['ticker', 'signal', 'buy_score']].copy() if 'buy_score' in sig_df.columns else sig_df[['ticker', 'signal']].copy(),
-                use_container_width=True,
-                hide_index=True,
-                height=300,
-            )
+        # Buy/Sell/Hold filter (change #2)
+        _filter = st.radio(
+            "Filter",
+            options=['All', 'Buy', 'Sell', 'Hold'],
+            horizontal=True,
+            key="cockpit_signal_filter",
+            label_visibility="collapsed",
+        )
+        if 'signal' in df.columns:
+            if _filter == 'Buy':
+                _sig_df = df[df['signal'] == '[GREEN] BUY']
+            elif _filter == 'Sell':
+                _sig_df = df[df['signal'] == '[RED] SELL']
+            elif _filter == 'Hold':
+                _sig_df = df[df['signal'] == '[YELLOW] HOLD']
+            else:
+                _sig_df = df
+            _sig_df = _sig_df.copy()
+            if 'buy_score' in _sig_df.columns:
+                _sig_df = _sig_df.sort_values('buy_score', ascending=False, na_position='last')
+            _sig_df = _sig_df.head(10)
+        else:
+            _sig_df = df.head(10)
+        if not _sig_df.empty:
+            _show_cols = [c for c in ['ticker', 'signal', 'buy_score'] if c in _sig_df.columns]
+            _view = _sig_df[_show_cols].copy()
+            def _emoji_sig(s):
+                s = str(s)
+                if 'BUY' in s.upper() and 'SELL' not in s.upper():
+                    return '🟢 BUY'
+                if 'SELL' in s.upper() and 'BUY' not in s.upper():
+                    return '🔴 SELL'
+                return '🟡 HOLD'
+            _view['signal'] = _view['signal'].apply(_emoji_sig)
+            st.dataframe(_view, use_container_width=True, hide_index=True, height=300)
         else:
             st.info("No active signals")
 
@@ -4724,6 +4792,36 @@ elif _page == "[LIST] Order Panel":
         stop_price = row.get('stop_loss', entry_price * 0.95) if row is not None else entry_price * 0.95
         target_price = row.get('target_price', entry_price * 1.10) if row is not None else entry_price * 1.10
 
+        # ---- Auto-trade Live Mode ----
+        import time as _time
+        if 'op_autotrade_last_run' not in st.session_state:
+            st.session_state['op_autotrade_last_run'] = 0
+        now_ts = _time.time()
+        if now_ts - st.session_state['op_autotrade_last_run'] > 1800:
+            st.session_state['op_autotrade_last_run'] = now_ts
+            st.rerun()
+
+        # ---- Auto-trade Engine ----
+        panel = OrderPanel()
+        def _norm_sig(s: str) -> str:
+            t = str(s).upper()
+            if "BUY" in t and "SELL" not in t:
+                return "BUY"
+            if "SELL" in t and "BUY" not in t:
+                return "SELL"
+            return "HOLD"
+        signals = df[df['signal'].apply(lambda s: ("BUY" in str(s).upper() and "SELL" not in str(s).upper()) or ("SELL" in str(s).upper() and "BUY" not in str(s).upper()))].head(20).to_dict('records') if 'signal' in df.columns else []
+        trades_executed = panel.check_auto_trade(signals, df)
+
+        if panel.auto_trade_enabled:
+            if trades_executed > 0:
+                st.success(f"🤖 Auto-trade: {trades_executed} trades executed today")
+            else:
+                st.info("🤖 Auto-trade: monitoring signals (no trades today)")
+        else:
+            st.info("🤖 Auto-trade disabled")
+
+        # Re-render the order panel
         if ORDER_PANEL_AVAILABLE:
             render_order_panel(
                 ticker=exec_ticker,
@@ -6403,3 +6501,26 @@ elif _page == "🖼️ Layout Manager":
         st.warning(f"Layout module unavailable: {_LAYOUT_ERR}. Ensure layout_manager.py is present.")
 
 st.markdown("---")
+
+# ============================================================
+# BOTTOM NAV BAR - sets active_page to real pages
+# ============================================================
+st.divider()
+_nav_map = [
+    ("🔍 Scan",  "🌅 Pre-Market"),
+    ("👁️ Watch", "📁 Watchlists"),
+    ("💼 Pos",   "💼 Portfolio"),
+    ("🔔 Alerts", "🔔 Alerts"),
+    ("⚙️ Set",   "🖼️ Layout Manager"),
+]
+_nav_cols = st.columns(len(_nav_map))
+for _col, (_label, _page_target) in zip(_nav_cols, _nav_map):
+    _btn = _col.button(
+        _label,
+        use_container_width=True,
+        type="primary" if st.session_state.get("active_page") == _page_target else "secondary",
+        on_click=lambda p=_page_target: st.session_state.__setitem__("active_page", p),
+        key="bottomnav_" + _page_target,
+    )
+
+st.caption(f"Current page: **{st.session_state.get('active_page', '🌅 Pre-Market')}**")

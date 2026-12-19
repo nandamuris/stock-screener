@@ -122,6 +122,7 @@ def build_chart(
     df: pd.DataFrame,
     ticker: str,
     *,
+    config: Optional['ChartConfig'] = None,
     show_vwap: bool = True,
     ema_periods: List[int] = None,
     show_volume: bool = True,
@@ -161,24 +162,48 @@ def build_chart(
         if col not in df.columns:
             raise ValueError(f"Missing required column: {col}")
 
+    # Use config if provided
+    if config is not None:
+        show_vwap = config.show_vwap
+        ema_periods = config.ema_periods
+        show_volume = config.show_volume
+        show_volume_profile = config.show_volume_profile
+        volume_profile_bins = config.volume_profile_bins
+        height = config.height
+        template = config.template
+
     # Default EMAs
     if ema_periods is None:
         ema_periods = [9, 20, 50, 200]
 
+    # Normalize: when no config passed, use the explicit kwargs/defaults.
+    if config is None:
+        # Keep keyword arguments authoritative; fall back to ChartConfig
+        # defaults for anything not supplied, so callers may omit config.
+        config = ChartConfig(
+            show_vwap=show_vwap,
+            ema_periods=ema_periods or [9, 20, 50, 200],
+            show_volume=show_volume,
+            show_volume_profile=show_volume_profile,
+            volume_profile_bins=volume_profile_bins,
+            height=height,
+            template=template,
+        )
+
     # Calculate indicators
-    if show_vwap:
+    if config.show_vwap:
         df['VWAP'] = calculate_vwap(df)
 
-    for period in ema_periods:
+    for period in config.ema_periods:
         df[f'EMA_{period}'] = calculate_ema(df, period)
 
     # Volume profile
     vp_data = None
-    if show_volume_profile:
+    if config.show_volume_profile:
         vp_data = calculate_volume_profile(df, bins=volume_profile_bins)
 
     # Determine subplot layout
-    if show_volume_profile:
+    if config.show_volume_profile:
         fig = make_subplots(
             rows=2, cols=2,
             row_heights=[0.75, 0.25],
@@ -218,7 +243,7 @@ def build_chart(
     )
 
     # --- VWAP ---
-    if show_vwap and 'VWAP' in df.columns:
+    if config.show_vwap and 'VWAP' in df.columns:
         fig.add_trace(
             go.Scatter(
                 x=df.index,
@@ -248,7 +273,7 @@ class ChartConfig:
 
     def __post_init__(self):
         if self.ema_periods is None:
-            ema_periods = [9, 20, 50, 200]
+            self.ema_periods = [9, 20, 50, 200]
 
 
 def build_multi_timeframe_chart(
@@ -350,7 +375,7 @@ def build_multi_timeframe_chart(
         200: '#A371F7',  # Purple
     }
 
-    for period in ema_periods:
+    for period in config.ema_periods:
         col = f'EMA_{period}'
         if col in df.columns:
             fig.add_trace(
@@ -365,7 +390,7 @@ def build_multi_timeframe_chart(
             )
 
     # --- Volume Bars ---
-    if show_volume:
+    if config.show_volume:
         colors = ['#F85149' if c < o else '#3FB950' for c, o in zip(df['Close'], df['Open'])]
         fig.add_trace(
             go.Bar(
@@ -391,7 +416,7 @@ def build_multi_timeframe_chart(
         )
 
     # --- Volume Profile (right side) ---
-    if show_volume_profile and vp_data:
+    if config.show_volume_profile and vp_data:
         fig.add_trace(
             go.Bar(
                 x=vp_data['volumes'],
@@ -421,8 +446,8 @@ def build_multi_timeframe_chart(
 
     # --- Layout ---
     fig.update_layout(
-        template=template,
-        height=height,
+        template=config.template,
+        height=config.height,
         title=f"{ticker} — Professional Chart",
     )
 
@@ -603,7 +628,7 @@ def build_multi_timeframe_chart(
         )
 
     # Volume profile axis
-    if show_volume_profile and vp_data:
+    if config.show_volume_profile and vp_data:
         fig.update_yaxes(
             visible=False,
             row=1, col=2,
@@ -854,24 +879,26 @@ def render_chart_drawer(
         if st.button("📥 Export", key=f"{key_prefix}_export"):
             st.toast("Layout exported", icon="📥")
 
-    # Build and render chart
+    # Build chart config
+    chart_config = ChartConfig(
+        show_vwap=show_vwap,
+        ema_periods=ema_options or [9, 20, 50, 200],
+        show_volume=show_vol,
+        show_volume_profile=show_vp,
+        height=height,
+        template=template,
+    )
     fig = build_chart(
         df,
         ticker,
-        config=ChartConfig(
-            show_vwap=True,
-            ema_periods=[9, 20, 50, 200],
-            show_volume=True,
-            show_volume_profile=True,
-            height=700,
-            template="plotly_dark",
-        )
+        config=chart_config
     )
     fig = build_multi_timeframe_chart(
         dfs,
         ticker,
-        config=config,
+        config=chart_config
     )
+    # Build chart config
 
     # Add Plotly config for drawing tools
     st.plotly_chart(fig, use_container_width=True, config={
