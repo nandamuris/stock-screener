@@ -861,6 +861,127 @@ footer {{visibility:hidden;}}
     margin-top: 2px;
 }}
 
+/* ===== MARKET STATUS CHIP (Bloomberg-style) ===== */
+.market-status-wrap {{
+    display: flex; align-items: center; gap: 8px;
+    background: var(--t-header); border: 1px solid var(--t-border);
+    border-radius: 10px; padding: 6px 12px;
+    margin-bottom: 12px;
+}}
+.market-led {{
+    width: 8px; height: 8px; border-radius: 50%; animation: pulse 2s infinite;
+}}
+.market-led.open {{ background: var(--t-green); box-shadow: 0 0 8px var(--t-green); }}
+.market-led.closed {{ background: var(--t-red); box-shadow: 0 0 8px var(--t-red); }}
+.market-led.pre {{ background: var(--t-yellow); box-shadow: 0 0 8px var(--t-yellow); }}
+.market-text {{ font-size: 0.78rem; font-weight: 700; font-family: var(--font-mono); color: var(--t-bright); }}
+.market-sub {{ font-size: 0.72rem; color: var(--t-text); opacity: 0.6; margin-left: 4px; }}
+@keyframes pulse {{
+    0% {{ opacity: 1; }}
+    50% {{ opacity: 0.5; }}
+    100% {{ opacity: 1; }}
+}}
+
+/* ===== BOTTOM ACTION DOCK (Robinhood-style) ===== */
+.dock {{
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--t-card); border-top: 1px solid var(--t-border);
+    display: flex; justify-content: space-around; padding: 8px 0;
+    z-index: 1000; box-shadow: 0 -2px 12px rgba(0,0,0,0.15);
+}}
+.dock-item {{
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    color: var(--t-text); opacity: 0.5; text-decoration: none;
+    font-size: 0.72rem; font-weight: 600; padding: 6px;
+    border-radius: 8px; transition: all 0.15s;
+    cursor: pointer;
+}}
+.dock-item:hover {{ opacity: 1; background: var(--t-header); }}
+.dock-item.active {{ opacity: 1; color: var(--t-blue); background: var(--t-blue)12; }}
+.dock-item .icon {{ font-size: 1.3rem; }}
+.dock-item .label {{ font-size: 0.68rem; line-height: 1; }}
+
+/* ===== CHART TIMEFRAME BUTTONS (TradingView-style) ===== */
+.tf-wrap {{
+    display: flex; gap: 6px; margin-bottom: 12px;
+    background: var(--t-card); border: 1px solid var(--t-border);
+    border-radius: 10px; padding: 4px;
+}}
+.tf-btn {{
+    flex: 1; background: transparent; border: none;
+    color: var(--t-text); opacity: 0.5; padding: 6px 10px;
+    border-radius: 6px; font-size: 0.78rem; font-weight: 700;
+    font-family: var(--font-mono); cursor: pointer; transition: all 0.15s;
+}}
+.tf-btn:hover {{ opacity: 0.8; }}
+.tf-btn.active {{ opacity: 1; background: var(--t-blue); color: white; }}
+
+/* ===== POSITION CARDS (Fidelity-style) ===== */
+.position-wrap {{
+    display: flex; flex-direction: column; gap: 8px;
+}}
+.position-card {{
+    background: var(--t-card); border: 1px solid var(--t-border);
+    border-radius: 12px; padding: 10px 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+}}
+.position-card .left {{ display: flex; align-items: center; gap: 10px; }}
+.position-card .ticker {{ font-family: var(--font-mono); font-weight: 800; font-size: 0.95rem; color: var(--t-bright); }}
+.position-card .shares {{ font-size: 0.78rem; color: var(--t-text); opacity: 0.6; font-family: var(--font-mono); }}
+.position-card .right {{ display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }}
+.position-card .value {{ font-family: var(--font-mono); font-weight: 700; font-size: 0.9rem; color: var(--t-bright); }}
+.position-card .pnl {{ font-family: var(--font-mono); font-weight: 700; font-size: 0.82rem; }}
+.position-card .pnl.up {{ color: var(--t-green); }}
+.position-card .pnl.down {{ color: var(--t-red); }}
+
+/* ===== CONSISTENT P&L COLOR CODING ===== */
+.pnl-up {{ color: var(--t-green); font-weight: 700; font-family: var(--font-mono); }}
+.pnl-down {{ color: var(--t-red); font-weight: 700; font-family: var(--font-mono); }}
+.pnl-flat {{ color: var(--t-text); opacity: 0.6; font-family: var(--font-mono); }}
+
+.price-up {{ color: var(--t-green); font-weight: 700; }}
+.price-down {{ color: var(--t-red); font-weight: 700; }}
+
+.change-up {{ color: var(--t-green); font-weight: 700; }}
+.change-down {{ color: var(--t-red); font-weight: 700; }}
+
+/* ===== BLOOMBERG-TOP SECURITIES TABLE ===== */
+.bloom-sec-wrap {{
+    background: var(--t-bg); border: 1px solid var(--t-border);
+    border-radius: 10px; overflow: hidden; margin-bottom: 12px;
+}}
+.bloom-sec-row {{
+    display: flex; align-items: center; gap: 12px;
+    padding: 6px 12px; border-bottom: 0.5px solid var(--t-border)33;
+    font-family: var(--font-mono); font-size: 12px;
+    transition: background 0.15s;
+}}
+.bloom-sec-row:hover {{ background: var(--t-card); }}
+.bloom-sec-row:last-child {{ border-bottom: none; }}
+.bloom-sec-row .sec-link {{
+    flex: 0 0 auto; min-width: 150px;
+    text-decoration: none; color: var(--t-bright); font-weight: 700;
+}}
+.bloom-sec-row .sec-sym {{
+    flex: 0 0 auto; min-width: 60px;
+    color: var(--t-text); opacity: 0.6; font-weight: 600;
+}}
+.bloom-sec-row .sec-price {{
+    flex: 0 0 auto; min-width: 90px; text-align: right;
+    font-weight: 700; color: var(--t-bright);
+}}
+.bloom-sec-row .sec-chg {{
+    flex: 0 0 auto; min-width: 70px; text-align: right;
+    font-weight: 700;
+}}
+.bloom-sec-row .sec-chg.up {{ color: var(--t-green); }}
+.bloom-sec-row .sec-chg.down {{ color: var(--t-red); }}
+.bloom-sec-row .sec-empty {{
+    flex: 0 0 auto; min-width: 60px; text-align: right;
+    color: var(--t-text); opacity: 0.35;
+}}
+
 /* ===== LAYOUT REFINEMENTS ===== */
 .block-container {{
     padding-top: 1rem !important;
@@ -1131,6 +1252,132 @@ def render_toast(title: str, msg: str, kind: str = "info"):
         </div>
     </div>
     """, unsafe_allow_html=True)
+
+
+# ============================================================
+# MARKET STATUS + DOCK + TIMEFRAME + POSITION COMPONENTS
+# ============================================================
+def render_market_status(status: str = "open", session: str = "Regular Session"):
+    """Render a Bloomberg-style market status chip."""
+    status_class = status.lower()
+    labels = {
+        "open": ("● OPEN", "Regular Session"),
+        "closed": ("● CLOSED", "Market Closed"),
+        "pre": ("● PRE-MARKET", "Pre-Market"),
+        "after": ("● AFTER-HOURS", "After Hours"),
+    }
+    label, sub = labels.get(status_class, ("● MARKET", "Unknown"))
+    st.markdown(f"""
+    <div class="market-status-wrap">
+        <div class="market-led {status_class}"></div>
+        <div class="market-text">{label}</div>
+        <div class="market-sub">{sub}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def render_bottom_dock(active: str = "watchlist"):
+    """Render a Robinhood-style bottom action dock."""
+    items = [
+        ("watchlist", "📋", "Watchlist"),
+        ("trade", "📈", "Trade"),
+        ("account", "💼", "Account"),
+        ("alerts", "🔔", "Alerts"),
+    ]
+    html = '<div class="dock">'
+    for key, icon, label in items:
+        active_class = "active" if key == active else ""
+        html += f"""
+        <div class="dock-item {active_class}">
+            <div class="icon">{icon}</div>
+            <div class="label">{label}</div>
+        </div>
+        """
+    html += '</div>'
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def render_timeframe_buttons(active: str = "1D"):
+    """Render TradingView-style timeframe buttons."""
+    frames = ["1D", "1W", "1M", "3M", "1Y", "5Y"]
+    html = '<div class="tf-wrap">'
+    for tf in frames:
+        active_class = "active" if tf == active else ""
+        html += f'<button class="tf-btn {active_class}">{tf}</button>'
+    html += '</div>'
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def render_position_card(ticker: str, shares: float, value: float, pnl: float, pnl_pct: float):
+    """Render a Fidelity-style position card."""
+    pnl_class = "up" if pnl >= 0 else ("down" if pnl < 0 else "flat")
+    pnl_sign = "+" if pnl >= 0 else ""
+    st.markdown(f"""
+    <div class="position-card">
+        <div class="left">
+            <div class="ticker">{ticker}</div>
+            <div class="shares">{shares:,.0f} shares</div>
+        </div>
+        <div class="right">
+            <div class="value">${value:,.2f}</div>
+            <div class="pnl {pnl_class}">{pnl_sign}${pnl:,.2f} ({pnl_sign}{pnl_pct:.2f}%)</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def pnl_text(value: float) -> str:
+    """Return HTML span with consistent P&L color coding."""
+    if value > 0:
+        return f'<span class="pnl-up">+${value:,.2f}</span>'
+    elif value < 0:
+        return f'<span class="pnl-down">-${abs(value):,.2f}</span>'
+    return '<span class="pnl-flat">$0.00</span>'
+
+
+def change_text(value: float) -> str:
+    """Return HTML span with consistent change color coding."""
+    if value > 0:
+        return f'<span class="change-up">+{value:+.2f}%</span>'
+    elif value < 0:
+        return f'<span class="change-down">{value:+.2f}%</span>'
+    return '<span class="pnl-flat">0.00%</span>'
+
+
+# ============================================================
+# BLOOMBERG-STYLE TOP SECURITIES TABLE
+# ============================================================
+def render_bloomberg_securities(rows: list):
+    """Render a Bloomberg-terminal-style asset table.
+
+    rows: list of dicts with keys:
+        name, url, symbol, price, change_pct
+    price may be 0/None when unavailable (e.g. ETF return-only data).
+    """
+    html = '<div class="bloom-sec-wrap">'
+    for r in rows:
+        chg = float(r.get('change_pct', 0) or 0)
+        chg_cls = "up" if chg >= 0 else "down"
+        # Only prefix '+' on positive values; never double-sign
+        chg_str = f"{chg:+.2f}%"
+
+        price_val = r.get('price')
+        if price_val is None or (isinstance(price_val, float) and price_val <= 0):
+            # No real price available — show "—" instead of $0.00
+            price_str = "—"
+        else:
+            price_str = f"${float(price_val):,.2f}"
+
+        html += f"""
+        <div class="bloom-sec-row">
+            <a class="sec-link" href="{r.get('url','#')}" target="_blank">{r.get('name','—')}</a>
+            <span class="sec-sym">{r.get('symbol','')}</span>
+            <span class="sec-price">{price_str}</span>
+            <span class="sec-chg {chg_cls}">{chg_str}</span>
+        </div>
+        """
+    html += '</div>'
+    st.markdown(html, unsafe_allow_html=True)
 
 
 # ============================================================
@@ -2608,9 +2855,6 @@ if tape_data:
     </style>
     """, unsafe_allow_html=True)
 
-
-# ============================================================
-# TOP: INDEX SPARKLINES + SENTIMENT GAUGE / VIX
 # ============================================================
 indices = load_market_indices()
 idx_cols = st.columns(4)
@@ -3037,6 +3281,9 @@ if _page == "🏠 Cockpit":
         except Exception:
             _op_panel = None
     render_pro_account_row(_op_panel)
+
+    # Market status chip (Bloomberg-style)
+    render_market_status("open", "Regular Session")
 
     render_page_header("Cockpit", "Morning workflow: regime → signals → earnings → risk → research")
 
@@ -3871,8 +4118,14 @@ elif _page == "💼 Portfolio":
                 })
 
         if portfolio_rows:
-            port_df = pd.DataFrame(portfolio_rows)
-            st.dataframe(port_df, use_container_width=True, hide_index=True)
+            # Position cards (Fidelity-style)
+            for r in portfolio_rows:
+                entry = float(r['Entry'].replace('$', '').replace(',', '')) if isinstance(r['Entry'], str) else float(r['Entry'])
+                shares = int(r['Shares'].replace(',', '')) if isinstance(r['Shares'], str) else int(r['Shares'])
+                position_val = shares * entry
+                pnl_pct = float(r['% Portfolio'].replace('%', '')) if isinstance(r['% Portfolio'], str) else float(r['% Portfolio'])
+                pnl_val = position_val * (pnl_pct / 100)
+                render_position_card(r['Ticker'], shares, position_val, pnl_val, pnl_pct)
 
             # Summary
             total_allocated = sum(float(r['Position $'].replace('$', '').replace(',', '')) for r in portfolio_rows)
@@ -4720,6 +4973,28 @@ elif _page == "🏭 Sector View":
         with st.spinner("Fetching sector data..."):
             sector_df = fetch_sector_performance(sec_period)
 
+        @st.cache_data(ttl=120, show_spinner=False)
+        def fetch_sector_quotes():
+            """Fetch live 1-min quotes for sector ETFs."""
+            quotes = {}
+            for name, etf in (SECTOR_ETFS if 'SECTOR_ETFS' in dir() else {}).items():
+                try:
+                    h = yf.download(etf, period="1d", interval="1m", progress=False, auto_adjust=True)
+                    if not h.empty:
+                        if isinstance(h.columns, pd.MultiIndex): h.columns = h.columns.get_level_values(0)
+                        last = float(h['Close'].iloc[-1])
+                        prev = float(h['Close'].iloc[-2]) if len(h) > 1 else last
+                        change = (last - prev) / prev * 100 if prev else 0
+                        quotes[name] = {'price': last, 'change_pct': change, 'symbol': etf}
+                except Exception:
+                    pass
+            return quotes
+
+        with st.spinner("Fetching sector data..."):
+            sector_df = fetch_sector_performance(sec_period)
+        with st.spinner("Fetching live quotes..."):
+            sector_quotes = fetch_sector_quotes()
+
         if not sector_df.empty:
             # Bar chart
             fig = go.Figure()
@@ -4741,11 +5016,33 @@ elif _page == "🏭 Sector View":
                               margin=dict(l=0,r=0,t=30,b=0))
             st.plotly_chart(fig, use_container_width=True, key="sector_perf_tab1")
 
-            # Table
-            sector_disp = sector_df.reset_index().rename(columns={'index': 'Sector'})
-            sector_disp['return'] = sector_disp['return'].apply(lambda x: f"{x:+.2f}%")
-            sector_disp['vs_spy'] = sector_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
-            st.dataframe(sector_disp, use_container_width=True, hide_index=True)
+            # Bloomberg-style Top Securities table (sectors) — live quotes
+            st.markdown('<div class="section-title">📊 Top Securities — Sectors</div>', unsafe_allow_html=True)
+            _bloom_rows = []
+            _sector_map = dict(SECTOR_ETFS) if 'SECTOR_ETFS' in dir() else {}
+            for name in sector_df.index:
+                q = sector_quotes.get(name, {})
+                if q:
+                    price_val, chg_val = q['price'], q['change_pct']
+                    sym = q['symbol']
+                else:
+                    row = sector_df.loc[name] if name in sector_df.index else None
+                    if row is None:
+                        continue
+                    price_val = float(row.get('price', 0)) if pd.notna(row.get('price')) else None
+                    chg_val = float(row.get('return', 0))
+                    sym = _sector_map.get(name, '—')
+                _bloom_rows.append({
+                    'name': name,
+                    'url': f"https://www.bloomberg.com/markets/sectors/{name.replace(' ', '_').lower()}",
+                    'symbol': sym,
+                    'price': price_val,
+                    'change_pct': chg_val,
+                })
+            if _bloom_rows:
+                render_bloomberg_securities(_bloom_rows)
+            else:
+                st.info("No sector data available.")
 
     with sec_tab2:
         st.markdown("### 🛡️ TIPS ETFs (Inflation-Protected Treasuries)")
@@ -4767,8 +5064,27 @@ elif _page == "🏭 Sector View":
                     pass
             return pd.DataFrame(results).T.sort_values('return', ascending=False)
 
+        @st.cache_data(ttl=120, show_spinner=False)
+        def fetch_tips_quotes():
+            """Fetch live 1-min quotes for TIPS ETFs."""
+            quotes = {}
+            for name, etf in (TIP_ETFS if 'TIP_ETFS' in dir() else {}).items():
+                try:
+                    h = yf.download(etf, period="1d", interval="1m", progress=False, auto_adjust=True)
+                    if not h.empty:
+                        if isinstance(h.columns, pd.MultiIndex): h.columns = h.columns.get_level_values(0)
+                        last = float(h['Close'].iloc[-1])
+                        prev = float(h['Close'].iloc[-2]) if len(h) > 1 else last
+                        change = (last - prev) / prev * 100 if prev else 0
+                        quotes[name] = {'price': last, 'change_pct': change, 'symbol': etf}
+                except Exception:
+                    pass
+            return quotes
+
         with st.spinner("Fetching TIPS ETF data..."):
             tips_df = fetch_tips_performance(tip_period)
+        with st.spinner("Fetching live quotes..."):
+            tips_quotes = fetch_tips_quotes()
 
         if not tips_df.empty:
             fig = go.Figure()
@@ -4784,10 +5100,33 @@ elif _page == "🏭 Sector View":
                               margin=dict(l=0,r=0,t=30,b=0))
             st.plotly_chart(fig, use_container_width=True, key="tips_perf")
 
-            tips_disp = tips_df.reset_index().rename(columns={'index': 'ETF'})
-            tips_disp['return'] = tips_disp['return'].apply(lambda x: f"{x:+.2f}%")
-            tips_disp['price'] = tips_disp['price'].apply(lambda x: f"${x:.2f}")
-            st.dataframe(tips_disp, use_container_width=True, hide_index=True)
+            # Bloomberg-style Top Securities table (TIPS) — live quotes
+            st.markdown('<div class="section-title">📊 Top Securities — TIPS ETFs</div>', unsafe_allow_html=True)
+            _bloom_rows = []
+            _tips_map = dict(TIP_ETFS) if 'TIP_ETFS' in dir() else {}
+            for name in tips_df.index:
+                q = tips_quotes.get(name, {})
+                if q:
+                    price_val, chg_val = q['price'], q['change_pct']
+                    sym = q['symbol']
+                else:
+                    row = tips_df.loc[name] if name in tips_df.index else None
+                    if row is None:
+                        continue
+                    price_val = float(row.get('price', 0)) if pd.notna(row.get('price')) else None
+                    chg_val = float(row.get('return', 0))
+                    sym = _tips_map.get(name, '—')
+                _bloom_rows.append({
+                    'name': name,
+                    'url': f"https://www.bloomberg.com/quote/{sym}:BOND",
+                    'symbol': sym,
+                    'price': price_val,
+                    'change_pct': chg_val,
+                })
+            if _bloom_rows:
+                render_bloomberg_securities(_bloom_rows)
+            else:
+                st.info("No TIPS ETF data available.")
         else:
             st.info("No TIPS ETF data available.")
 
@@ -4817,8 +5156,27 @@ elif _page == "🏭 Sector View":
                     pass
             return pd.DataFrame(results).T.sort_values('return', ascending=False)
 
+        @st.cache_data(ttl=120, show_spinner=False)
+        def fetch_macro_quotes():
+            """Fetch live spot quotes for Bloomberg-style asset table."""
+            quotes = {}
+            for name, etf in MACRO_ETFS.items():
+                try:
+                    h = yf.download(etf, period="1d", interval="1m", progress=False, auto_adjust=True)
+                    if not h.empty:
+                        if isinstance(h.columns, pd.MultiIndex): h.columns = h.columns.get_level_values(0)
+                        last = float(h['Close'].iloc[-1])
+                        prev = float(h['Close'].iloc[-2]) if len(h) > 1 else last
+                        change = (last - prev) / prev * 100 if prev else 0
+                        quotes[name] = {'price': last, 'change_pct': change, 'symbol': etf}
+                except Exception:
+                    pass
+            return quotes
+
         with st.spinner("Fetching macro ETF data..."):
             macro_df = fetch_macro_performance(macro_period)
+        with st.spinner("Fetching live quotes..."):
+            macro_quotes = fetch_macro_quotes()
 
         if not macro_df.empty:
             fig = go.Figure()
@@ -4840,11 +5198,49 @@ elif _page == "🏭 Sector View":
                               margin=dict(l=0,r=0,t=30,b=0))
             st.plotly_chart(fig, use_container_width=True, key="macro_perf")
 
-            macro_disp = macro_df.reset_index().rename(columns={'index': 'Asset Class'})
-            macro_disp['return'] = macro_disp['return'].apply(lambda x: f"{x:+.2f}%")
-            macro_disp['vs_spy'] = macro_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
-            macro_disp['price'] = macro_disp['price'].apply(lambda x: f"${x:.2f}")
-            st.dataframe(macro_disp, use_container_width=True, hide_index=True)
+            # Bloomberg-style Top Securities table
+            st.markdown('<div class="section-title">📊 Top Securities</div>', unsafe_allow_html=True)
+            _bloom_rows = []
+            _asset_urls = {
+                'S&P 500': 'https://www.bloomberg.com/quote/SPX:IND',
+                'NASDAQ 100': 'https://www.bloomberg.com/quote/CCMP:IND',
+                'Russell 2000': 'https://www.bloomberg.com/quote/RUT:IND',
+                'Long-Term Treasury': 'https://www.bloomberg.com/markets/rates-bonds/',
+                '7-10yr Treasury': 'https://www.bloomberg.com/markets/rates-bonds/us',
+                '1-3yr Treasury': 'https://www.bloomberg.com/markets/rates-bonds/us',
+                'High Yield Corp': 'https://www.bloomberg.com/markets/rates-bonds/corporate',
+                'Investment Grade Corp': 'https://www.bloomberg.com/markets/rates-bonds/corporate',
+                'Emerging Markets': 'https://www.bloomberg.com/quote/EMCP:IND',
+                'Developed Intl': 'https://www.bloomberg.com/quote/GDPQ:IND',
+                'Gold': 'https://www.bloomberg.com/quote/GC1:COM',
+                'Silver': 'https://www.bloomberg.com/quote/SI1:COM',
+                'Oil': 'https://www.bloomberg.com/quote/CL1:COM',
+                'Dollar Index': 'https://www.bloomberg.com/quote/CCUS:IND',
+                'Volatility (VIX)': 'https://www.bloomberg.com/quote/VIX:INDEX',
+            }
+            for name, etf in MACRO_ETFS.items():
+                q = macro_quotes.get(name, {})
+                if not q:
+                    # Fall back to period-return data
+                    row = macro_df.loc[name] if name in macro_df.index else None
+                    if row is None:
+                        continue
+                    price_val = float(row.get('price', 0))
+                    chg_val = float(row.get('return', 0))
+                else:
+                    price_val = q['price']
+                    chg_val = q['change_pct']
+                _bloom_rows.append({
+                    'name': name,
+                    'url': _asset_urls.get(name, '#'),
+                    'symbol': etf,
+                    'price': price_val,
+                    'change_pct': chg_val,
+                })
+            if _bloom_rows:
+                render_bloomberg_securities(_bloom_rows)
+            else:
+                st.info("No macro ETF data available.")
         else:
             st.info("No macro ETF data available.")
 
@@ -4880,8 +5276,27 @@ elif _page == "🏭 Sector View":
                     pass
             return pd.DataFrame(results).T.sort_values('return', ascending=False)
 
+        @st.cache_data(ttl=120, show_spinner=False)
+        def fetch_dividend_quotes():
+            """Fetch live 1-min quotes for dividend ETFs."""
+            quotes = {}
+            for name, info in (DIVIDEND_ETFS if 'DIVIDEND_ETFS' in dir() else {}).items():
+                try:
+                    h = yf.download(info['ticker'], period="1d", interval="1m", progress=False, auto_adjust=True)
+                    if not h.empty:
+                        if isinstance(h.columns, pd.MultiIndex): h.columns = h.columns.get_level_values(0)
+                        last = float(h['Close'].iloc[-1])
+                        prev = float(h['Close'].iloc[-2]) if len(h) > 1 else last
+                        change = (last - prev) / prev * 100 if prev else 0
+                        quotes[name] = {'price': last, 'change_pct': change, 'symbol': info['ticker']}
+                except Exception:
+                    pass
+            return quotes
+
         with st.spinner("Fetching dividend ETF data..."):
             div_df = fetch_dividend_performance(div_period)
+        with st.spinner("Fetching live quotes..."):
+            div_quotes = fetch_dividend_quotes()
 
         if not div_df.empty:
             # Color by category
@@ -4916,12 +5331,33 @@ elif _page == "🏭 Sector View":
                 <span style="color:#a371f7">■ Covered Call</span>
             </div>""", unsafe_allow_html=True)
 
-            div_disp = div_df.reset_index().rename(columns={'index': 'ETF'})
-            div_disp['return'] = div_disp['return'].apply(lambda x: f"{x:+.2f}%")
-            div_disp['vs_spy'] = div_disp['vs_spy'].apply(lambda x: f"{x:+.2f}%")
-            div_disp['price'] = div_disp['price'].apply(lambda x: f"${x:.2f}")
-            div_disp = div_disp[['ETF', 'category', 'return', 'vs_spy', 'price', 'etf']].rename(columns={'etf': 'Ticker'})
-            st.dataframe(div_disp, use_container_width=True, hide_index=True)
+            # Bloomberg-style Top Securities table (Dividend ETFs) — live quotes
+            st.markdown('<div class="section-title">📊 Top Securities — Dividend & Income ETFs</div>', unsafe_allow_html=True)
+            _bloom_rows = []
+            _div_map = dict(DIVIDEND_ETFS) if 'DIVIDEND_ETFS' in dir() else {}
+            for name in div_df.index:
+                q = div_quotes.get(name, {})
+                if q:
+                    price_val, chg_val = q['price'], q['change_pct']
+                    sym = q['symbol']
+                else:
+                    row = div_df.loc[name] if name in div_df.index else None
+                    if row is None:
+                        continue
+                    price_val = float(row.get('price', 0)) if pd.notna(row.get('price')) else None
+                    chg_val = float(row.get('return', 0))
+                    sym = _div_map.get(name, name)
+                _bloom_rows.append({
+                    'name': str(name)[:28],
+                    'url': f"https://www.bloomberg.com/quote/{sym}:EQUITY",
+                    'symbol': sym,
+                    'price': price_val,
+                    'change_pct': chg_val,
+                })
+            if _bloom_rows:
+                render_bloomberg_securities(_bloom_rows)
+            else:
+                st.info("No dividend ETF data available.")
         else:
             st.info("No dividend ETF data available.")
 
@@ -5204,6 +5640,45 @@ elif _page == "[LIST] Order Panel":
 
         render_page_header("Unified Order Panel", "Risk-based position sizing, hotkeys, live buying power preview, preview ticket with confirmation.")
 
+        # Watchlist — top signals as a compact table (unique tickers)
+        st.markdown('<div class="section-title">📋 Watchlist</div>', unsafe_allow_html=True)
+        _wl_df = df[df['signal'].isin(['[GREEN] BUY', '[RED] SELL'])].drop_duplicates(subset=['ticker']).head(15)
+        _wl_rows = []
+        for _, _r in _wl_df.iterrows():
+            _pk = str(_r.get('current_price', '0'))
+            try:
+                _pk_val = float(_pk)
+                _pk_str = f"${_pk_val:,.2f}"
+            except (TypeError, ValueError):
+                _pk_str = "—"
+            _sg = str(_r.get('signal', ''))
+            _sg_html = ("<span class='signal-pill buy'>BUY</span>" if 'BUY' in _sg.upper()
+                        else "<span class='signal-pill sell'>SELL</span>")
+            _wl_rows.append({
+                'Ticker': _r.get('ticker', '—'),
+                'Signal': _sg_html,
+                'Price': _pk_str,
+                'Score': fmt_ratio(_r.get('buy_score', _r.get('score'))),
+                'Phase': str(_r.get('phase', '—')),
+                'R:R': fmt_ratio(_r.get('rr_ratio')),
+            })
+        if _wl_rows:
+            st.dataframe(
+                _wl_rows,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Ticker": st.column_config.TextColumn("Ticker", width="small"),
+                    "Signal": st.column_config.TextColumn("Signal", width="small"),
+                    "Price": st.column_config.TextColumn("Price", width="small"),
+                    "Score": st.column_config.TextColumn("Score", width="small"),
+                    "Phase": st.column_config.TextColumn("Phase", width="small"),
+                    "R:R": st.column_config.TextColumn("R:R", width="small"),
+                },
+            )
+        else:
+            st.info("No BUY/SELL signals in current scan.")
+
         # Get ticker from session or let user pick
         exec_ticker = st.session_state.get("stock_detail_tk", "AAPL")
         c1, c2 = st.columns([3, 1])
@@ -5283,6 +5758,8 @@ elif _page == "[LIST] Order Panel":
             st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
     else:
         st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
+
+    render_bottom_dock("trade")
 
 
 # ----- POSITION PANEL -----
@@ -6617,6 +7094,7 @@ elif _page == "📈 Stock Detail":
                     st.metric("RS Slope", stock_data['rs_slope'])
 
                 # Price chart section
+                render_timeframe_buttons("1D")
                 st.markdown("### 📊 Price Chart (6-Month)")
                 if price_chart is not None and not price_chart.empty:
                     import plotly.graph_objects as go
