@@ -7,10 +7,13 @@ preview ticket with confirmation flow.
 
 import streamlit as st
 import pandas as pd
+import logging
 from typing import Optional, Dict, Any
 from dataclasses import dataclass
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "shared" / "src"))
 
@@ -60,7 +63,7 @@ class OrderPanel:
             'trades_today': 0,
             'last_trade_time': None,
             'positions_count': 0,
-            'last_signal_time': None,
+            'last_signal_time': {},
             'last_signal_ticker': None,
         }
 

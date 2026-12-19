@@ -4810,14 +4810,32 @@ elif _page == "[LIST] Order Panel":
             if "SELL" in t and "BUY" not in t:
                 return "SELL"
             return "HOLD"
-        signals = df[df['signal'].apply(lambda s: ("BUY" in str(s).upper() and "SELL" not in str(s).upper()) or ("SELL" in str(s).upper() and "BUY" not in str(s).upper()))].head(20).to_dict('records') if 'signal' in df.columns else []
+        # Prepare and normalize signals for auto-trade
+        _sig_df = df[df['signal'].apply(lambda s: ("BUY" in str(s).upper() and "SELL" not in str(s).upper()) or ("SELL" in str(s).upper() and "BUY" not in str(s).upper()))].copy()
+
+        # Derive required fields for auto-trade engine safely
+        _sig_df['score'] = pd.to_numeric(_sig_df['buy_score'], errors='coerce').fillna(75) if 'buy_score' in _sig_df.columns else 75
+        _sig_df['rrr'] = 2.0
+        _sig_df['entry_price'] = _sig_df['current_price'] if 'current_price' in _sig_df.columns else 100.0
+        _sig_df['stop_price'] = _sig_df['entry_price'] * 0.95
+        _sig_df['target_price'] = _sig_df['entry_price'] * 1.10
+
+        # Normalize signals to plain BUY/SELL for the auto-trade engine
+        _sig_df['signal'] = _sig_df['signal'].apply(_norm_sig)
+        signals = _sig_df.head(20).to_dict('records')
         trades_executed = panel.check_auto_trade(signals, df)
 
+        # Auto-trade status with diagnostics
         if panel.auto_trade_enabled:
-            if trades_executed > 0:
+            # Check for blocking reasons
+            if not panel.is_connected:
+                st.warning("🤖 Auto-trade: ACTIVE (Waiting for Alpaca API connection)")
+            elif panel.auto_trade_stats['trades_today'] >= panel.auto_trade_config['max_daily_trades']:
+                st.warning("🤖 Auto-trade: Daily trade limit reached")
+            elif trades_executed > 0:
                 st.success(f"🤖 Auto-trade: {trades_executed} trades executed today")
             else:
-                st.info("🤖 Auto-trade: monitoring signals (no trades today)")
+                st.info("🤖 Auto-trade: monitoring signals (no signals pass criteria)")
         else:
             st.info("🤖 Auto-trade disabled")
 
