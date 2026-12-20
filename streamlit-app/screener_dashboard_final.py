@@ -6048,6 +6048,11 @@ elif _page == "📊 Ticker Analyzer":
     render_ticker_analyzer()
 
 
+# ----- SIGNAL GENERATOR -----
+elif _page == "📡 Signal Generator":
+    render_signal_generator()
+
+
 # ----- ALERT ENGINE -----
 
 
