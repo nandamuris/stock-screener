@@ -147,6 +147,13 @@ except Exception as _e:
     _TAPE_PANEL_ERR = str(_e)
 
 try:
+    from trade_journal import render_trade_journal
+    TRADE_JOURNAL_AVAILABLE = True
+except Exception as _e:
+    TRADE_JOURNAL_AVAILABLE = False
+    _TRADE_JOURNAL_ERR = str(_e)
+
+try:
     from ticker_link import get_ticker_link, render_ticker_header, render_ticker_selector, render_watchlist_manager
     TICKER_LINK_AVAILABLE = True
 except Exception as _e:
@@ -5950,6 +5957,14 @@ elif _page == "📊 Market Pulse":
         st.error(f"Market Pulse unavailable: {_MARKET_PULSE_ERR}")
 
 
+# ----- TRADE JOURNAL -----
+elif _page == "📓 Trade Journal":
+    if TRADE_JOURNAL_AVAILABLE:
+        render_trade_journal(df, T)
+    else:
+        st.error(f"Trade Journal unavailable: {_TRADE_JOURNAL_ERR}")
+
+
 # ----- POSITION PANEL -----
 elif _page == "📊 Position Panel":
     if POSITION_PANEL_AVAILABLE:
@@ -6027,7 +6042,17 @@ elif _page == "🔔 Alert Engine":
 
 
 # ----- TICKER 360 -----
-elif _page == "🔭 Ticker 360°":
+# ----- NAVIGATION GROUP: Trade Tools -----
+elif _page == "📓 Trade Journal":
+    render_trade_journal(df, T)
+elif _page == "🔍 Walk-Forward":
+    if BACKTEST_AVAILABLE:
+        render_walkforward_backtest(df, T)
+    else:
+        st.error(f"Walk-Forward backtest not available: {BACKTEST_ERROR}")
+
+
+# ----- TICKER 360 -----
     if TICKER360_AVAILABLE:
         render_ticker_360_tab(df, T)
     else:
