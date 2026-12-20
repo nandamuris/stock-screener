@@ -46,6 +46,8 @@ def init_journal() -> None:
                 direction TEXT,           -- LONG / SHORT
                 strategy TEXT,
                 setup TEXT,               -- e.g. 'Breakout', 'Pullback', 'EOD'
+                trailing_stop_pct REAL,   -- Trailing stop % used (e.g. 1.0 for 1%)
+                earnings_date TEXT,       -- Earnings date (YYYY-MM-DD) if known
                 pnl REAL,
                 pnl_pct REAL,
                 mae REAL,                 -- Max Adverse Excursion ($)
