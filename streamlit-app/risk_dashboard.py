@@ -217,7 +217,7 @@ def _fetch_returns_data(portfolio: pd.DataFrame, period: str = "1y") -> Optional
             interval="1d",
             progress=False,
             auto_adjust=True,
-            threads=True
+            threads=False
         )
         if data.empty:
             return None
@@ -225,12 +225,27 @@ def _fetch_returns_data(portfolio: pd.DataFrame, period: str = "1y") -> Optional
             data.columns = data.columns.swaplevel(0, 1)
             data.sort_index(axis=1, level=0, inplace=True)
         close_data = pd.DataFrame()
-        for t in all_tickers:
-            if t in data.columns.get_level_values(0):
+        if isinstance(data.columns, pd.MultiIndex):
+            level0 = data.columns.get_level_values(0).unique().tolist()
+            level1 = data.columns.get_level_values(1).unique().tolist()
+            ticker_level = 0 if set(all_tickers).intersection(set(level0)) else 1
+            field_level = 1 - ticker_level
+            fields = data.columns.get_level_values(field_level).unique().tolist()
+            price_field = 'Close' if 'Close' in fields else (fields[0] if fields else None)
+            if price_field is None:
+                return None
+            for t in all_tickers:
                 try:
-                    close_data[t] = data[t]['Close']
+                    if ticker_level == 0:
+                        close_data[t] = data[t][price_field]
+                    else:
+                        close_data[t] = data[price_field][t]
                 except Exception:
-                    pass
+                    continue
+        else:
+            for t in all_tickers:
+                if t in data.columns:
+                    close_data[t] = data[t]
         close_data = close_data.dropna(how='all')
         if len(close_data) < 30:
             return None

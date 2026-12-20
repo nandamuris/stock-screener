@@ -87,23 +87,47 @@ def _theme() -> Dict:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_factor_returns(tickers: List[str], days: int = 252) -> pd.DataFrame:
-    """Fetch returns for factor ETFs."""
+    """Fetch returns for factor ETFs. Robust to yfinance column structure changes."""
     if not YF_AVAILABLE:
         return pd.DataFrame()
     try:
         data = yf.download(tickers, period=f"{days}d", interval="1d",
-                           progress=False, auto_adjust=True, threads=True)
+                           progress=False, auto_adjust=True, threads=False)
         if data is None or data.empty:
             return pd.DataFrame()
+
+        close = pd.DataFrame()
+
         if isinstance(data.columns, pd.MultiIndex):
-            close = pd.DataFrame()
+            level0 = data.columns.get_level_values(0).unique().tolist()
+            level1 = data.columns.get_level_values(1).unique().tolist()
+            ticker_level = 0 if set(tickers).intersection(set(level0)) else 1
+            field_level = 1 - ticker_level
+            fields = data.columns.get_level_values(field_level).unique().tolist()
+            price_field = 'Close' if 'Close' in fields else (fields[0] if fields else None)
+            if price_field is None:
+                return pd.DataFrame()
             for t in tickers:
-                if t in data.columns.get_level_values(0):
-                    close[t] = data[t]['Close']
+                try:
+                    if ticker_level == 0:
+                        close[t] = data[t][price_field]
+                    else:
+                        close[t] = data[price_field][t]
+                except Exception:
+                    continue
         else:
-            close = data[[c for c in tickers if c in data.columns]]
+            if len(tickers) == 1:
+                close[tickers[0]] = data.iloc[:, 0]
+            else:
+                for t in tickers:
+                    if t in data.columns:
+                        close[t] = data[t]
+
+        if close.empty:
+            return pd.DataFrame()
         close = close.dropna(how='all')
-        return close.pct_change().dropna()
+        rets = close.pct_change()
+        return rets.dropna(how='all')
     except Exception:
         return pd.DataFrame()
 
@@ -111,23 +135,47 @@ def _fetch_factor_returns(tickers: List[str], days: int = 252) -> pd.DataFrame:
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_portfolio_returns(tickers: List[str], weights: Dict[str, float],
                               days: int = 252) -> Optional[pd.Series]:
-    """Fetch portfolio returns given tickers and weights."""
+    """Fetch portfolio returns given tickers and weights. Robust to yfinance column structure changes."""
     if not tickers or not YF_AVAILABLE:
         return None
     try:
         data = yf.download(tickers, period=f"{days}d", interval="1d",
-                           progress=False, auto_adjust=True, threads=True)
+                           progress=False, auto_adjust=True, threads=False)
         if data is None or data.empty:
             return None
+
+        close = pd.DataFrame()
+
         if isinstance(data.columns, pd.MultiIndex):
-            close = pd.DataFrame()
+            level0 = data.columns.get_level_values(0).unique().tolist()
+            level1 = data.columns.get_level_values(1).unique().tolist()
+            ticker_level = 0 if set(tickers).intersection(set(level0)) else 1
+            field_level = 1 - ticker_level
+            fields = data.columns.get_level_values(field_level).unique().tolist()
+            price_field = 'Close' if 'Close' in fields else (fields[0] if fields else None)
+            if price_field is None:
+                return None
             for t in tickers:
-                if t in data.columns.get_level_values(0):
-                    close[t] = data[t]['Close']
+                try:
+                    if ticker_level == 0:
+                        close[t] = data[t][price_field]
+                    else:
+                        close[t] = data[price_field][t]
+                except Exception:
+                    continue
         else:
-            close = data[[c for c in tickers if c in data.columns]]
+            if len(tickers) == 1:
+                close[tickers[0]] = data.iloc[:, 0]
+            else:
+                for t in tickers:
+                    if t in data.columns:
+                        close[t] = data[t]
+
+        if close.empty:
+            return None
         close = close.dropna(how='all')
-        rets = close.pct_change().dropna()
+        rets = close.pct_change()
+        rets = rets.dropna(how='all')
         w = pd.Series({t: weights.get(t, 0) for t in tickers if t in rets.columns})
         w = w / w.sum() if w.sum() > 0 else pd.Series()
         port_rets = (rets[w.index] @ w.values).dropna()
@@ -196,13 +244,34 @@ def _decompose_daily_pnl(portfolio_value: float,
     if len(common_idx) == 0:
         return pd.DataFrame()
 
-    # Get factor returns for common dates
-    fr = factor_returns.loc[common_idx]
+    # Build factor name → ETF symbol mapping so beta columns (factor names)
+    # can be aligned with factor_returns columns (ETF symbols).
+    name_to_symbol = {'Market': 'SPY'}
+    name_to_symbol.update({k: v for k, v in STYLE_ETF_MAP.items()})
+    name_to_symbol.update({k: v for k, v in SECTOR_ETF_MAP.items()})
+    symbol_to_name = {v: k for k, v in name_to_symbol.items()}
+
+    # Get factor returns for common dates, aligned to beta column names
+    fr = factor_returns.loc[common_idx].copy()
+    # Rename symbol columns to factor names where possible
+    fr_renamed = fr.rename(columns=symbol_to_name, errors='ignore')
     b = betas.loc[common_idx].drop('Alpha', axis=1, errors='ignore')
     r = residuals.loc[common_idx]
 
+    # Only keep factors present in both betas and returns
+    common_factors = [c for c in b.columns if c in fr_renamed.columns]
+    if common_factors:
+        fr_aligned = fr_renamed[common_factors]
+        b_aligned = b[common_factors]
+    else:
+        fr_aligned = pd.DataFrame(index=fr.index)
+        b_aligned = pd.DataFrame(index=b.index)
+
     # Factor P&L = beta * factor_return * portfolio_value
-    factor_pnl = (b.mul(fr, axis=0) * portfolio_value).sum(axis=1)
+    if not fr_aligned.empty and not b_aligned.empty:
+        factor_pnl = (b_aligned.mul(fr_aligned, axis=0) * portfolio_value).sum(axis=1)
+    else:
+        factor_pnl = pd.Series(0.0, index=common_idx)
     alpha_pnl = r * portfolio_value
     total_pnl = portfolio_returns.loc[common_idx] * portfolio_value
 
@@ -214,8 +283,8 @@ def _decompose_daily_pnl(portfolio_value: float,
     }, index=common_idx)
 
     # Add individual factor contributions
-    for col in b.columns:
-        decomp[f'{col}_PnL'] = (b[col].values * fr[col].values * portfolio_value)
+    for col in b_aligned.columns:
+        decomp[f'{col}_PnL'] = (b_aligned[col].values * fr_aligned[col].values * portfolio_value)
 
     return decomp
 
