@@ -5665,12 +5665,25 @@ elif _page == "[LIST] Order Panel":
         if 'signal' in _sig_df.columns:
             _sig_df['signal'] = _sig_df['signal'].apply(_norm_sig_simple)
         # Deduplicate by ticker, keep first occurrence
-        _sig_df = _sig_df.drop_duplicates(subset=['ticker'], keep='first').head(15)
+        _sig_df = _sig_df.drop_duplicates(subset=['ticker'], keep='first').head(25)
 
-        # Build watchlist table (render via components.v1.html so HTML isn't escaped)
+        # Position sizing inputs
+        op_c1, op_c2, op_c3 = st.columns(3)
+        with op_c1:
+            _op_equity = st.number_input("Account Equity ($)", min_value=1000.0, max_value=10000000.0, value=100000.0, step=1000.0, key="op_equity")
+        with op_c2:
+            _op_risk_pct = st.number_input("Risk per Trade (%)", min_value=0.1, max_value=10.0, value=1.0, step=0.1, format="%.1f%%", key="op_risk_pct")
+        with op_c3:
+            _op_atr_mult = st.number_input("Stop = N×ATR", min_value=1.0, max_value=5.0, value=2.0, step=0.5, key="op_atr_mult")
+
+        # Build enhanced watchlist table (render via components.v1.html so HTML isn't escaped)
         import pandas as _pd
+        import yfinance as _yf
+        import numpy as _np
+
         _green = T.get("green", "#3FB950")
         _red = T.get("red", "#F85149")
+        _yellow = T.get("yellow", "#DBAB09")
         _bg = T.get("bg", "#0B0E14")
         _card = T.get("card", "#151B26")
         _border = T.get("border", "#2A3340")
@@ -5679,7 +5692,67 @@ elif _page == "[LIST] Order Panel":
         _mono = T.get("font-mono", "SFMono-Regular, Consolas, monospace")
         _sans = T.get("font-sans", "Inter, -apple-system, sans-serif")
 
+        _tickers = _sig_df['ticker'].tolist()
+
+        # Fetch ATR + premarket data
+        _atr_data = {}
+        _pm_data = {}
+        try:
+            _d = _yf.download(_tickers, period="60d", interval="1d", progress=False, auto_adjust=True, group_by="ticker")
+            if not _d.empty:
+                if len(_tickers) == 1:
+                    _d = {_tickers[0]: _d}
+                for _tk in _tickers:
+                    try:
+                        _df_tk = _d.get(_tk)
+                        if _df_tk is None or _df_tk.empty:
+                            continue
+                        if isinstance(_df_tk.columns, _pd.MultiIndex):
+                            _df_tk.columns = _df_tk.columns.get_level_values(0)
+                        _hi = _df_tk["High"]; _lo = _df_tk["Low"]; _cl = _df_tk["Close"]
+                        _tr = _pd.concat([_hi-_lo, (_hi-_cl.shift()).abs(), (_lo-_cl.shift()).abs()], axis=1).max(axis=1)
+                        _atr = _tr.ewm(alpha=1/14, adjust=False).mean().iloc[-1]
+                        _px = float(_cl.iloc[-1])
+                        if _pd.notna(_atr) and _px > 0:
+                            _atr_data[_tk] = {"atr": float(_atr), "atr_pct": float(_atr/_px*100)}
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+        try:
+            _d2 = _yf.download(_tickers, period="5d", interval="1d", progress=False, auto_adjust=True, group_by="ticker")
+            if not _d2.empty:
+                if len(_tickers) == 1:
+                    _d2 = {_tickers[0]: _d2}
+                for _tk in _tickers:
+                    try:
+                        _df2 = _d2.get(_tk)
+                        if _df2 is None or len(_df2) < 2:
+                            continue
+                        if isinstance(_df2.columns, _pd.MultiIndex):
+                            _df2.columns = _df2.columns.get_level_values(0)
+                        _cl2 = _df2["Close"]; _v2 = _df2["Volume"]
+                        _prev = float(_cl2.iloc[-2]); _last = float(_cl2.iloc[-1])
+                        _gap = ((_last-_prev)/_prev*100) if _prev else 0
+                        _lv = float(_v2.iloc[-1]); _av = float(_v2.rolling(20).mean().iloc[-1]) if len(_v2) >= 20 else _lv
+                        _rvol = _lv/_av if _av > 0 else 0
+                        _pm_data[_tk] = {"gap_pct": float(_gap), "rvol": float(_rvol)}
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+        def _pos_size(_entry, _stop, _eq, _rpct):
+            _rd = _eq * (_rpct/100.0)
+            _rps = abs(_entry - _stop)
+            if _rps <= 0:
+                return 0, 0.0
+            _sh = int(_rd/_rps)
+            return _sh, _rd
+
         _rows_html = ''
+        _total_risk = 0.0
         for _, _r in _sig_df.iterrows():
             _tk = _r.get('ticker', '—')
             _pk = float(_r.get('current_price', 0)) if _pd.notna(_r.get('current_price')) else 0
@@ -5691,22 +5764,63 @@ elif _page == "[LIST] Order Panel":
             _score_str = f"{float(_score):.0f}" if _pd.notna(_score) else "—"
             _phase = str(_r.get('phase', '—'))
             _rr = _r.get('rr_ratio')
-            _rr_str = f"{float(_rr):.2f}" if _pd.notna(_rr) else "—"
+            _rr_val = float(_rr) if _pd.notna(_rr) else 0
+            _rr_cls = "rr-good" if _rr_val >= 2.0 else ("rr-ok" if _rr_val >= 1.5 else "rr-bad")
+            _rr_str = f"{_rr_val:.2f}" if _pd.notna(_rr) else "—"
+
+            # ATR
+            _ad = _atr_data.get(_tk, {})
+            _atr_val = _ad.get("atr", 0)
+            _atr_pct = _ad.get("atr_pct", 0)
+            _atr_str = f"{_atr_pct:.1f}%" if _atr_pct else "—"
+            _atr_cls = "ok" if _atr_pct < 2 else ("warn" if _atr_pct < 4 else "bad")
+
+            # Suggested stop
+            if _sg == "BUY" and _atr_val > 0 and _pk > 0:
+                _stop = _pk - (_op_atr_mult * _atr_val)
+            elif _sg == "SELL" and _atr_val > 0 and _pk > 0:
+                _stop = _pk + (_op_atr_mult * _atr_val)
+            else:
+                _stop = 0
+            _stop_str = f"${_stop:,.2f}" if _stop > 0 else "—"
+
+            # Position size
+            _sh, _rd = _pos_size(_pk, _stop, _op_equity, _op_risk_pct) if _stop > 0 and _pk > 0 else (0, 0.0)
+            _total_risk += _rd
+            _sh_str = f"{_sh:,}" if _sh > 0 else "—"
+            _rd_str = f"${_rd:,.0f}" if _rd > 0 else "—"
+
+            # Premarket
+            _pmd = _pm_data.get(_tk, {})
+            _gap = _pmd.get("gap_pct", 0)
+            _gap_str = f"{_gap:+.1f}%" if _gap else "—"
+            _gap_cls = "gap-up" if _gap > 1 else ("gap-down" if _gap < -1 else "gap-flat")
+            _rvol = _pmd.get("rvol", 0)
+            _rvol_str = f"{_rvol:.1f}x" if _rvol else "—"
+            _rvol_cls = "rvol-high" if _rvol > 1.5 else ("rvol-low" if _rvol else "")
+
             _rows_html += f'''
             <tr>
                 <td class="tk">{_tk}</td>
                 <td>{_sg_html}</td>
                 <td>{_pk_str}</td>
-                <td>{_score_str}</td>
-                <td>{_phase}</td>
-                <td>{_rr_str}</td>
+                <td class="atr-cell"><span class="{_atr_cls}">{_atr_str}</span></td>
+                <td class="stop-cell">{_stop_str}</td>
+                <td class="pos-size">{_sh_str}</td>
+                <td class="risk-dollar">{_rd_str}</td>
+                <td class="{_rr_cls}">{_rr_str}</td>
+                <td class="{_gap_cls}">{_gap_str}</td>
+                <td class="{_rvol_cls}">{_rvol_str}</td>
             </tr>
             '''
 
         _table_html = f"""
         <div class="mp-section-title">📋 Watchlist</div>
+        <div class="mp-caption">Sorted by R:R · Risk: {_op_risk_pct}% of ${_op_equity:,.0f} · Stop: {_op_atr_mult}×ATR · Total risk if all taken: ${_total_risk:,.0f} ({_total_risk/_op_equity*100:.1f}% of equity)</div>
         <table class="mp-term-table">
-            <thead><tr><th>Ticker</th><th>Signal</th><th>Price</th><th>Score</th><th>Phase</th><th>R:R</th></tr></thead>
+            <thead><tr>
+                <th>Ticker</th><th>Signal</th><th>Price</th><th>ATR %</th><th>Suggested Stop</th><th>Position Size</th><th>Risk $</th><th>R:R</th><th>Gap %</th><th>RVOL</th>
+            </tr></thead>
             <tbody>{_rows_html}</tbody>
         </table>
         """
@@ -5716,21 +5830,34 @@ elif _page == "[LIST] Order Panel":
         <body style="font-family:{_sans};font-size:13px;color:{_text};background:{_bg};margin:0;padding:8px 0;">
         <style>
         .mp-section-title{{font-size:0.85rem;font-weight:600;color:{_bright};margin:0.75rem 0 0.4rem;border-left:3px solid #539BF5;padding-left:8px;}}
-        .mp-term-table{{width:100%;border-collapse:collapse;font-size:12px;font-family:{_mono};background:{_bg};}}
-        .mp-term-table th{{text-align:left;color:{_text};border-bottom:0.5px solid {_border};padding:6px 8px;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:0.3px;background:{_card};}}
-        .mp-term-table td{{padding:6px 8px;border-bottom:0.5px solid {_border}33;color:{_text};}}
+        .mp-caption{{font-size:0.72rem;color:{_text};opacity:0.6;margin-bottom:0.75rem;font-family:{_sans};}}
+        .mp-term-table{{width:100%;border-collapse:collapse;font-size:11px;font-family:{_mono};background:{_bg};}}
+        .mp-term-table th{{text-align:left;color:{_text};border-bottom:0.5px solid {_border};padding:5px 6px;font-weight:600;font-size:9px;text-transform:uppercase;letter-spacing:0.2px;background:{_card};cursor:pointer;}}
+        .mp-term-table td{{padding:5px 6px;border-bottom:0.5px solid {_border}33;color:{_text};}}
         .mp-term-table tr:nth-child(even) td{{background:{_card};}}
         .mp-term-table tr:nth-child(odd) td{{background:{_bg};}}
         .mp-term-table tr:hover td{{background:#539BF51a;}}
         .tk{{color:{_bright};font-weight:700;}}
-        .sig-pill{{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:700;font-family:{_mono};}}
+        .sig-pill{{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:0.7rem;font-weight:700;font-family:{_mono};}}
         .sig-pill.buy{{background:{_green}18;color:{_green};border:0.5px solid {_green}55;}}
         .sig-pill.sell{{background:{_red}18;color:{_red};border:0.5px solid {_red}55;}}
+        .rr-good{{color:{_green};font-weight:700;}}
+        .rr-ok{{color:{_yellow};font-weight:700;}}
+        .rr-bad{{color:{_red};font-weight:700;}}
+        .atr-cell{{font-family:{_mono};font-size:10px;opacity:0.8;}}
+        .pos-size{{font-family:{_mono};font-weight:600;}}
+        .risk-dollar{{font-family:{_mono};font-size:10px;}}
+        .stop-cell{{font-family:{_mono};font-size:10px;}}
+        .gap-up{{color:{_green};font-weight:600;}}
+        .gap-down{{color:{_red};font-weight:600;}}
+        .gap-flat{{color:{_text};opacity:0.6;}}
+        .rvol-high{{color:{_green};font-weight:600;}}
+        .rvol-low{{color:{_text};opacity:0.6;}}
         </style>
         {_table_html}
         </body></html>
         """
-        st.components.v1.html(_full_html, height=320, scrolling=True)
+        st.components.v1.html(_full_html, height=420, scrolling=True)
 
         # Get ticker from session or let user pick
         exec_ticker = st.session_state.get("stock_detail_tk", "AAPL")
