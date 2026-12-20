@@ -6031,6 +6031,15 @@ elif _page == "[LIST] Time & Sales":
         st.error(f"Tape Panel unavailable: {_TAPE_PANEL_ERR}")
 
 
+# ----- Ticker Analyzer -----
+elif _page == "📊 Ticker Analyzer":
+    from ticker_analyzer import render_ticker_analyzer
+    render_ticker_analyzer()
+
+
+# ----- ALERT ENGINE -----
+
+
 # ----- ALERT ENGINE -----
 elif _page == "🔔 Alert Engine":
     if ALERTS_AVAILABLE:
