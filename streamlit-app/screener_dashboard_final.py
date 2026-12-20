@@ -6031,6 +6031,17 @@ elif _page == "[LIST] Time & Sales":
         st.error(f"Tape Panel unavailable: {_TAPE_PANEL_ERR}")
 
 
+# ----- Ticker 360° -----
+elif _page == "🔭 Ticker 360°":
+    if TICKER360_AVAILABLE:
+        render_ticker_360_tab(df, T)
+    else:
+        st.error(f"Ticker 360 module not available: {_TICKER360_ERR}")
+
+
+# ----- ALERT ENGINE -----
+
+
 # ----- Ticker Analyzer -----
 elif _page == "📊 Ticker Analyzer":
     from ticker_analyzer import render_ticker_analyzer
