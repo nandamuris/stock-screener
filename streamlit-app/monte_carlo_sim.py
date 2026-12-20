@@ -100,6 +100,8 @@ class MonteCarloEngine:
     def _student_t_rvs(self, df: float, size: Tuple) -> np.ndarray:
         """Generate random variates from Student-t distribution."""
         # Student-t = normal / sqrt(chi2/df)
+        if isinstance(size, int):
+            size = (size,)
         normal = np.random.randn(*size)
         chi2 = np.random.chisquare(df, size)
         return normal / np.sqrt(chi2 / df)
@@ -243,23 +245,59 @@ class MonteCarloEngine:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_returns(tickers: List[str], days: int = 252) -> pd.DataFrame:
-    """Fetch historical returns for tickers."""
+    """Fetch historical returns for tickers. Robust to yfinance column structure changes."""
     if not YF_AVAILABLE or not tickers:
         return pd.DataFrame()
     try:
         data = yf.download(tickers, period=f"{days}d", interval="1d",
-                           progress=False, auto_adjust=True, threads=True)
+                           progress=False, auto_adjust=True, threads=False)
         if data is None or data.empty:
             return pd.DataFrame()
+
+        close = pd.DataFrame()
+
         if isinstance(data.columns, pd.MultiIndex):
-            close = pd.DataFrame()
+            # yfinance MultiIndex can be (ticker, field) or (field, ticker) depending on version
+            level0 = data.columns.get_level_values(0).unique().tolist()
+            level1 = data.columns.get_level_values(1).unique().tolist()
+
+            # Determine which level holds tickers
+            ticker_level = 0 if set(tickers).intersection(set(level0)) else 1
+            field_level = 1 - ticker_level
+
+            # Find the price field (prefer 'Close', fall back to first available)
+            fields = data.columns.get_level_values(field_level).unique().tolist()
+            price_field = 'Close' if 'Close' in fields else (fields[0] if fields else None)
+
+            if price_field is None:
+                return pd.DataFrame()
+
             for t in tickers:
-                if t in data.columns.get_level_values(0):
-                    close[t] = data[t]['Close']
+                try:
+                    if ticker_level == 0:
+                        close[t] = data[t][price_field]
+                    else:
+                        close[t] = data[price_field][t]
+                except Exception:
+                    continue
         else:
-            close = data[[c for c in tickers if c in data.columns]]
+            # Single-level columns
+            if len(tickers) == 1:
+                close[tickers[0]] = data.iloc[:, 0]
+            else:
+                for t in tickers:
+                    if t in data.columns:
+                        close[t] = data[t]
+
+        if close.empty:
+            return pd.DataFrame()
+
+        # Keep rows where at least one ticker has data (don't drop everything on one NaN)
         close = close.dropna(how='all')
-        return close.pct_change().dropna()
+        rets = close.pct_change()
+        # Drop rows where ALL tickers are NaN; keep partial rows
+        rets = rets.dropna(how='all')
+        return rets
     except Exception:
         return pd.DataFrame()
 
