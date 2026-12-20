@@ -5672,7 +5672,7 @@ elif _page == "[LIST] Order Panel":
         with op_c1:
             _op_equity = st.number_input("Account Equity ($)", min_value=1000.0, max_value=10000000.0, value=100000.0, step=1000.0, key="op_equity")
         with op_c2:
-            _op_risk_pct = st.number_input("Risk per Trade (%)", min_value=0.1, max_value=10.0, value=1.0, step=0.1, format="%.1f%%", key="op_risk_pct")
+            _op_risk_pct = st.number_input("Risk per Trade (%)", min_value=0.1, max_value=10.0, value=1.0, step=0.1, format="%.1f", key="op_risk_pct")
         with op_c3:
             _op_atr_mult = st.number_input("Stop = N×ATR", min_value=1.0, max_value=5.0, value=2.0, step=0.5, key="op_atr_mult")
 

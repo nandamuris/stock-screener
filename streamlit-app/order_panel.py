@@ -406,7 +406,7 @@ def render_order_panel(
             max_value=5.0,
             value=1.0,
             step=0.1,
-            format="%.1f%%",
+            format="%.1f",
             key=f"{key_prefix}_risk_pct",
             help="Percentage of portfolio to risk on this trade"
         )

@@ -798,7 +798,7 @@ def render_market_pulse(
             max_value=10.0,
             value=1.0,
             step=0.1,
-            format="%.1f%%",
+            format="%.1f",
             key="mp_risk_pct",
             help="Percentage of equity to risk on each trade",
         )
