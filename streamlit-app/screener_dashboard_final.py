@@ -57,6 +57,13 @@ except Exception as _e:
     _ORDER_PANEL_ERR = str(_e)
 
 try:
+    from market_pulse import render_market_pulse
+    MARKET_PULSE_AVAILABLE = True
+except Exception as _e:
+    MARKET_PULSE_AVAILABLE = False
+    _MARKET_PULSE_ERR = str(_e)
+
+try:
     from position_panel import render_position_panel, PositionPanel
     POSITION_PANEL_AVAILABLE = True
 except Exception as _e:
@@ -1277,24 +1284,30 @@ def render_market_status(status: str = "open", session: str = "Regular Session")
 
 
 def render_bottom_dock(active: str = "watchlist"):
-    """Render a Robinhood-style bottom action dock."""
-    items = [
-        ("watchlist", "📋", "Watchlist"),
-        ("trade", "📈", "Trade"),
-        ("account", "💼", "Account"),
-        ("alerts", "🔔", "Alerts"),
-    ]
-    html = '<div class="dock">'
-    for key, icon, label in items:
-        active_class = "active" if key == active else ""
-        html += f"""
-        <div class="dock-item {active_class}">
-            <div class="icon">{icon}</div>
-            <div class="label">{label}</div>
-        </div>
-        """
-    html += '</div>'
-    st.markdown(html, unsafe_allow_html=True)
+    """Render a Robinhood-style bottom action dock with clickable navigation."""
+    st.markdown("<div style='display:flex;justify-content:center;gap:20px;margin-top:8px;'>", unsafe_allow_html=True)
+    b1, b2, b3, b4 = st.columns(4)
+    with b1:
+        if st.button("📋", key="dock_watchlist", help="Watchlist", use_container_width=True):
+            st.session_state["active_page"] = "[LIST] Watchlist"
+            st.rerun()
+        st.caption("Watchlist")
+    with b2:
+        if st.button("📈", key="dock_trade", help="Trade", use_container_width=True):
+            st.session_state["active_page"] = "[LIST] Order Panel"
+            st.rerun()
+        st.caption("Trade")
+    with b3:
+        if st.button("💼", key="dock_account", help="Account", use_container_width=True):
+            st.session_state["active_page"] = "📊 Position Panel"
+            st.rerun()
+        st.caption("Account")
+    with b4:
+        if st.button("🔔", key="dock_alerts", help="Alerts", use_container_width=True):
+            st.session_state["active_page"] = "🔔 Alert Engine"
+            st.rerun()
+        st.caption("Alerts")
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_timeframe_buttons(active: str = "1D"):
@@ -2741,7 +2754,7 @@ with st.sidebar:
         ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("Performance", ["📊 Strategy Attribution"]),
         ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-        ("Execution", ["[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Position Panel"]),
+        ("Execution", ["[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Market Pulse", "📊 Position Panel"]),
         ("Research", ["🔭 Ticker 360°"]),
         ("Options", ["🎯 Options Greeks Dashboard"]),
         ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
@@ -5640,44 +5653,84 @@ elif _page == "[LIST] Order Panel":
 
         render_page_header("Unified Order Panel", "Risk-based position sizing, hotkeys, live buying power preview, preview ticket with confirmation.")
 
-        # Watchlist — top signals as a compact table (unique tickers)
+                # Watchlist — top signals as a compact table (unique tickers only)
         st.markdown('<div class="section-title">📋 Watchlist</div>', unsafe_allow_html=True)
-        _wl_df = df[df['signal'].isin(['[GREEN] BUY', '[RED] SELL'])].drop_duplicates(subset=['ticker']).head(15)
-        _wl_rows = []
-        for _, _r in _wl_df.iterrows():
-            _pk = str(_r.get('current_price', '0'))
-            try:
-                _pk_val = float(_pk)
-                _pk_str = f"${_pk_val:,.2f}"
-            except (TypeError, ValueError):
-                _pk_str = "—"
-            _sg = str(_r.get('signal', ''))
-            _sg_html = ("<span class='signal-pill buy'>BUY</span>" if 'BUY' in _sg.upper()
-                        else "<span class='signal-pill sell'>SELL</span>")
-            _wl_rows.append({
-                'Ticker': _r.get('ticker', '—'),
-                'Signal': _sg_html,
-                'Price': _pk_str,
-                'Score': fmt_ratio(_r.get('buy_score', _r.get('score'))),
-                'Phase': str(_r.get('phase', '—')),
-                'R:R': fmt_ratio(_r.get('rr_ratio')),
-            })
-        if _wl_rows:
-            st.dataframe(
-                _wl_rows,
-                use_container_width=True,
-                hide_index=True,
-                column_config={
-                    "Ticker": st.column_config.TextColumn("Ticker", width="small"),
-                    "Signal": st.column_config.TextColumn("Signal", width="small"),
-                    "Price": st.column_config.TextColumn("Price", width="small"),
-                    "Score": st.column_config.TextColumn("Score", width="small"),
-                    "Phase": st.column_config.TextColumn("Phase", width="small"),
-                    "R:R": st.column_config.TextColumn("R:R", width="small"),
-                },
-            )
-        else:
-            st.info("No BUY/SELL signals in current scan.")
+        _sig_df = df[df['signal'].isin(['[GREEN] BUY', '[RED] SELL'])]
+        # Normalize signals first
+        def _norm_sig_simple(s):
+            t = str(s).upper()
+            if "BUY" in t and "SELL" not in t: return 'BUY'
+            if "SELL" in t and "BUY" not in t: return 'SELL'
+            return 'HOLD'
+        if 'signal' in _sig_df.columns:
+            _sig_df['signal'] = _sig_df['signal'].apply(_norm_sig_simple)
+        # Deduplicate by ticker, keep first occurrence
+        _sig_df = _sig_df.drop_duplicates(subset=['ticker'], keep='first').head(15)
+
+        # Build watchlist table (render via components.v1.html so HTML isn't escaped)
+        import pandas as _pd
+        _green = T.get("green", "#3FB950")
+        _red = T.get("red", "#F85149")
+        _bg = T.get("bg", "#0B0E14")
+        _card = T.get("card", "#151B26")
+        _border = T.get("border", "#2A3340")
+        _text = T.get("text", "#E5E7EB")
+        _bright = T.get("bright", "#F9FAFB")
+        _mono = T.get("font-mono", "SFMono-Regular, Consolas, monospace")
+        _sans = T.get("font-sans", "Inter, -apple-system, sans-serif")
+
+        _rows_html = ''
+        for _, _r in _sig_df.iterrows():
+            _tk = _r.get('ticker', '—')
+            _pk = float(_r.get('current_price', 0)) if _pd.notna(_r.get('current_price')) else 0
+            _pk_str = f"${_pk:,.2f}" if _pk else "—"
+            _sg = str(_r.get('signal', 'HOLD')).upper()
+            _sg_cls = "buy" if _sg == "BUY" else ("sell" if _sg == "SELL" else "hold")
+            _sg_html = f"<span class='sig-pill {_sg_cls}'>{_sg}</span>"
+            _score = _r.get('buy_score', _r.get('score', 0))
+            _score_str = f"{float(_score):.0f}" if _pd.notna(_score) else "—"
+            _phase = str(_r.get('phase', '—'))
+            _rr = _r.get('rr_ratio')
+            _rr_str = f"{float(_rr):.2f}" if _pd.notna(_rr) else "—"
+            _rows_html += f'''
+            <tr>
+                <td class="tk">{_tk}</td>
+                <td>{_sg_html}</td>
+                <td>{_pk_str}</td>
+                <td>{_score_str}</td>
+                <td>{_phase}</td>
+                <td>{_rr_str}</td>
+            </tr>
+            '''
+
+        _table_html = f"""
+        <div class="mp-section-title">📋 Watchlist</div>
+        <table class="mp-term-table">
+            <thead><tr><th>Ticker</th><th>Signal</th><th>Price</th><th>Score</th><th>Phase</th><th>R:R</th></tr></thead>
+            <tbody>{_rows_html}</tbody>
+        </table>
+        """
+
+        _full_html = f"""
+        <!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+        <body style="font-family:{_sans};font-size:13px;color:{_text};background:{_bg};margin:0;padding:8px 0;">
+        <style>
+        .mp-section-title{{font-size:0.85rem;font-weight:600;color:{_bright};margin:0.75rem 0 0.4rem;border-left:3px solid #539BF5;padding-left:8px;}}
+        .mp-term-table{{width:100%;border-collapse:collapse;font-size:12px;font-family:{_mono};background:{_bg};}}
+        .mp-term-table th{{text-align:left;color:{_text};border-bottom:0.5px solid {_border};padding:6px 8px;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:0.3px;background:{_card};}}
+        .mp-term-table td{{padding:6px 8px;border-bottom:0.5px solid {_border}33;color:{_text};}}
+        .mp-term-table tr:nth-child(even) td{{background:{_card};}}
+        .mp-term-table tr:nth-child(odd) td{{background:{_bg};}}
+        .mp-term-table tr:hover td{{background:#539BF51a;}}
+        .tk{{color:{_bright};font-weight:700;}}
+        .sig-pill{{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:700;font-family:{_mono};}}
+        .sig-pill.buy{{background:{_green}18;color:{_green};border:0.5px solid {_green}55;}}
+        .sig-pill.sell{{background:{_red}18;color:{_red};border:0.5px solid {_red}55;}}
+        </style>
+        {_table_html}
+        </body></html>
+        """
+        st.components.v1.html(_full_html, height=320, scrolling=True)
 
         # Get ticker from session or let user pick
         exec_ticker = st.session_state.get("stock_detail_tk", "AAPL")
@@ -5760,6 +5813,14 @@ elif _page == "[LIST] Order Panel":
         st.error(f"Order Panel unavailable: {_ORDER_PANEL_ERR}")
 
     render_bottom_dock("trade")
+
+
+# ----- MARKET PULSE -----
+elif _page == "📊 Market Pulse":
+    if MARKET_PULSE_AVAILABLE:
+        render_market_pulse(df, T)
+    else:
+        st.error(f"Market Pulse unavailable: {_MARKET_PULSE_ERR}")
 
 
 # ----- POSITION PANEL -----
