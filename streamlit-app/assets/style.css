@@ -673,6 +673,263 @@ footer {visibility:hidden;}
 }
 
 /* ============================================================
+   BREADCRUMB NAVIGATION
+   ============================================================ */
+.breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    color: var(--t-text);
+    opacity: 0.7;
+    margin-bottom: 8px;
+}
+
+.breadcrumb-item {
+    color: var(--t-blue);
+    cursor: default;
+}
+
+.breadcrumb-item:hover {
+    text-decoration: underline;
+}
+
+.breadcrumb-separator {
+    opacity: 0.4;
+}
+
+/* ============================================================
+   MODAL / DIALOG
+   ============================================================ */
+.t-modal-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(11, 14, 20, 0.6);
+    backdrop-filter: blur(4px);
+    z-index: 20000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.t-modal {
+    background: var(--t-card);
+    border: 0.5px solid var(--t-border);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 600px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 48px rgba(0,0,0,0.4);
+}
+
+.t-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 0.5px solid var(--t-border);
+    background: var(--t-header);
+}
+
+.t-modal-title {
+    font-weight: 700;
+    color: var(--t-bright);
+    font-size: 0.95rem;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+
+.t-modal-close {
+    background: transparent;
+    border: none;
+    color: var(--t-text);
+    opacity: 0.6;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    font-size: 1.2rem;
+}
+
+.t-modal-close:hover {
+    opacity: 1;
+    background: var(--t-bg);
+}
+
+.t-modal-body {
+    padding: 20px;
+    overflow-y: auto;
+    color: var(--t-text);
+    font-size: 13px;
+}
+
+.t-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: 0.5px solid var(--t-border);
+    background: var(--t-header);
+}
+
+/* ============================================================
+   DATA TABLE TOOLBAR
+   ============================================================ */
+.t-table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--t-header);
+    border: 0.5px solid var(--t-border);
+    border-radius: 8px 8px 0 0;
+    border-bottom: none;
+    flex-wrap: wrap;
+}
+
+.t-table-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.t-table-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.t-table-toolbar label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--t-text);
+    opacity: 0.7;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    font-family: var(--font-mono);
+    margin: 0;
+}
+
+/* ============================================================
+   KEYBOARD SHORTCUTS OVERLAY
+   ============================================================ */
+.t-shortcuts-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(11, 14, 20, 0.7);
+    backdrop-filter: blur(4px);
+    z-index: 30000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.t-shortcuts-panel {
+    background: var(--t-card);
+    border: 0.5px solid var(--t-border);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 700px;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 24px 48px rgba(0,0,0,0.4);
+}
+
+.t-shortcuts-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 0.5px solid var(--t-border);
+    background: var(--t-header);
+}
+
+.t-shortcuts-title {
+    font-weight: 700;
+    color: var(--t-bright);
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.t-shortcuts-close {
+    background: transparent;
+    border: none;
+    color: var(--t-text);
+    opacity: 0.6;
+    cursor: pointer;
+    font-size: 1.2rem;
+}
+
+.t-shortcuts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+    padding: 20px;
+}
+
+.t-shortcut-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--t-bg);
+    border: 0.5px solid var(--t-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+}
+
+.t-shortcut-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--t-blue);
+    color: white;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+    min-width: 32px;
+    justify-content: center;
+}
+
+.t-shortcut-desc {
+    font-size: 0.85rem;
+    color: var(--t-text);
+    font-family: var(--font-sans);
+}
+
+.t-shortcut-category {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--t-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.2px;
+    margin-top: 4px;
+}
+
+/* ============================================================
+   RESPONDIVE UTILITIES
+   ============================================================ */
+.t-hidden-mobile { display: block; }
+.t-hidden-desktop { display: none; }
+
+@media (max-width: 768px) {
+    .t-hidden-mobile { display: none; }
+    .t-hidden-desktop { display: block; }
+    .cockpit-grid { grid-template-columns: 1fr; }
+    .command-palette { margin: 0 12px; max-width: 100%; }
+    .t-modal { max-width: 95vw; margin: 0 12px; }
+    .t-shortcuts-panel { max-width: 95vw; margin: 0 12px; }
+}
+
+/* ============================================================
    TOAST NOTIFICATIONS
    ============================================================ */
 .toast {
