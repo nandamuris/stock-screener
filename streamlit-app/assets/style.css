@@ -915,18 +915,357 @@ footer {visibility:hidden;}
 }
 
 /* ============================================================
-   RESPONDIVE UTILITIES
+   RESPONSIVE UTILITIES
    ============================================================ */
 .t-hidden-mobile { display: block; }
 .t-hidden-desktop { display: none; }
 
-@media (max-width: 768px) {
+/* Mobile-first responsive breakpoints */
+@media (max-width: 640px) {
     .t-hidden-mobile { display: none; }
     .t-hidden-desktop { display: block; }
     .cockpit-grid { grid-template-columns: 1fr; }
     .command-palette { margin: 0 12px; max-width: 100%; }
     .t-modal { max-width: 95vw; margin: 0 12px; }
     .t-shortcuts-panel { max-width: 95vw; margin: 0 12px; }
+    .status-bar { flex-direction: column; gap: 8px; align-items: flex-start; }
+    .status-dots { flex-wrap: wrap; gap: 8px; }
+    .t-table-toolbar { flex-direction: column; align-items: stretch; }
+    .t-table-toolbar-left,
+    .t-table-toolbar-right { width: 100%; justify-content: space-between; }
+    [data-testid="stSidebar"] { width: 260px !important; }
+    [data-testid="stSidebar"] [data-testid="stButton"] > button {
+        font-size: 0.75rem !important;
+        padding: 0.15rem 0.4rem !important;
+    }
+    .t-shortcuts-grid { grid-template-columns: 1fr; }
+    .t-metric-row { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 641px) and (max-width: 1024px) {
+    .cockpit-grid { grid-template-columns: 1fr 1fr; }
+    .command-palette { margin: 0 24px; max-width: 90%; }
+    .t-modal { max-width: 85vw; margin: 0 24px; }
+    .t-shortcuts-panel { max-width: 85vw; margin: 0 24px; }
+}
+
+@media (min-width: 1025px) {
+    .cockpit-grid { grid-template-columns: 2fr 1fr; }
+}
+
+/* Responsive metric cards */
+.t-metric-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+/* Ensure charts and tables shrink on mobile */
+.stPlotlyChart,
+.stDataFrame,
+.stDataEditor {
+    width: 100% !important;
+    overflow-x: auto;
+}
+
+/* Sidebar buttons on mobile */
+@media (max-width: 640px) {
+    [data-testid="stSidebar"] [data-testid="stButton"] > button {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+/* Ticker tape on mobile */
+@media (max-width: 640px) {
+    .ticker-tape { font-size: 0.75rem; padding: 6px 12px; }
+    .ticker-tape div { animation-duration: 15s; }
+}
+
+/* ============================================================
+   EXPORT / PRINT STYLES
+   ============================================================ */
+
+@media print {
+    .stApp {
+        background: white !important;
+        color: black !important;
+    }
+
+    [data-testid="stSidebar"],
+    [data-testid="stHeader"],
+    .ticker-tape,
+    .status-bar,
+    .terminal-card-header .terminal-card-title,
+    button,
+    .stButton,
+    .stDownloadButton,
+    .stFileUploader,
+    .stSelectbox,
+    .stTextInput,
+    .stNumberInput,
+    .stDateInput,
+    .stTimeInput,
+    .stRadio,
+    .stCheckbox,
+    .stToggle,
+    .stSlider,
+    .stExpander,
+    .stTabs,
+    .stChatMessage,
+    .stAlert,
+    .stInfo,
+    .stSuccess,
+    .stWarning,
+    .stError,
+    [data-testid="stDecoration"],
+    [data-testid="stStatusWidget"],
+    .t-loading-overlay,
+    .command-palette-overlay,
+    .t-modal-overlay,
+    .t-shortcuts-overlay,
+    .command-palette-hotkey-container,
+    ::-webkit-scrollbar {
+        display: none !important;
+    }
+
+    .terminal-card {
+        border: 1px solid #ccc !important;
+        break-inside: avoid;
+        margin-bottom: 12px;
+    }
+
+    .terminal-card-body {
+        color: black !important;
+    }
+
+    .pro-table,
+    .term-table {
+        border: 1px solid #999 !important;
+    }
+
+    .pro-table th,
+    .term-table th {
+        background: #f0f0f0 !important;
+        color: black !important;
+        border: 1px solid #999 !important;
+    }
+
+    .pro-table td,
+    .term-table td {
+        border: 1px solid #ccc !important;
+        color: black !important;
+    }
+
+    .t-metric {
+        border: 1px solid #999 !important;
+        break-inside: avoid;
+    }
+
+    .t-metric-value {
+        color: black !important;
+    }
+
+    .t-section {
+        border-left: 3px solid #000 !important;
+        color: black !important;
+    }
+
+    .page-break {
+        break-before: page;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+}
+
+/* Print button styling */
+.t-btn-print {
+    background: var(--t-blue);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-sans);
+}
+
+.t-btn-print:hover {
+    filter: brightness(1.1);
+}
+
+.t-btn-print:active {
+    transform: scale(0.97);
+}
+
+/* ============================================================
+   DRAG-AND-DROP WORKSPACE LAYOUT
+   ============================================================ */
+
+.t-workspace {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.t-panel {
+    background: var(--t-card);
+    border: 0.5px solid var(--t-border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 200px;
+    position: relative;
+    cursor: default;
+}
+
+.t-panel:hover {
+    border-color: var(--t-blue);
+}
+
+.t-panel.dragging {
+    opacity: 0.5;
+    border-color: var(--t-blue);
+    box-shadow: 0 4px 12px var(--t-blue)40;
+}
+
+.t-panel-handle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--t-header);
+    border-bottom: 0.5px solid var(--t-border);
+    cursor: grab;
+    user-select: none;
+}
+
+.t-panel-handle:active {
+    cursor: grabbing;
+}
+
+.t-panel-handle .drag-handle-icon {
+    opacity: 0.5;
+    font-size: 0.8rem;
+}
+
+.t-panel-handle:hover .drag-handle-icon {
+    opacity: 1;
+}
+
+.t-panel-title {
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--t-bright);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    font-family: var(--font-mono);
+}
+
+.t-panel-body {
+    flex: 1;
+    padding: 12px;
+    overflow: auto;
+    color: var(--t-text);
+}
+
+.t-panel-footer {
+    padding: 8px 12px;
+    border-top: 0.5px solid var(--t-border);
+    background: var(--t-header);
+    font-size: 0.75rem;
+    color: var(--t-text);
+    opacity: 0.6;
+    font-family: var(--font-mono);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.t-panel-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.t-panel-action-btn {
+    background: transparent;
+    border: none;
+    color: var(--t-text);
+    opacity: 0.5;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    font-size: 1rem;
+}
+
+.t-panel-action-btn:hover {
+    opacity: 1;
+    background: var(--t-bg);
+}
+
+.t-workspace-drop-zone {
+    background: var(--t-blue)22;
+    border: 2px dashed var(--t-blue);
+    border-radius: 12px;
+    min-height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--t-blue);
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+/* Workspace layout controls */
+.t-workspace-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    background: var(--t-header);
+    border: 0.5px solid var(--t-border);
+    border-radius: 8px;
+}
+
+.t-layout-mode-btn {
+    background: transparent;
+    border: 0.5px solid var(--t-border);
+    color: var(--t-text);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    cursor: pointer;
+}
+
+.t-layout-mode-btn.active {
+    background: var(--t-blue);
+    color: white;
+    border-color: var(--t-blue);
+}
+
+.t-layout-mode-btn:hover {
+    opacity: 0.9;
+}
+
+/* Drag overlay */
+.t-drag-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 50000;
+    pointer-events: none;
 }
 
 /* ============================================================

@@ -303,6 +303,88 @@ def metric_row(metrics: List[Dict[str, str]], cols: int = 4) -> None:
 
 
 # ---------------------------------------------------------------------------
+# WORKSPACE LAYOUT
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def workspace_panel(title: str, key: str = "panel", closable: bool = True,
+                    collapsible: bool = True) -> Dict[str, bool]:
+    """
+    Context manager for a draggable-style workspace panel.
+
+    Usage:
+        state = {"collapsed": False, "closed": False}
+        with workspace_panel("Alpha Signals", key="alpha_panel", state):
+            st.write("Panel content")
+
+    Returns a dict with keys: collapsed, closed
+    """
+    state_key = f"{key}_panel_state"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = {"collapsed": False, "closed": False}
+
+    state = st.session_state[state_key]
+
+    if state["closed"]:
+        yield state
+        return
+
+    # Panel header with controls
+    cols = st.columns([1, 0.1, 0.1])
+    with cols[0]:
+        st.markdown(
+            f'<div class="t-panel-handle">'
+            f'<span class="drag-handle-icon">⠿</span>'
+            f'<span class="t-panel-title">{title}</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    with cols[1]:
+        if collapsible:
+            collapse_label = "▼" if not state["collapsed"] else "▶"
+            if st.button(collapse_label, key=f"{key}_collapse",
+                         help="Collapse panel"):
+                state["collapsed"] = not state["collapsed"]
+                st.rerun()
+    with cols[2]:
+        if closable:
+            if st.button("✕", key=f"{key}_close_panel",
+                         help="Close panel"):
+                state["closed"] = True
+                st.rerun()
+
+    if state["collapsed"]:
+        yield state
+        return
+
+    # Panel body
+    st.markdown('<div class="t-panel-body">', unsafe_allow_html=True)
+    try:
+        yield state
+    finally:
+        st.markdown('</div>', unsafe_allow_html=True)
+
+
+def workspace_grid(panels_content: List[Callable], columns: int = 3) -> None:
+    """
+    Render panels in a responsive grid layout.
+
+    Args:
+        panels_content: List of callables that render panel content
+        columns: Number of columns (1, 2, or 3)
+    """
+    col_specs = {1: [1], 2: [1, 1], 3: [1, 1, 1]}
+    col_ratios = col_specs.get(columns, [1, 1, 1])
+
+    for i in range(0, len(panels_content), columns):
+        cols = st.columns(col_ratios[: min(columns, len(panels_content) - i)])
+        for j, panel_fn in enumerate(panels_content[i:i + columns]):
+            if j < len(cols):
+                with cols[j]:
+                    panel_fn()
+
+
+# ---------------------------------------------------------------------------
 # EMPTY STATE
 # ---------------------------------------------------------------------------
 
