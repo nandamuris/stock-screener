@@ -15,6 +15,8 @@ import os
 import logging
 from typing import Optional, List, Dict, Any
 
+from auth import render_auth, check_authentication, auth_entry_point
+
 logger = logging.getLogger(__name__)
 
 # Import new screening engine modules
@@ -2795,6 +2797,20 @@ with st.sidebar:
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
         st.session_state["active_page"] = "🏠 Cockpit"
 
+    # Authentication check — stop if not logged in
+    _user = auth_entry_point()
+    if _user is None:
+        st.stop()
+
+    # Logout button in sidebar
+    from auth import logout as auth_logout
+    st.markdown("---")
+    st.markdown("### 👤 User")
+    st.caption(f"User: {_user}")
+    if st.button("Logout", key="sidebar_logout", use_container_width=True):
+        auth_logout(terminate_all=True)
+        st.rerun()
+
     for _gname, _pages in _nav_groups:
         with st.expander(_gname, expanded=(len(_nav_groups) == 1)):
             for _pg in _pages:
@@ -2943,7 +2959,7 @@ with hc[3]:
 # ============================================================
 # HEADER BAR: Ticker Display + Command Palette
 # ============================================================
-header_cols = st.columns([3, 2, 2])
+header_cols = st.columns([3, 1, 2])
 
 with header_cols[0]:
     # Active ticker display (linked)
@@ -2962,6 +2978,29 @@ with header_cols[0]:
             </span>
         </div>
         """, unsafe_allow_html=True)
+
+with header_cols[1]:
+    # Theme toggle button
+    current_theme = st.session_state.get("theme", "light")
+    theme_icon = "🌙" if current_theme == "light" else "☀️"
+    theme_label = "Dark" if current_theme == "light" else "Light"
+    if st.button(f"{theme_icon} {theme_label} Mode",
+                 key="header_theme_toggle",
+                 use_container_width=True,
+                 help="Switch theme"):
+        new_theme = "dark" if current_theme == "light" else "light"
+        st.session_state.theme = new_theme
+        preset = "terminal_dark" if new_theme == "dark" else "terminal_light"
+        st.session_state['theme_preset'] = preset
+        st.rerun()
+
+with header_cols[2]:
+    # Print / export button
+    st.markdown("""
+    <button class="t-btn-print" onclick="window.print();" title="Print dashboard">
+        🖨️ Print
+    </button>
+    """, unsafe_allow_html=True)
 
 # Divider
 st.markdown('<hr style="margin:0.5rem 0;border-color:var(--t-border);">', unsafe_allow_html=True)
