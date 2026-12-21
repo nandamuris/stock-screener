@@ -239,62 +239,99 @@ class CommandPalette:
 palette = CommandPalette()
 
 def render_command_palette():
-    """Render command palette UI"""
+    """Render command palette UI — uses design system CSS variables."""
     st.markdown("""
     <style>
     .command-palette-overlay {
         position: fixed;
         top: 0; left: 0; right: 0; bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
-        z-index: 9999;
+        background: rgba(11, 14, 20, 0.6);
+        backdrop-filter: blur(4px);
+        z-index: 10000;
         display: flex;
         align-items: flex-start;
         justify-content: center;
-        padding-top: 10vh;
+        padding-top: 8vh;
     }
     .command-palette {
-        background: var(--t-bg-elevated);
+        background: var(--t-card);
         border: 1px solid var(--t-border);
-        border-radius: var(--radius-lg);
-        box-shadow: var(--shadow-xl);
+        border-radius: 12px;
+        box-shadow: 0 20px 40px rgba(0,0,0,0.4);
         width: 100%;
-        max-width: 640px;
-        margin: 0 20px;
+        max-width: 700px;
+        margin: 0 24px;
         overflow: hidden;
+        animation: slide-in 0.2s ease-out;
     }
     .command-palette-header {
         display: flex;
         align-items: center;
         gap: 12px;
         padding: 16px;
-        border-bottom: 1px solid var(--t-border);
+        border-bottom: 0.5px solid var(--t-border);
+        background: var(--t-header);
+    }
+    .command-palette-header .palette-icon {
+        font-size: 1.5rem;
+    }
+    .command-palette-header .palette-title {
+        font-weight: 700;
+        color: var(--t-bright);
+        font-size: 1rem;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+    }
+    .command-palette-header .palette-hint {
+        margin-left: auto;
+        font-size: 0.7rem;
+        color: var(--t-text);
+        opacity: 0.6;
+        font-family: var(--font-mono);
+    }
+    .command-palette-input-wrapper {
+        flex: 1;
+        position: relative;
     }
     .command-palette-input {
-        flex: 1;
+        width: 100%;
         background: var(--t-bg);
-        border: 1px solid var(--t-border);
-        border-radius: var(--radius-base);
-        padding: 12px 16px;
+        border: 0.5px solid var(--t-border);
+        border-radius: 8px;
+        padding: 12px 16px 12px 40px;
         font-size: 1rem;
-        color: var(--t-text-primary);
+        color: var(--t-text);
         font-family: var(--font-mono);
         outline: none;
     }
     .command-palette-input:focus {
-        border-color: var(--t-market-spy);
-        box-shadow: 0 0 0 2px var(--t-market-spy)33;
+        border-color: var(--t-blue);
+        box-shadow: 0 0 0 2px var(--t-blue)22;
+    }
+    .command-palette-input::placeholder {
+        color: var(--t-text);
+        opacity: 0.4;
+    }
+    .command-palette-input-icon {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 0.9rem;
+        color: var(--t-text);
+        opacity: 0.5;
     }
     .command-palette-shortcut {
         background: var(--t-bg);
-        border: 1px solid var(--t-border);
-        border-radius: var(--radius-sm);
+        border: 0.5px solid var(--t-border);
+        border-radius: 6px;
         padding: 4px 8px;
         font-size: 0.7rem;
-        color: var(--t-text-muted);
+        color: var(--t-text);
         font-family: var(--font-mono);
     }
     .command-palette-results {
-        max-height: 50vh;
+        max-height: 60vh;
         overflow-y: auto;
     }
     .command-item {
@@ -303,11 +340,15 @@ def render_command_palette():
         gap: 12px;
         padding: 12px 16px;
         cursor: pointer;
-        transition: background var(--transition-fast);
-        border-bottom: 1px solid var(--t-border)1a;
+        border-bottom: 0.5px solid var(--t-border);
+        transition: background 0.1s;
     }
-    .command-item:hover, .command-item.selected {
-        background: var(--t-bg-hover);
+    .command-item:hover {
+        background: var(--t-blue)12;
+    }
+    .command-item.selected {
+        background: var(--t-blue)22;
+        border-left: 3px solid var(--t-blue);
     }
     .command-item-icon {
         font-size: 1.2rem;
@@ -319,38 +360,59 @@ def render_command_palette():
     }
     .command-item-title {
         font-weight: 600;
-        color: var(--t-text-primary);
+        color: var(--t-text);
         font-size: 0.9rem;
     }
     .command-item-description {
         font-size: 0.75rem;
-        color: var(--t-text-muted);
+        color: var(--t-text);
+        opacity: 0.6;
         margin-top: 2px;
     }
     .command-item-category {
         background: var(--t-bg);
-        border: 1px solid var(--t-border);
-        border-radius: var(--radius-sm);
+        border: 0.5px solid var(--t-border);
+        border-radius: 6px;
         padding: 2px 8px;
         font-size: 0.65rem;
-        color: var(--t-text-muted);
+        color: var(--t-text);
+        opacity: 0.5;
         text-transform: uppercase;
         letter-spacing: 0.05em;
         font-family: var(--font-mono);
     }
     .command-palette-empty {
-        padding: 32px;
+        padding: 40px;
         text-align: center;
-        color: var(--t-text-muted);
+        color: var(--t-text);
+        opacity: 0.7;
     }
     .command-palette-footer {
         padding: 12px 16px;
-        border-top: 1px solid var(--t-border);
+        border-top: 0.5px solid var(--t-border);
         font-size: 0.7rem;
-        color: var(--t-text-muted);
+        color: var(--t-text);
+        opacity: 0.6;
         font-family: var(--font-mono);
         display: flex;
         justify-content: space-between;
+        background: var(--t-header);
+    }
+    .command-palette-hotkey {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--t-bg);
+        border: 0.5px solid var(--t-border);
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-size: 0.7rem;
+        color: var(--t-blue);
+        font-family: var(--font-mono);
+    }
+    @keyframes slide-in {
+        from { opacity: 0; transform: translateY(-10px); }
+        to { opacity: 1; transform: translateY(0); }
     }
     </style>
     """, unsafe_allow_html=True)
@@ -498,14 +560,25 @@ def render_command_palette():
                     st.rerun()
 
 def register_command_palette_shortcut():
-    """Add keyboard shortcut hint to sidebar"""
+    """Add prominent keyboard shortcut hint in bottom-right corner."""
     st.markdown("""
-    <div style="position: fixed; bottom: 20px; right: 20px; z-index: 1000;">
-        <div style="background: var(--t-bg-elevated); border: 1px solid var(--t-border); border-radius: 8px; padding: 8px 12px; font-size: 0.65rem; font-family: var(--font-mono); color: var(--t-text-muted); display: flex; align-items: center; gap: 8px;">
-            <span style="background: var(--t-bg); border: 1px solid var(--t-border); border-radius: 4px; padding: 2px 6px; font-family: var(--font-mono);">⌘K</span>
-            <span>Open Command Palette</span>
+    <div class="command-palette-hotkey-container">
+        <div style="display:flex; align-items:center; gap:8px; background:var(--t-card); border:0.5px solid var(--t-border); border-radius:10px; padding:6px 12px; font-size:0.75rem; font-family:var(--font-mono); color:var(--t-text); box-shadow:0 4px 12px rgba(0,0,0,0.3);">
+            <span style="background:var(--t-blue); color:white; border-radius:6px; padding:3px 8px; font-weight:700;">⌘K</span>
+            <span>Command Palette</span>
+            <span style="opacity:0.5;">|</span>
+            <span style="font-size:0.65rem; opacity:0.6;">Esc to close</span>
         </div>
     </div>
+    <style>
+    .command-palette-hotkey-container {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 1000;
+        pointer-events: none;
+    }
+    </style>
     """, unsafe_allow_html=True)
 
 def get_command_palette_instance():

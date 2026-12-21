@@ -13,38 +13,38 @@ from datetime import datetime
 
 
 def style_signal(v) -> str:
-    """Style for signal column (BUY/SELL/HOLD)."""
+    """Style for signal column (BUY/SELL/HOLD) using CSS variables."""
     s = str(v)
     if 'BUY' in s:
-        return 'background:#3FB9502e;color:#3FB950;font-weight:700'
+        return 'background:var(--t-green)2e;color:var(--t-green);font-weight:700'
     if 'SELL' in s:
-        return 'background:#F851492e;color:#F85149;font-weight:700'
-    return 'color:#DBAB09'
+        return 'background:var(--t-red)2e;color:var(--t-red);font-weight:700'
+    return 'color:var(--t-yellow)'
 
 
 def style_change(v) -> str:
-    """Style for percentage change columns (green/red/flat)."""
+    """Style for percentage change columns using CSS variables."""
     try:
         val = float(v)
     except (TypeError, ValueError):
-        return 'color:#adbac7'
+        return 'color:var(--t-text);opacity:0.5'
     if val > 0:
-        return 'color:#3FB950;font-weight:700'
+        return 'color:var(--t-green);font-weight:700'
     if val < 0:
-        return 'color:#F85149;font-weight:700'
-    return 'color:#adbac7'
+        return 'color:var(--t-red);font-weight:700'
+    return 'color:var(--t-text);opacity:0.7'
 
 
 def style_grade(v) -> str:
-    """Style for grade column (A/B/C/D)."""
+    """Style for grade column (A/B/C/D) using CSS variables."""
     s = str(v).upper()
     if s.startswith('A'):
-        return 'color:#3FB950;font-weight:700'
+        return 'color:var(--t-green);font-weight:700'
     if s.startswith('B'):
-        return 'color:#adbac7'
+        return 'color:var(--t-text)'
     if s.startswith('C'):
-        return 'color:#DBAB09'
-    return 'color:#F85149'
+        return 'color:var(--t-yellow)'
+    return 'color:var(--t-red)'
 
 
 def fmt_price(x) -> str:
@@ -317,10 +317,10 @@ def toast(message: str, *, type: str = "info", duration: int = 3000) -> None:
         duration: Milliseconds before auto-dismiss
     """
     colors = {
-        "info": {"bg": "#539BF5", "icon": "ℹ️"},
-        "success": {"bg": "#3FB950", "icon": "✅"},
-        "warning": {"bg": "#DBAB09", "icon": "⚠️"},
-        "error": {"bg": "#F85149", "icon": "❌"},
+        "info": {"bg": "var(--t-blue)", "icon": "ℹ️"},
+        "success": {"bg": "var(--t-green)", "icon": "✅"},
+        "warning": {"bg": "var(--t-yellow)", "icon": "⚠️"},
+        "error": {"bg": "var(--t-red)", "icon": "❌"},
     }
     c = colors.get(type, colors["info"])
     st.markdown(
@@ -379,22 +379,89 @@ def loading_spinner(message: str = "Loading...", spinner_type: str = "dots") -> 
     """
     spinner_placeholder = st.empty()
     spinner_placeholder.markdown(f"""
-    <div style="display:flex;align-items:center;justify-content:center;padding:2rem;">
-        <div class="spinner-{spinner_type}" style="width:32px;height:32px;"></div>
-        <span style="margin-left:12px;color:var(--t-text);font-size:14px;">{message}</span>
+    <div class="t-loading-overlay" id="global-loading">
+        <div class="t-loading-spinner"></div>
+        <div class="t-loading-text">{message}</div>
     </div>
     <style>
-        .spinner-dots {{ width:32px;height:32px;border:3px solid var(--t-border);border-top-color:var(--t-blue);border-radius:50%;animation:spin 1s linear infinite; }}
-        .spinner-ring {{ width:32px;height:32px;border:3px solid transparent;border-top-color:var(--t-blue);border-radius:50%;animation:spin 1s linear infinite; }}
-        .spinner-pulse {{ width:32px;height:32px;background:var(--t-blue);border-radius:50%;animation:pulse 1.5s ease-in-out infinite; }}
+        .t-loading-overlay {{
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 10000;
+            background: rgba(11, 14, 20, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            color: var(--t-text);
+            font-family: var(--font-mono);
+        }}
+        .t-loading-spinner {{
+            width: 40px;
+            height: 40px;
+            border: 4px solid var(--t-border);
+            border-top-color: var(--t-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }}
         @keyframes spin {{ 0% {{ transform: rotate(0deg); }} 100% {{ transform: rotate(360deg); }} }}
-        @keyframes pulse {{ 0%, 100% {{ opacity: 1; }} 50% {{ opacity: 0.4; }} }}
     </style>
     """, unsafe_allow_html=True)
     try:
         yield
     finally:
         st.rerun()
+
+
+@contextmanager
+def inline_loading(message: str = "Loading...", key: str = "inline_loader") -> None:
+    """
+    Lightweight inline loading state for secondary dashboard elements.
+    Use for non-blocking loads (e.g., refreshing a single chart or table).
+
+    Usage:
+        with inline_loading("Refreshing chart..."):
+            chart = build_chart()
+    """
+    placeholder = st.empty()
+    placeholder.markdown(f"""
+    <div style="display:flex;align-items:center;justify-content:center;padding:1rem;gap:12px;">
+        <div style="width:20px;height:20px;border:2px solid var(--t-border);border-top-color:var(--t-blue);border-radius:50%;animation:spin 1s linear infinite;"></div>
+        <span style="color:var(--t-text);font-size:12px;font-family:var(--font-mono);">{message}</span>
+    </div>
+    <style>
+        @keyframes spin {{ 0% {{ transform: rotate(0deg); }} 100% {{ transform: rotate(360deg); }} }}
+    </style>
+    """, unsafe_allow_html=True, key=key)
+    try:
+        yield
+    finally:
+        placeholder.empty()
+
+
+# ============================================================
+# GLOBAL LOADING MANAGER
+# ============================================================
+
+def show_global_loading(message: str = "Processing…", key: str = "global_loader") -> None:
+    """Show a persistent global loading overlay. Dismiss with hide_global_loading()."""
+    st.markdown(f"""
+    <div id="{key}" class="t-loading-overlay">
+        <div class="t-loading-spinner"></div>
+        <div class="t-loading-text">{message}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+def hide_global_loading(key: str = "global_loader") -> None:
+    """Remove a global loading overlay."""
+    st.markdown(f"""
+    <script>
+        const el = document.getElementById('{key}');
+        if (el) {{ el.remove(); }}
+    </script>
+    """, unsafe_allow_html=True)
 
 
 def skeleton_table(rows: int = 5, cols: int = 6, col_widths: Optional[List[int]] = None) -> None:

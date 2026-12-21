@@ -53,3 +53,15 @@ data/simulation/price_cache/
 docs/site/data/
 data/cache/*
 streamlit-app/backups/*
+
+# Docker data (binary database files - do not commit)
+docker-data/
+docker-compose.override.yml
+
+# Generated backup files
+*.backup
+*.backup_*
+
+# Frontend dependencies
+react-fastapi-app/frontend/node_modules/
+react-fastapi-app/backend/venv/

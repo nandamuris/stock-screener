@@ -1162,7 +1162,34 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 </script>
 """
-st.markdown(get_current_theme_css() if THEME_PRESETS_AVAILABLE else get_css(T), unsafe_allow_html=True)
+# Load external CSS file (fallback to inline CSS if file missing)
+_css_path = Path(__file__).parent / "assets" / "style.css"
+if _css_path.exists():
+    with open(_css_path, "r") as _f:
+        _css_content = _f.read()
+    # Inject theme variables at the top
+    _theme_vars = "; ".join(
+        f"{k}: {v}" for k, v in {
+            "--t-bg": T["bg"],
+            "--t-card": T["card"],
+            "--t-header": T["header"],
+            "--t-border": T["border"],
+            "--t-text": T["text"],
+            "--t-bright": T["bright"],
+            "--t-green": T["green"],
+            "--t-red": T["red"],
+            "--t-blue": T["blue"],
+            "--t-yellow": T["yellow"],
+            "--t-purple": T["purple"],
+            "--t-cyan": T["cyan"],
+            "--font-sans": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+            "--font-mono": "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
+            "--t-grid": T["grid"],
+        }.items()
+    )
+    st.markdown(f"<style>:root{{{_theme_vars}}};{_css_content}</style>", unsafe_allow_html=True)
+else:
+    st.markdown(get_current_theme_css() if THEME_PRESETS_AVAILABLE else get_css(T), unsafe_allow_html=True)
 
 
 # ============================================================
@@ -2748,36 +2775,35 @@ with st.sidebar:
 
     st.markdown("---")
     st.markdown('<div style="font-size:0.78rem;font-weight:700;margin:0.1rem 0 0.05rem;">Navigation</div>', unsafe_allow_html=True)
-    # To add a page: add its label here AND add an `elif _page == "<label>":` block in PAGE CONTENT below.
+
+    # Hierarchical navigation with collapsible expanders
     _nav_groups = [
-        ("Main", ["🏠 Cockpit", "🌅 Pre-Market", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
-        ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "📈 Gap Scanner", "📅 Seasonality", "🔬 Advanced Screener"]),
-        ("Portfolio & Trading", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "🔔 Alerts", "📄 Paper Trading"]),
-        ("Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
-        ("Charts", ["📈 Chart Drawer", "🔗 Linked Charts"]),
-        ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
-        ("Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager"]),
-        ("Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
-        ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
-        ("Performance", ["📊 Strategy Attribution"]),
-        ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-        ("Execution", ["[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Market Pulse", "📊 Position Panel"]),
-        ("Research", ["🔭 Ticker 360°"]),
-        ("Options", ["🎯 Options Greeks Dashboard"]),
-        ("Multi-TF", ["📈 Multi-Timeframe Alignment"]),
-        ("Backtest", ["🔬 Walk-Forward Backtest"]),
-        ("Risk", ["🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
-        ("Data", ["🔄 Delta Scanner", "📊 DOM Panel", "[LIST] Time & Sales"]),
+        ("🏠 Main", ["🏠 Cockpit", "🌅 Pre-Market", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
+        ("📊 Scanners", ["📅 Catalysts & Earnings", "📈 Gap Scanner", "🔬 Advanced Screener", "🔄 Delta Scanner"]),
+        ("📅 Calendar", ["📅 Econ Calendar", "📅 Earnings Calendar", "📅 Seasonality"]),
+        ("💼 Portfolio", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "📄 Paper Trading"]),
+        ("🔔 Alerts & Execution", ["🔔 Alerts", "[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Market Pulse", "📊 Position Panel"]),
+        ("🔬 Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain", "🔭 Ticker 360°"]),
+        ("📈 Charts", ["📈 Chart Drawer", "🔗 Linked Charts", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
+        ("🏭 Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard"]),
+        ("⚠️ Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager", "🎯 Regime-Aware Risk Budget", "🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
+        ("🛡️ Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
+        ("📐 Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
+        ("📊 Performance", ["📊 Strategy Attribution"]),
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
-        st.session_state["active_page"] = "🌅 Pre-Market"
+        st.session_state["active_page"] = "🏠 Cockpit"
+
     for _gname, _pages in _nav_groups:
-        st.caption(f"**{_gname}**")
-        for _pg in _pages:
-            st.button(_pg, key=f"nav::{_pg}", use_container_width=True,
-                      type="primary" if st.session_state["active_page"] == _pg else "secondary",
-                      on_click=lambda p=_pg: st.session_state.__setitem__("active_page", p))
+        with st.expander(_gname, expanded=(len(_nav_groups) == 1)):
+            for _pg in _pages:
+                is_active = st.session_state["active_page"] == _pg
+                btn_type = "primary" if is_active else "secondary"
+                if st.button(_pg, key=f"nav::{_pg}", use_container_width=True, type=btn_type):
+                    st.session_state["active_page"] = _pg
+                    st.rerun()
+
     _page = st.session_state["active_page"]
     # Command palette (sidebar toggle; overlay renders in main area below)
     if PALETTE_AVAILABLE:
@@ -3225,9 +3251,9 @@ def get_current_phase_name(phase_num):
 # ============================================================
 # --- shared style helper (used by Watchlist, Compare, Short Interest) ---
 def style_sig(v):
-    if 'BUY' in str(v): return f'background:{T["green"]}2e;color:{T["green"]};font-weight:700'
-    if 'SELL' in str(v): return f'background:{T["red"]}2e;color:{T["red"]};font-weight:700'
-    return f'color:{T["yellow"]}'
+    if 'BUY' in str(v): return 'background:var(--t-green)2e;color:var(--t-green);font-weight:700'
+    if 'SELL' in str(v): return 'background:var(--t-red)2e;color:var(--t-red);font-weight:700'
+    return 'color:var(--t-yellow)'
 
 _page = st.session_state.get("active_page", "🏠 Cockpit")
 
