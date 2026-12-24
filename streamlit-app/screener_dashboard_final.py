@@ -445,6 +445,24 @@ except Exception as _e:
     DELTA_SCANNER_AVAILABLE = False
     _DELTA_SCANNER_ERR = str(_e)
 
+# Today Page — intraday decision console (gap-and-go / ORB / VWAP fade)
+_TODAY_PATH = Path(__file__).parent / "today_page.py"
+try:
+    if _TODAY_PATH.exists():
+        import importlib.util as _ilu
+        _spec_today = _ilu.spec_from_file_location("today_page", _TODAY_PATH)
+        _today_mod = _ilu.module_from_spec(_spec_today)
+        sys.modules["today_page"] = _today_mod
+        _spec_today.loader.exec_module(_today_mod)
+        render_today_page_tab = _today_mod.render_today_page_router
+        TODAY_AVAILABLE = True
+        _TODAY_ERR = ""
+    else:
+        raise FileNotFoundError(f"Today page not found at {_TODAY_PATH}")
+except Exception as _e:
+    TODAY_AVAILABLE = False
+    _TODAY_ERR = str(_e)
+
 # ============================================================
 # CONFIG + TERMINAL THEME
 # ============================================================
@@ -2780,7 +2798,7 @@ with st.sidebar:
 
     # Hierarchical navigation with collapsible expanders
     _nav_groups = [
-        ("🏠 Main", ["🏠 Cockpit", "🌅 Pre-Market", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
+        ("🏠 Main", ["🎯 Today", "🏠 Cockpit", "🌅 Pre-Market", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
         ("📊 Scanners", ["📅 Catalysts & Earnings", "📈 Gap Scanner", "🔬 Advanced Screener", "🔄 Delta Scanner"]),
         ("📅 Calendar", ["📅 Econ Calendar", "📅 Earnings Calendar", "📅 Seasonality"]),
         ("💼 Portfolio", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "📄 Paper Trading"]),
@@ -2901,8 +2919,11 @@ def fetch_ticker_tape():
 
 tape_data = fetch_ticker_tape()
 if tape_data:
+    tape_color_up = T.get("green", "#3FB950")
+    tape_color_down = T.get("red", "#F85149")
     tape_items = " | ".join(
-        f'<span style="color:{"#3FB950" if v["change"]>=0 else "#F85149"};font-weight:600;">{k} {v["last"]:,.2f} ({v["change"]:+.2f}%)</span>'
+        '<span style="color:' + (tape_color_up if v["change"] >= 0 else tape_color_down) + ';font-weight:600;">'
+        + k + " " + f'{v["last"]:,.2f} ({v["change"]:+.2f}%)' + '</span>'
         for k, v in tape_data.items()
     )
     st.markdown(f"""
@@ -3352,6 +3373,15 @@ document.addEventListener('keydown', function(e) {
 </script>
 """, unsafe_allow_html=True)
 
+# Toast notification for successful login
+if _user := st.session_state.get("auth_user"):
+    st.markdown(f"""
+    <div class="t-toast" style="background:var(--t-green);">
+        <span>✅</span>
+        <span>Welcome back, {_user}!</span>
+    </div>
+    """, unsafe_allow_html=True)
+
 # ============================================================
 # COCKPIT HOME PAGE — signals + risk + research at a glance
 # ============================================================
@@ -3490,7 +3520,7 @@ if _page == "🏠 Cockpit":
             },
             column_styles={
                 'grade': style_grade,
-                'verdict': lambda v: 'color:#3FB950;font-weight:700' if str(v).lower().startswith('trust') else 'color:#F85149;font-weight:700',
+                'verdict': lambda v: 'color:' + T['green'] + ';font-weight:700' if str(v).lower().startswith('trust') else 'color:' + T['red'] + ';font-weight:700',
             },
             column_widths={
                 'ticker': st.column_config.TextColumn("Ticker", width="small"),
@@ -3841,6 +3871,14 @@ if _page == "🏠 Cockpit":
 
 
 # ----- PRE-MARKET -----
+elif _page == "🎯 Today":
+    if TODAY_AVAILABLE:
+        render_today_page_tab(df, T)
+    else:
+        st.error("Today page module not available")
+        st.caption(f"Error: {_TODAY_ERR}. Ensure today_page.py is present in streamlit-app/.")
+
+
 elif _page == "🌅 Pre-Market":
     st.markdown('<div class="section-title">Pre-Market / After-Hours Scanner</div>', unsafe_allow_html=True)
 
@@ -5755,6 +5793,7 @@ elif _page == "[LIST] Order Panel":
 
         _green = T.get("green", "#3FB950")
         _red = T.get("red", "#F85149")
+        _blue = T.get("blue", "#539BF5")
         _yellow = T.get("yellow", "#DBAB09")
         _bg = T.get("bg", "#0B0E14")
         _card = T.get("card", "#151B26")
@@ -5901,14 +5940,14 @@ elif _page == "[LIST] Order Panel":
         <!DOCTYPE html><html><head><meta charset="UTF-8"></head>
         <body style="font-family:{_sans};font-size:13px;color:{_text};background:{_bg};margin:0;padding:8px 0;">
         <style>
-        .mp-section-title{{font-size:0.85rem;font-weight:600;color:{_bright};margin:0.75rem 0 0.4rem;border-left:3px solid #539BF5;padding-left:8px;}}
+        .mp-section-title{{font-size:0.85rem;font-weight:600;color:{_bright};margin:0.75rem 0 0.4rem;border-left:3px solid {_blue};padding-left:8px;}}
         .mp-caption{{font-size:0.72rem;color:{_text};opacity:0.6;margin-bottom:0.75rem;font-family:{_sans};}}
         .mp-term-table{{width:100%;border-collapse:collapse;font-size:11px;font-family:{_mono};background:{_bg};}}
         .mp-term-table th{{text-align:left;color:{_text};border-bottom:0.5px solid {_border};padding:5px 6px;font-weight:600;font-size:9px;text-transform:uppercase;letter-spacing:0.2px;background:{_card};cursor:pointer;}}
         .mp-term-table td{{padding:5px 6px;border-bottom:0.5px solid {_border}33;color:{_text};}}
         .mp-term-table tr:nth-child(even) td{{background:{_card};}}
         .mp-term-table tr:nth-child(odd) td{{background:{_bg};}}
-        .mp-term-table tr:hover td{{background:#539BF51a;}}
+        .mp-term-table tr:hover td{{background:{_blue}1a;}}
         .tk{{color:{_bright};font-weight:700;}}
         .sig-pill{{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:0.7rem;font-weight:700;font-family:{_mono};}}
         .sig-pill.buy{{background:{_green}18;color:{_green};border:0.5px solid {_green}55;}}
