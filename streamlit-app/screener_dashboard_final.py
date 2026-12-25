@@ -2087,9 +2087,9 @@ def fetch_sector_performance(period="1mo"):
 # ============================================================
 WATCHLIST_GROUPS = {
     "🔥 High RVOL": {"filter": "rvol", "threshold": 2.0},
-    "[CHART] Near 52w High": {"filter": "near_high", "threshold": 2.0},
-    "[DOWN] Near 52w Low": {"filter": "near_low", "threshold": 2.0},
-    "[MONEY] High Short Interest": {"filter": "short_pct", "threshold": 10.0},
+    "📈 Near 52w High": {"filter": "near_high", "threshold": 2.0},
+    "📉 Near 52w Low": {"filter": "near_low", "threshold": 2.0},
+    "💰 High Short Interest": {"filter": "short_pct", "threshold": 10.0},
     "🎯 High Analyst Target": {"filter": "upside", "threshold": 20.0},
     "📅 Earnings This Week": {"filter": "earnings_soon", "threshold": 7},
     "💪 Strong Institutional": {"filter": "inst_pct", "threshold": 80.0},
@@ -2729,38 +2729,6 @@ if 'live_mode' in st.session_state and st.session_state.live_mode:
             st.session_state['last_live_update'] = datetime.now()
             st.session_state['live_tickers_count'] = len(live_data)
 
-# ============================================================
-# Market-at-a-Glance (Situational Awareness)
-# ============================================================
-st.markdown("---")
-_glance_col1, _glance_col2, _glance_col3 = st.columns(3)
-with _glance_col1:
-    if 'price_vs_sma50_pct' in df.columns:
-        _above_sma50 = int((df['price_vs_sma50_pct'] > 0).sum())
-        _total = len(df)
-        _breadth_pct = (_above_sma50 / _total * 100) if _total else 0
-        st.metric("📊 Breadth (% > 50 SMA)", f"{_breadth_pct:.1f}%")
-    else:
-        st.metric("📊 Breadth", "N/A")
-with _glance_col2:
-    _spy_phase = None
-    _json_path = Path("data/daily_scans/latest.json")
-    if _json_path.exists():
-        try:
-            import json as _j
-            _spy_phase = _j.loads(_json_path.read_text()).get("market", {}).get("spy_phase")
-        except Exception:
-            pass
-    _phase_name = {1: "Base Building", 2: "Uptrend", 3: "Topping", 4: "Downtrend"}.get(_spy_phase, "Unknown")
-    _phase_color = {1: "🟡", 2: "🟢", 3: "🔴", 4: "🔴"}.get(_spy_phase, "⚪")
-    st.metric("📈 SPY Phase", f"{_phase_color} {_phase_name}")
-with _glance_col3:
-    _buys = int((df['signal'] == '[GREEN] BUY').sum()) if 'signal' in df.columns else 0
-    _sells = int((df['signal'] == '[RED] SELL').sum()) if 'signal' in df.columns else 0
-    st.metric("🔔 Active Signals", f"{_buys} BUY / {_sells} SELL")
-
-st.markdown("---")
-
 total = len(df)
 buys = int((df['signal']=='[GREEN] BUY').sum())
 sells = int((df['signal']=='[RED] SELL').sum())
@@ -2789,72 +2757,6 @@ if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date:
 # ============================================================
 with st.sidebar:
     st.markdown(f"### {T['icon']} Terminal")
-    # Auto-Refresh Toggle
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("### 🔄 Auto-Refresh")
-    auto_refresh = st.sidebar.checkbox("Auto-refresh every 60s", value=st.session_state.get("auto_refresh", False), key="auto_refresh_toggle")
-    if auto_refresh:
-        st.sidebar.caption("Data will refresh every 60 seconds.")
-        import time
-        if "last_refresh" not in st.session_state:
-            st.session_state["last_refresh"] = time.time()
-        if time.time() - st.session_state["last_refresh"] > 60:
-            st.session_state["last_refresh"] = time.time()
-            st.cache_data.clear()
-            st.rerun()
-
-    # Custom Watchlists
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("### 📋 Custom Watchlists")
-    watchlist_name = st.sidebar.text_input("New watchlist name", key="wl_name_input")
-    watchlist_tickers = st.sidebar.text_area("Tickers (comma-separated)", key="wl_tickers_input", height=60)
-    if st.sidebar.button("Save Watchlist", key="wl_save_btn"):
-        if watchlist_name and watchlist_tickers:
-            import json
-            wl_path = Path("data/watchlists.json")
-            wl_data = {}
-            if wl_path.exists():
-                try:
-                    wl_data = json.loads(wl_path.read_text())
-                except Exception:
-                    wl_data = {}
-            wl_data[watchlist_name.strip()] = [t.strip().upper() for t in watchlist_tickers.split(",") if t.strip()]
-            wl_path.parent.mkdir(parents=True, exist_ok=True)
-            wl_path.write_text(json.dumps(wl_data, indent=2))
-            st.sidebar.success(f"Saved '{watchlist_name}'")
-            st.session_state["watchlist_names"] = list(wl_data.keys())
-        else:
-            st.sidebar.warning("Enter name and tickers")
-
-    wl_path = Path("data/watchlists.json")
-    if wl_path.exists():
-        try:
-            wl_data = json.loads(wl_path.read_text())
-            if wl_data:
-                selected_wl = st.sidebar.selectbox("Load watchlist", ["—"] + list(wl_data.keys()), key="wl_select")
-                if selected_wl != "—":
-                    st.session_state["active_watchlist"] = wl_data[selected_wl]
-                    st.sidebar.caption(f"Loaded {len(wl_data[selected_wl])} tickers")
-        except Exception:
-            pass
-
-    # Compact Mobile Mode
-    st.sidebar.markdown("---")
-    compact_mode = st.sidebar.checkbox("📱 Compact Mobile Mode", value=st.session_state.get("compact_mode", False), key="compact_mode_toggle")
-    st.session_state["compact_mode"] = compact_mode
-    if compact_mode:
-        st.sidebar.caption("Sidebar hidden on mobile. Banner only.")
-
-    # NaN Guard helper (used throughout)
-    def _safe_mean(series):
-        """Compute mean ignoring NaN/inf values."""
-        import numpy as np
-        try:
-            clean = series.replace([np.inf, -np.inf], np.nan).dropna()
-            return clean.mean() if len(clean) > 0 else 0.0
-        except Exception:
-            return 0.0
-
     new_theme = st.radio("Theme", options=["dark","light"], format_func=lambda x: THEMES[x]['name'],
                          index=0 if st.session_state.theme=="dark" else 1, horizontal=True, key="theme_sel")
     if new_theme != st.session_state.theme:
@@ -2923,7 +2825,6 @@ with st.sidebar:
 
     # Hierarchical navigation with collapsible expanders
     _nav_groups = [
-<<<<<<< Updated upstream
         ("🏠 Main", ["🎯 Today", "🏠 Cockpit", "🌅 Pre-Market", "🛠️ Features", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
         ("📊 Scanners", ["📅 Catalysts & Earnings", "📈 Gap Scanner", "🔬 Advanced Screener", "🔄 Delta Scanner"]),
         ("📅 Calendar", ["📅 Econ Calendar", "📅 Earnings Calendar", "📅 Seasonality"]),
@@ -2936,27 +2837,6 @@ with st.sidebar:
         ("🛡️ Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
         ("📐 Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("📊 Performance", ["📊 Strategy Attribution"]),
-=======
-        ("Main", ["🏠 Cockpit", "🌅 Pre-Market", "📋 Watchlist", "🔍 Compare", "[CHART] Analytics"]),
-        ("Scanners & Calendar", ["📅 Catalysts & Earnings", "📅 Econ Calendar", "📅 Earnings Calendar", "[CHART] Gap Scanner", "📅 Seasonality", "🔬 Advanced Screener"]),
-        ("Portfolio & Trading", ["[PORTFOLIO] Portfolio", "📁 Watchlists", "📋 Trade Plan", "📋 Position Mgmt", "📓 Trade Journal", "[ALERT] Alerts", "📄 Paper Trading"]),
-        ("Research", ["📰 News", "[CHART] Analyst Estimates", "[DOWN] Short Interest", "[CHART] Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain"]),
-        ("Charts", ["[CHART] Chart Drawer"]),
-        ("Alerts", ["[ALERT] Alert Engine"]),
-        ("Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔗 Correlation", "🔗 Corr Heatmap", "[CHART] Multi-Timeframe Phase"]),
-        ("Risk & Models", ["[WARN] Risk Dashboard", "[CHART] SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "[CHART] Stock Detail", "🖼️ Layout Manager"]),
-        ("Risk Management", ["🔗 Correlation Limits", "[DOWN] Loss Limits & Circuit Breaker", "[CHART] TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "[CHART] TCA & Slippage Dashboard"]),
-        ("Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
-        ("Performance", ["[CHART] Strategy Attribution"]),
-        ("Regime & Risk", ["🎯 Regime-Aware Risk Budget"]),
-        ("Execution", ["[OK] Trusted Signals", "🚀 Execute", "📋 Order Panel", "[CHART] Position Panel"]),
-        ("Research", ["🔭 Ticker 360°"]),
-        ("Options", ["🎯 Options Greeks Dashboard"]),
-        ("Multi-TF", ["[CHART] Multi-Timeframe Alignment"]),
-        ("Backtest", ["🔬 Walk-Forward Backtest"]),
-        ("Risk", ["🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
-        ("Data", ["[REFRESH] Delta Scanner"]),
->>>>>>> Stashed changes
     ]
     _all_pages = [pg for _g, pgs in _nav_groups for pg in pgs]
     if "active_page" not in st.session_state or st.session_state["active_page"] not in _all_pages:
@@ -3271,7 +3151,7 @@ if 'sector' in df.columns:
         paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
         xaxis_title="Avg % vs SMA50 (Sector Breadth)", yaxis_title="", font=dict(color=T['text'], size=10)
     )
-    with st.expander("[CHART] **Sector Rotation & Breadth Leaderboard**", expanded=False):
+    with st.expander("📊 **Sector Rotation & Breadth Leaderboard**", expanded=False):
         st.plotly_chart(fig_sec, use_container_width=True, key="sector_breadth")
 
 
@@ -3480,11 +3360,11 @@ const KEY_MAP = {
     '2': '🌅 Pre-Market',
     '3': '[LIST] Watchlist',
     '4': '🔍 Compare',
-    '5': '[CHART] Analytics',
-    '6': '[PORTFOLIO] Portfolio',
+    '5': '📊 Analytics',
+    '6': '💼 Portfolio',
     '7': '📅 Catalysts & Earnings',
     '8': '📰 News',
-    '9': '[CHART] Gap Scanner',
+    '9': '📈 Gap Scanner',
 };
 
 document.addEventListener('keydown', function(e) {
@@ -3689,7 +3569,7 @@ if _page == "🏠 Cockpit":
         for _, r in sig_df.iterrows():
             tk = r.get("ticker", "")
             if st.button(f"open {tk} ↗", key=f"cockpit_open_{tk}", use_container_width=True):
-                st.session_state["active_page"] = "[CHART] Stock Detail"
+                st.session_state["active_page"] = "📈 Stock Detail"
                 st.session_state["stock_detail_tk"] = tk
                 show_toast(f"Opening {tk} detail", type="success")
                 st.rerun()
@@ -3752,7 +3632,7 @@ if _page == "🏠 Cockpit":
                 },
             )
         else:
-            empty_state("No significant gaps", icon="[CHART]")
+            empty_state("No significant gaps", icon="📊")
     except Exception:
         empty_state("Gap scan unavailable", icon="[WARN]")
     st.markdown('</div>', unsafe_allow_html=True)
@@ -3794,7 +3674,7 @@ if _page == "🏠 Cockpit":
     q = st.text_input("ticker", placeholder="e.g. nvda", key="cockpit_q", label_visibility="collapsed")
     if st.button("go", key="cockpit_go", type="primary", use_container_width=True):
         if q:
-            st.session_state["active_page"] = "[CHART] Stock Detail"
+            st.session_state["active_page"] = "📈 Stock Detail"
             st.session_state["stock_detail_tk"] = q.upper()
             show_toast(f"Opening {q.upper()} detail", type="success")
             st.rerun()
@@ -4322,7 +4202,7 @@ elif _page == "🔍 Compare":
         st.dataframe(cdf.style.map(style_sig, subset=['signal']).format(cfmt, na_rep="—"), use_container_width=True, hide_index=True)
 
 # ----- ANALYTICS -----
-elif _page == "[CHART] Analytics":
+elif _page == "📊 Analytics":
     al, ar = st.columns(2)
     with al:
         st.markdown('<div class="section-title">Phase Distribution</div>', unsafe_allow_html=True)
@@ -4345,7 +4225,7 @@ elif _page == "[CHART] Analytics":
         st.plotly_chart(fig, use_container_width=True, key="score_dist")
 
 # ----- PORTFOLIO -----
-elif _page == "[PORTFOLIO] Portfolio":
+elif _page == "💼 Portfolio":
     st.markdown('<div class="section-title">Portfolio Builder & Position Sizing</div>', unsafe_allow_html=True)
 
     # Portfolio inputs
@@ -4498,7 +4378,7 @@ elif _page == "📰 News":
         st.info("No news available for selected tickers/timeframe.")
 
 # ----- GAP SCANNER (tab_gap) -----
-elif _page == "[CHART] Gap Scanner":
+elif _page == "📈 Gap Scanner":
     st.markdown('<div class="section-title">Gap Scanner — Pre-Market / Open Gaps</div>', unsafe_allow_html=True)
     st.caption("Identify stocks gapping up/down at open with volume confirmation.")
 
@@ -4784,7 +4664,7 @@ elif _page == "📓 Trade Journal":
         st.info("No trades recorded yet. Add your first trade above!")
 
 # ----- ANALYST ESTIMATES (tab_analyst) -----
-elif _page == "[CHART] Analyst Estimates":
+elif _page == "📊 Analyst Estimates":
     st.markdown('<div class="section-title">Analyst Estimates & Price Targets</div>', unsafe_allow_html=True)
     st.caption("Consensus estimates, price targets, recommendation trends, and earnings revisions.")
 
@@ -4966,7 +4846,7 @@ elif _page == "[CHART] Analyst Estimates":
         st.info("Select tickers to view analyst estimates.")
 
 # ----- SHORT INTEREST (tab_short) -----
-elif _page == "[DOWN] Short Interest":
+elif _page == "📉 Short Interest":
     st.markdown('<div class="section-title">Short Interest Analysis</div>', unsafe_allow_html=True)
     st.caption("Short interest %, days to cover, short volume trends, and squeeze candidates.")
 
@@ -5234,7 +5114,7 @@ elif _page == "🏭 Sector View":
     st.caption("Sector ETFs vs SPY. Green = outperforming, Red = underperforming. Use for regime awareness.")
 
     # Tabs for different ETF categories
-    sec_tab1, sec_tab2, sec_tab3, sec_tab4, sec_tab5 = st.tabs(["[CHART] Sector ETFs", "🛡️ TIP ETFs", "🌍 Macro/Asset Class", "[MONEY] Dividend ETFs", "🔗 Correlations"])
+    sec_tab1, sec_tab2, sec_tab3, sec_tab4, sec_tab5 = st.tabs(["📊 Sector ETFs", "🛡️ TIP ETFs", "🌍 Macro/Asset Class", "💰 Dividend ETFs", "🔗 Correlations"])
 
     with sec_tab1:
         sec1, sec2 = st.columns([1, 3])
@@ -5518,7 +5398,7 @@ elif _page == "🏭 Sector View":
             st.info("No macro ETF data available.")
 
     with sec_tab4:
-        st.markdown("### [MONEY] Dividend & Income ETFs")
+        st.markdown("### 💰 Dividend & Income ETFs")
         st.caption("High-yield and dividend growth ETFs. Includes covered call strategies (JEPI, JEPQ, SPYI).")
 
         div_period = st.selectbox("Period", ["1mo", "3mo", "6mo", "1y"], index=1, key="div_per")
@@ -5700,7 +5580,7 @@ elif _page == "🏭 Sector View":
             # Top/Bottom correlated pairs with SPY
             if 'S&P 500' in corr_matrix.columns:
                 spy_corr = corr_matrix['S&P 500'].drop('S&P 500').sort_values()
-                st.markdown("#### [CHART] Correlation with S&P 500 (SPY)")
+                st.markdown("#### 📈 Correlation with S&P 500 (SPY)")
 
                 c1, c2 = st.columns(2)
                 with c1:
@@ -5854,7 +5734,7 @@ elif _page == "[WARN] Risk Dashboard":
 
 
 # ----- RISK MANAGEMENT (sidebar group) -----
-elif _page in ["🔗 Correlation Limits", "[DOWN] Loss Limits & Circuit Breaker", "[CHART] TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "[CHART] TCA & Slippage Dashboard"]:
+elif _page in ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]:
     if RISK_MGMT_AVAILABLE:
         render_risk_management_tab(_page, df, T)
     else:
@@ -5872,7 +5752,7 @@ elif _page == "📐 Position Sizer (Kelly/ATR/Vol)":
 
 
 # ----- STRATEGY ATTRIBUTION -----
-elif _page == "[CHART] Strategy Attribution":
+elif _page == "📊 Strategy Attribution":
     if STRAT_ATTR_AVAILABLE:
         render_strategy_attribution_tab(df, T)
     else:
@@ -6340,9 +6220,9 @@ elif _page == "🔍 Walk-Forward":
 
 
 # ----- POSITION PANEL -----
-elif _page == "[CHART] Position Panel":
+elif _page == "📊 Position Panel":
     if POSITION_PANEL_AVAILABLE:
-        st.markdown('<div class="section-title">[CHART] Position Panel</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">📊 Position Panel</div>', unsafe_allow_html=True)
         st.caption("Live positions with P&L, trailing stop editor, trim/add/close actions.")
         render_position_panel(key_prefix="position_panel_main")
     else:
@@ -6350,9 +6230,9 @@ elif _page == "[CHART] Position Panel":
 
 
 # ----- CHART DRAWER -----
-elif _page == "[CHART] Chart Drawer":
+elif _page == "📈 Chart Drawer":
     if CHART_DRAWER_AVAILABLE:
-        st.markdown('<div class="section-title">[CHART] Chart Drawer</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">📈 Chart Drawer</div>', unsafe_allow_html=True)
         st.caption("Professional charting with VWAP, EMAs, Volume Profile, drawing tools.")
         ticker = st.session_state.get("stock_detail_tk", "AAPL")
         c1, c2 = st.columns([3, 1])
@@ -6369,9 +6249,9 @@ elif _page == "[CHART] Chart Drawer":
 
 
 # ----- ALERT ENGINE -----
-elif _page == "[ALERT] Alert Engine":
+elif _page == "🔔 Alert Engine":
     if ALERT_ENGINE_AVAILABLE:
-        st.markdown('<div class="section-title">[ALERT] Alert Engine</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">🔔 Alert Engine</div>', unsafe_allow_html=True)
         st.caption("Price/MA cross/volume/RSI alerts with toast/email/push notifications.")
         render_alert_panel(key_prefix="alert_engine_main")
         show_triggered_toasts()
@@ -6389,7 +6269,7 @@ elif _page == "🎯 Options Greeks Dashboard":
 
 
 # ----- MULTI-TIMEFRAME ALIGNMENT -----
-elif _page == "[CHART] Multi-Timeframe Alignment":
+elif _page == "📈 Multi-Timeframe Alignment":
     if MTF_ALIGN_AVAILABLE:
         render_multi_timeframe_alignment_tab(df, T)
     else:
@@ -6717,7 +6597,7 @@ elif _page == "🏛️ Insider/Congress":
 # ============================================================
 # ANALYST RATING CHANGES
 # ============================================================
-elif _page == "[CHART] Rating Changes":
+elif _page == "📊 Rating Changes":
     st.markdown('<div class="section-title">Analyst Rating Changes — Upgrades / Downgrades</div>', unsafe_allow_html=True)
     st.caption("Track rating changes, price target revisions, and initiation of coverage.")
 
@@ -6975,7 +6855,7 @@ elif _page == "🔗 Corr Heatmap":
 # ============================================================
 # SUPERTREND WEEKLY BUY SIGNALS
 # ============================================================
-elif _page == "[CHART] SuperTrend Weekly":
+elif _page == "📈 SuperTrend Weekly":
     st.markdown('<div class="section-title">SuperTrend Weekly Buy Signals — Top 500 Stocks</div>', unsafe_allow_html=True)
     st.caption("Scans weekly candles for SuperTrend buy signals (price crosses above SuperTrend line).")
 
@@ -7107,14 +6987,14 @@ elif _page == "[CHART] SuperTrend Weekly":
         # Filter controls
         f1, f2, f3 = st.columns(3)
         with f1:
-            signal_filter = st.selectbox("Filter", ["All", "[ALERT] Fresh Buy Signal", "[GREEN] In Uptrend", "[RED] In Downtrend"], key="st_filter")
+            signal_filter = st.selectbox("Filter", ["All", "🔔 Fresh Buy Signal", "[GREEN] In Uptrend", "[RED] In Downtrend"], key="st_filter")
         with f2:
             min_dist = st.slider("Min Distance from ST %", -50.0, 50.0, -10.0, key="st_dist")
         with f3:
             sort_by = st.selectbox("Sort By", ["Buy Signal", "Distance %", "Ticker"], key="st_sort")
 
         # Apply filters
-        if signal_filter == "[ALERT] Fresh Buy Signal":
+        if signal_filter == "🔔 Fresh Buy Signal":
             st_df = st_df[st_df['buy_signal'] == True]
         elif signal_filter == "[GREEN] In Uptrend":
             st_df = st_df[st_df['in_uptrend'] == True]
@@ -7132,7 +7012,7 @@ elif _page == "[CHART] SuperTrend Weekly":
         s1, s2, s3, s4 = st.columns(4)
         with s1:
             fresh_buys = len(st_df[st_df['buy_signal'] == True])
-            st.metric("[ALERT] Fresh Buy Signals", fresh_buys)
+            st.metric("🔔 Fresh Buy Signals", fresh_buys)
         with s2:
             in_trend = len(st_df[st_df['in_uptrend'] == True])
             st.metric("[GREEN] In Uptrend", in_trend)
@@ -7153,7 +7033,7 @@ elif _page == "[CHART] SuperTrend Weekly":
             'trail_stop': fmt_price,
             'atr': lambda x: f"{x:.2f}",
             'dist_pct': lambda x: f"{x:+.1f}%",
-            'buy_signal': lambda x: "[ALERT] BUY" if x else "—",
+            'buy_signal': lambda x: "🔔 BUY" if x else "—",
             'in_uptrend': lambda x: "[OK]" if x else "[ERROR]",
         }
 
@@ -7163,7 +7043,7 @@ elif _page == "[CHART] SuperTrend Weekly":
             return ''
 
         def style_signal(v):
-            if v == "[ALERT] BUY": return f'background:{T["green"]}3e;color:{T["green"]};font-weight:700'
+            if v == "🔔 BUY": return f'background:{T["green"]}3e;color:{T["green"]};font-weight:700'
             return ''
 
         st.dataframe(
@@ -7555,9 +7435,9 @@ elif _page == "[LIST] Position Mgmt":
     st.caption("[OK] Check all boxes before entering position. Review weekly.")
 
 
-elif _page == "[CHART] Stock Detail":
+elif _page == "📈 Stock Detail":
     st.markdown("---")
-    st.subheader("[CHART] Stock Detail View")
+    st.subheader("📈 Stock Detail View")
 
     # Get ticker selection
     ticker = st.selectbox("Select stock ticker", df['ticker'].unique(), key="stock_detail_tk")
@@ -7586,12 +7466,8 @@ elif _page == "[CHART] Stock Detail":
                     st.metric("RS Slope", stock_data['rs_slope'])
 
                 # Price chart section
-<<<<<<< Updated upstream
                 render_timeframe_buttons("1D")
                 st.markdown("### 📊 Price Chart (6-Month)")
-=======
-                st.markdown("### [CHART] Price Chart (6-Month)")
->>>>>>> Stashed changes
                 if price_chart is not None and not price_chart.empty:
                     import plotly.graph_objects as go
                     fig = go.Figure()
@@ -7640,7 +7516,7 @@ elif _page == "[CHART] Stock Detail":
                         st.plotly_chart(fig_vol, use_container_width=True, key="stock_detail_vol")
 
                 # Fundamentals section
-                st.markdown("### [CHART] Fundamentals")
+                st.markdown("### 📊 Fundamentals")
                 f1, f2 = st.columns(2)
                 with f1:
                     st.metric("Revenue QoQ", stock_data['revenue_qoq'])
@@ -7670,7 +7546,7 @@ elif _page == "[CHART] Stock Detail":
                     st.metric("RS Slope", stock_data['rs_slope'])
 
                 # Analyst estimates
-                st.markdown("### [CHART] Analyst Estimates")
+                st.markdown("### 📈 Analyst Estimates")
                 e1, e2 = st.columns(2)
                 with e1:
                     st.metric("Target Mean", stock_data['target_mean'])
@@ -7703,7 +7579,7 @@ elif _page == "[CHART] Stock Detail":
         st.info("Select a ticker to view detailed analysis.")
 
 # ----- MULTI-TIMEFRAME PHASE -----
-elif _page == "[CHART] Multi-Timeframe Phase":
+elif _page == "📊 Multi-Timeframe Phase":
     render_multiframe_phase_tab(T, df, df['ticker'].tolist()[:100])
 
 # ----- SECTOR RELATIVE STRENGTH -----
@@ -7731,7 +7607,7 @@ elif _page == "🔗 Options Chain":
     else:
         st.warning(f"Options module unavailable: {_OPTIONS_ERR}. Ensure options_chain.py is present and scipy is installed.")
 
-elif _page == "[ALERT] Alerts":
+elif _page == "🔔 Alerts":
     st.markdown('<div class="section-title">Alert System — Price, RSI, Volume & MA-Cross Rules</div>', unsafe_allow_html=True)
     st.caption("Create rules, check live prices, and review triggered alerts. Rules persist in session storage.")
     if ALERTS_AVAILABLE:
@@ -7863,7 +7739,7 @@ elif _page == "📄 Paper Trading":
     # Closed trades performance
     closed_trades = tracker.get_closed_trades()
     if closed_trades:
-        st.markdown("### [CHART] Closed Trades Performance")
+        st.markdown("### 📊 Closed Trades Performance")
         report = tracker.get_performance_report()
 
         col1, col2, col3, col4 = st.columns(4)
