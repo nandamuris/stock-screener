@@ -1717,3 +1717,57 @@ def render_today_page_router(main_df: Optional[pd.DataFrame] = None, T: Optional
     if T:
         st.session_state["T"] = T
     render_today_page()
+def render_features_tab(T: Dict) -> None:
+    """Render the Features hub page."""
+    import streamlit as st
+
+    st.markdown("### 🛠️ Features Dashboard")
+    st.markdown("Select a feature panel from the tabs below:")
+
+    # Import all feature modules
+    from features.alerts import render_alerts_panel
+    from features.execution import render_execution_panel
+    from features.sector_heatmap import render_sector_heatmap
+    from features.market_internals import render_market_internals
+    from features.vwap_chart import render_vwap_chart
+    from features.walkforward_backtest import render_walkforward_backtest
+    from features.setup_performance import render_setup_performance
+    from features.webhook_alerts import render_webhook_alerts
+    from features.options_flow import render_options_flow
+    from features.short_locate import render_short_locate
+
+    tab_labels = [
+        "🔔 Alerts",
+        "💰 Execution",
+        "📊 Sector Heatmap",
+        "📊 Market Internals",
+        "📈 VWAP Chart",
+        "📈 Walk-Forward Backtest",
+        "📊 Setup Performance",
+        "📡 Webhook Alerts",
+        "📈 Options Flow",
+        "📉 Short Locate",
+    ]
+
+    tabs = st.tabs(tab_labels)
+
+    with tabs[0]:
+        render_alerts_panel(T)
+    with tabs[1]:
+        render_execution_panel(T)
+    with tabs[2]:
+        render_sector_heatmap(T)
+    with tabs[3]:
+        render_market_internals(T)
+    with tabs[4]:
+        render_vwap_chart(T)
+    with tabs[5]:
+        render_walkforward_backtest(T)
+    with tabs[6]:
+        render_setup_performance(T)
+    with tabs[7]:
+        render_webhook_alerts(T)
+    with tabs[8]:
+        render_options_flow(T)
+    with tabs[9]:
+        render_short_locate(T)

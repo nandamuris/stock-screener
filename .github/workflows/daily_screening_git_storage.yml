@@ -2,7 +2,10 @@ name: Daily Stock Screening (Git-Based Storage)
 
 on:
   schedule:
-    # Run at 7am EST (12:00 UTC) on weekdays
+    # Run at 7am EST (12:00 UTC) on weekdays.
+    # NOTE: The market is now 24 hours, so 7am EST is well within trading hours
+    # even on weekdays. Kept weekdays-only per request; to run daily (incl.
+    # weekends/holidays), change cron to '0 12 * * *'.
     - cron: '0 12 * * 1-5'
 
   # Allow manual triggering

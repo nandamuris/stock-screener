@@ -20,6 +20,7 @@ from auth import render_auth, check_authentication, auth_entry_point
 logger = logging.getLogger(__name__)
 
 # Import new screening engine modules
+from features import render_features_tab
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent / "shared" / "src"))
 sys.path.insert(0, str(Path(__file__).parent))  # Add streamlit-app directory for local modules
@@ -2215,29 +2216,37 @@ def load_universe():
                 'breakout','risk_amount','reward_amount','top_reason','name','sector','short_pct','target_mean','earnings_date']:
         if col not in df.columns: df[col] = None
 
-    # Try latest.json first, but fall back to previous scans if no signals
+    # Pick the newest scan that actually has signals. A run can legitimately
+    # emit an empty stub (regime gate suppressed buys and no sells qualified),
+    # so we prefer the most recent non-empty scan over a bare latest.json pointer.
     json_data = None
+    d = None
+    scan_dir = Path('data/daily_scans')
+    _candidates = []
     if json_path.exists():
-        with open(json_path) as f: d = json.load(f)
-        buys = d.get('buys', []); sells = d.get('sells', [])
-        if len(buys) == 0 and len(sells) == 0:
-            # Fall back to previous scan with signals
-            scan_dir = Path('data/daily_scans')
-            scan_files = sorted(scan_dir.glob('scan_*.json'), reverse=True)
-            for scan_file in scan_files:
-                try:
-                    with open(scan_file) as f: d = json.load(f)
-                    buys = d.get('buys', []); sells = d.get('sells', [])
-                    if len(buys) > 0 or len(sells) > 0:
-                        logger.info(f"Falling back to {scan_file.name} for signals ({len(buys)} buys, {len(sells)} sells)")
-                        break
-                except:
-                    continue
+        try:
+            with open(json_path) as f:
+                _d = json.load(f)
+            _candidates.append((_d.get('scan_date'), _d, json_path))
+        except Exception:
+            pass
+    for scan_file in sorted(scan_dir.glob('scan_*.json'), reverse=True):
+        try:
+            with open(scan_file) as f:
+                _d = json.load(f)
+            _candidates.append((_d.get('scan_date'), _d, scan_file))
+        except Exception:
+            continue
 
-    if json_path.exists():
-        with open(json_path) as f: d = json.load(f)
-        mtimes['json'] = datetime.fromtimestamp(json_path.stat().st_mtime)
+    # Prefer the newest scan with at least one signal; else the newest overall.
+    _nonempty = [c for c in _candidates if (c[1].get('buys') or c[1].get('sells'))]
+    _chosen = (_nonempty or _candidates or [None])[0]
+    if _chosen is not None:
+        d = _chosen[1]
+        mtimes['json'] = datetime.fromtimestamp(_chosen[2].stat().st_mtime)
+        logger.info(f"Using {_chosen[2].name} for signals ({len(d.get('buys',[]))} buys, {len(d.get('sells',[]))} sells)")
 
+    if d is not None:
         buys = d.get('buys', []); sells = d.get('sells', [])
         df.loc[df['ticker'].isin([b['ticker'] for b in buys]), 'signal'] = '[GREEN] BUY'
         df.loc[df['ticker'].isin([s['ticker'] for s in sells]), 'signal'] = '[RED] SELL'
@@ -2725,6 +2734,24 @@ buys = int((df['signal']=='[GREEN] BUY').sum())
 sells = int((df['signal']=='[RED] SELL').sum())
 holds = total - buys - sells
 
+# Data freshness guard: the universe CSV and the signal JSON can come from
+# different scan dates. Warn instead of silently mixing mismatched data.
+try:
+    _json_path = Path("data/daily_scans/latest.json")
+    _json_scan_date = None
+    if _json_path.exists():
+        with open(_json_path) as _f:
+            _json_scan_date = json.load(_f).get("scan_date")
+except Exception:
+    _json_scan_date = None
+_csv_scan_date = mtimes['csv'].strftime('%Y-%m-%d') if mtimes.get('csv') else None
+if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date:
+    st.sidebar.warning(
+        f"⚠️ Stale signals: signals are from **{_json_scan_date}** but the universe "
+        f"CSV is from **{_csv_scan_date}**. BUY/SELL counts reflect the older scan. "
+        f"Re-run the scanner to refresh."
+    )
+
 # ============================================================
 # SIDEBAR
 # ============================================================
@@ -2798,7 +2825,7 @@ with st.sidebar:
 
     # Hierarchical navigation with collapsible expanders
     _nav_groups = [
-        ("🏠 Main", ["🎯 Today", "🏠 Cockpit", "🌅 Pre-Market", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
+        ("🏠 Main", ["🎯 Today", "🏠 Cockpit", "🌅 Pre-Market", "🛠️ Features", "[LIST] Watchlist", "🔍 Compare", "📊 Analytics"]),
         ("📊 Scanners", ["📅 Catalysts & Earnings", "📈 Gap Scanner", "🔬 Advanced Screener", "🔄 Delta Scanner"]),
         ("📅 Calendar", ["📅 Econ Calendar", "📅 Earnings Calendar", "📅 Seasonality"]),
         ("💼 Portfolio", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "📄 Paper Trading"]),
@@ -3890,8 +3917,7 @@ elif _page == "🌅 Pre-Market":
         min_gap = st.slider("Min Gap %", -10.0, 10.0, -5.0, 0.5, key="pm_gap")
     with c3:
         min_rvol = st.slider("Min RVOL", 0.0, 5.0, 0.5, 0.1, key="pm_rvol")
-
-    # Fetch data for watchlist tickers (top 50 by volume)
+# Fetch data for watchlist tickers (top 50 by volume)
     watchlist_tickers = df.nlargest(50, 'current_price')['ticker'].tolist() if 'current_price' in df.columns else df['ticker'].head(50).tolist()
     pm_data = fetch_premarket_data(watchlist_tickers)
 
@@ -3958,6 +3984,10 @@ elif _page == "🌅 Pre-Market":
                 <div style="font-size:0.55rem;color:var(--t-text);opacity:0.8;">{ev['detail']}</div>
                 <div style="font-size:0.5rem;color:{badge_color};margin-top:2px;">{ev['impact']} IMPACT</div>
             </div>""", unsafe_allow_html=True)
+
+elif _page == "🛠️ Features":
+    from features import render_features_tab
+    render_features_tab(T)
 
 # ----- WATCHLIST (Main Dashboard) -----
 elif _page == "[LIST] Watchlist":
@@ -7775,6 +7805,7 @@ st.markdown("---")
 st.divider()
 _nav_map = [
     ("🔍 Scan",  "🌅 Pre-Market"),
+    ("🛠️ Feat",  "🛠️ Features"),
     ("👁️ Watch", "📁 Watchlists"),
     ("💼 Pos",   "💼 Portfolio"),
     ("🔔 Alerts", "🔔 Alerts"),

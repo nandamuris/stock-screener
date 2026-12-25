@@ -28,7 +28,25 @@ def write_scan_json(parsed: dict, output_dir: PathLike = DEFAULT_DIR) -> Path:
         raise ValueError("parsed report has no scan_date")
     path = out / f"scan_{date}.json"
     path.write_text(json.dumps(data, indent=2))
-    (out / "latest.json").write_text(json.dumps(data, indent=2))
+
+    # Keep latest.json pointing at the most recent scan that actually has
+    # signals. A run can legitimately produce an empty stub (regime gate
+    # suppressed buys and no sells qualified) — writing that as latest.json
+    # would make the dashboard show stale/no signals. Only overwrite the
+    # pointer when this scan has data, or when no non-empty scan exists yet.
+    has_signals = bool(data.get("buys") or data.get("sells"))
+    latest = out / "latest.json"
+    if latest.exists():
+        try:
+            prev = json.loads(latest.read_text())
+            prev_has = bool(prev.get("buys") or prev.get("sells"))
+        except Exception:
+            prev_has = False
+    else:
+        prev_has = False
+
+    if has_signals or not prev_has:
+        latest.write_text(json.dumps(data, indent=2))
     return path
 
 
