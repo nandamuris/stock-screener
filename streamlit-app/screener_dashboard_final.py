@@ -2729,6 +2729,38 @@ if 'live_mode' in st.session_state and st.session_state.live_mode:
             st.session_state['last_live_update'] = datetime.now()
             st.session_state['live_tickers_count'] = len(live_data)
 
+# ============================================================
+# Market-at-a-Glance (Situational Awareness)
+# ============================================================
+st.markdown("---")
+_glance_col1, _glance_col2, _glance_col3 = st.columns(3)
+with _glance_col1:
+    if 'price_vs_sma50_pct' in df.columns:
+        _above_sma50 = int((df['price_vs_sma50_pct'] > 0).sum())
+        _total = len(df)
+        _breadth_pct = (_above_sma50 / _total * 100) if _total else 0
+        st.metric("📊 Breadth (% > 50 SMA)", f"{_breadth_pct:.1f}%")
+    else:
+        st.metric("📊 Breadth", "N/A")
+with _glance_col2:
+    _spy_phase = None
+    _json_path = Path("data/daily_scans/latest.json")
+    if _json_path.exists():
+        try:
+            import json as _j
+            _spy_phase = _j.loads(_json_path.read_text()).get("market", {}).get("spy_phase")
+        except Exception:
+            pass
+    _phase_name = {1: "Base Building", 2: "Uptrend", 3: "Topping", 4: "Downtrend"}.get(_spy_phase, "Unknown")
+    _phase_color = {1: "🟡", 2: "🟢", 3: "🔴", 4: "🔴"}.get(_spy_phase, "⚪")
+    st.metric("📈 SPY Phase", f"{_phase_color} {_phase_name}")
+with _glance_col3:
+    _buys = int((df['signal'] == '[GREEN] BUY').sum()) if 'signal' in df.columns else 0
+    _sells = int((df['signal'] == '[RED] SELL').sum()) if 'signal' in df.columns else 0
+    st.metric("🔔 Active Signals", f"{_buys} BUY / {_sells} SELL")
+
+st.markdown("---")
+
 total = len(df)
 buys = int((df['signal']=='[GREEN] BUY').sum())
 sells = int((df['signal']=='[RED] SELL').sum())
@@ -2757,6 +2789,72 @@ if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date:
 # ============================================================
 with st.sidebar:
     st.markdown(f"### {T['icon']} Terminal")
+    # Auto-Refresh Toggle
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("### 🔄 Auto-Refresh")
+    auto_refresh = st.sidebar.checkbox("Auto-refresh every 60s", value=st.session_state.get("auto_refresh", False), key="auto_refresh_toggle")
+    if auto_refresh:
+        st.sidebar.caption("Data will refresh every 60 seconds.")
+        import time
+        if "last_refresh" not in st.session_state:
+            st.session_state["last_refresh"] = time.time()
+        if time.time() - st.session_state["last_refresh"] > 60:
+            st.session_state["last_refresh"] = time.time()
+            st.cache_data.clear()
+            st.rerun()
+
+    # Custom Watchlists
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("### 📋 Custom Watchlists")
+    watchlist_name = st.sidebar.text_input("New watchlist name", key="wl_name_input")
+    watchlist_tickers = st.sidebar.text_area("Tickers (comma-separated)", key="wl_tickers_input", height=60)
+    if st.sidebar.button("Save Watchlist", key="wl_save_btn"):
+        if watchlist_name and watchlist_tickers:
+            import json
+            wl_path = Path("data/watchlists.json")
+            wl_data = {}
+            if wl_path.exists():
+                try:
+                    wl_data = json.loads(wl_path.read_text())
+                except Exception:
+                    wl_data = {}
+            wl_data[watchlist_name.strip()] = [t.strip().upper() for t in watchlist_tickers.split(",") if t.strip()]
+            wl_path.parent.mkdir(parents=True, exist_ok=True)
+            wl_path.write_text(json.dumps(wl_data, indent=2))
+            st.sidebar.success(f"Saved '{watchlist_name}'")
+            st.session_state["watchlist_names"] = list(wl_data.keys())
+        else:
+            st.sidebar.warning("Enter name and tickers")
+
+    wl_path = Path("data/watchlists.json")
+    if wl_path.exists():
+        try:
+            wl_data = json.loads(wl_path.read_text())
+            if wl_data:
+                selected_wl = st.sidebar.selectbox("Load watchlist", ["—"] + list(wl_data.keys()), key="wl_select")
+                if selected_wl != "—":
+                    st.session_state["active_watchlist"] = wl_data[selected_wl]
+                    st.sidebar.caption(f"Loaded {len(wl_data[selected_wl])} tickers")
+        except Exception:
+            pass
+
+    # Compact Mobile Mode
+    st.sidebar.markdown("---")
+    compact_mode = st.sidebar.checkbox("📱 Compact Mobile Mode", value=st.session_state.get("compact_mode", False), key="compact_mode_toggle")
+    st.session_state["compact_mode"] = compact_mode
+    if compact_mode:
+        st.sidebar.caption("Sidebar hidden on mobile. Banner only.")
+
+    # NaN Guard helper (used throughout)
+    def _safe_mean(series):
+        """Compute mean ignoring NaN/inf values."""
+        import numpy as np
+        try:
+            clean = series.replace([np.inf, -np.inf], np.nan).dropna()
+            return clean.mean() if len(clean) > 0 else 0.0
+        except Exception:
+            return 0.0
+
     new_theme = st.radio("Theme", options=["dark","light"], format_func=lambda x: THEMES[x]['name'],
                          index=0 if st.session_state.theme=="dark" else 1, horizontal=True, key="theme_sel")
     if new_theme != st.session_state.theme:
