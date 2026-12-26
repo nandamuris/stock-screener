@@ -65,3 +65,7 @@ docker-compose.override.yml
 # Frontend dependencies
 react-fastapi-app/frontend/node_modules/
 react-fastapi-app/backend/venv/
+
+# Local backups
+backups/
+*.bak
