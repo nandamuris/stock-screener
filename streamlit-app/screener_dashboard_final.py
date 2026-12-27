@@ -130,13 +130,26 @@ except Exception as _e:
     _DATA_OBS_ERR = str(_e)
 
 try:
+    from ui_polish import (
+        section_start,
+        divider_light,
+        divider_heavy,
+        toast_success,
+        toast_error,
+        toast_info,
+        copy_prompt,
+    )
     from news_sentiment import analyze_news_df, render_news_sentiment
     NEWS_SENTIMENT_AVAILABLE = True
 except Exception as _e:
     NEWS_SENTIMENT_AVAILABLE = False
     _NEWS_SENTIMENT_ERR = str(_e)
+    NEWS_SENTIMENT_AVAILABLE = True
+except Exception as _e:
+    NEWS_SENTIMENT_AVAILABLE = False
+    _NEWS_SENTIMENT_ERR = str(_e)
 try:
-    from command_palette import render_command_palette, register_command_palette_shortcut
+    from command_palette import render_command_palette
     PALETTE_AVAILABLE = True
 except Exception as _e:
     PALETTE_AVAILABLE = False
@@ -2794,6 +2807,15 @@ with st.sidebar:
     st.markdown(f"### {T['icon']} Terminal")
     new_theme = st.radio("Theme", options=["dark","light"], format_func=lambda x: THEMES[x]['name'],
                          index=0 if st.session_state.theme=="dark" else 1, horizontal=True, key="theme_sel")
+
+    # View mode — persist and inject simple scaling CSS
+    _vm = st.session_state.get("view_mode", "Compact")
+    _new_vm = st.radio("View mode", options=["Compact", "Expanded"],
+                       index=0 if _vm == "Compact" else 1,
+                       horizontal=True, key="__dashboard_view_mode_toggle__") != _vm
+    if _new_vm:
+        st.session_state.view_mode = "Expanded" if _vm == "Compact" else "Compact"
+        st.rerun()
     if new_theme != st.session_state.theme:
         st.session_state.theme = new_theme
         # Sync with theme_preset so CSS picks it up
@@ -3383,7 +3405,6 @@ _page = st.session_state.get("active_page", "🏠 Cockpit")
 if PALETTE_AVAILABLE:
     try:
         render_command_palette()
-        register_command_palette_shortcut()
     except Exception as _pe:
         st.warning(f"Command palette error: {_pe}")
 
@@ -3434,15 +3455,6 @@ document.addEventListener('keydown', function(e) {
 });
 </script>
 """, unsafe_allow_html=True)
-
-# Toast notification for successful login
-if _user := st.session_state.get("auth_user"):
-    st.markdown(f"""
-    <div class="t-toast" style="background:var(--t-green);">
-        <span>✅</span>
-        <span>Welcome back, {_user}!</span>
-    </div>
-    """, unsafe_allow_html=True)
 
 # ============================================================
 # COCKPIT HOME PAGE — signals + risk + research at a glance
@@ -5822,8 +5834,8 @@ elif _page == "📊 Strategy Attribution":
     st.caption("Performance attribution by trade, strategy, and period.")
 
 elif _page == "🔍 Data Observability":
-    st.markdown('<div class="section-title">Data Observability & API Health</div>', unsafe_allow_html=True)
-    st.caption("Per-ticker data quality from the existing `data_quality_log` and `stocks` tables. Shows freshness, issue summaries, and API-source health.")
+    section_start("Data Observability & API Health",
+                  "Per-ticker data quality from the existing `data_quality_log` and `stocks` tables. Shows freshness, issue summaries, and API-source health.")
     if DATA_OBSERVABILITY_AVAILABLE:
         render_data_observability_page(df)
     else:

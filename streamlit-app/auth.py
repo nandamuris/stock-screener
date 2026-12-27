@@ -592,7 +592,6 @@ def render_auth() -> Optional[str]:
                 return None
 
         with st.sidebar:
-            st.markdown(f"### Welcome, {user}!")
             st.caption(f"Role: {role}")
             if st.button("Logout", key="sidebar_logout", use_container_width=True):
                 logout(terminate_all=True)
