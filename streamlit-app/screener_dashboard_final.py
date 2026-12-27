@@ -3976,11 +3976,17 @@ if _page == "🏠 Cockpit":
 
 # ----- PRE-MARKET -----
 elif _page == "🎯 Today":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Market Terminal Pro")
+
     if TODAY_AVAILABLE:
         render_today_page_tab(df, T)
     else:
         st.error("Today page module not available")
         st.caption(f"Error: {_TODAY_ERR}. Ensure today_page.py is present in streamlit-app/.")
+
+    render_ticker_drawer(T)
 
 
 elif _page == "🌅 Pre-Market":
@@ -4063,11 +4069,21 @@ elif _page == "🌅 Pre-Market":
             </div>""", unsafe_allow_html=True)
 
 elif _page == "🛠️ Features":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Market Terminal Pro")
+
     from features import render_features_tab
     render_features_tab(T)
 
 # ----- WATCHLIST (Main Dashboard) -----
 elif _page == "[LIST] Watchlist":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Market Terminal Pro")
+
     # --- TOP: MARKET SIGNALS TABLES ---
     st.markdown('<div class="section-title">Top Buy Signals (Institutional Grade)</div>', unsafe_allow_html=True)
     tb = df[df['signal']=='[GREEN] BUY'].sort_values('buy_score', ascending=False).head(16)
