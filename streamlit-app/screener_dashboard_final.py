@@ -2888,7 +2888,7 @@ with st.sidebar:
         ("💼 Portfolio", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "📄 Paper Trading"]),
         ("🔔 Alerts & Execution", ["🔔 Alerts", "[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Market Pulse", "📊 Position Panel"]),
         ("🔬 Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain", "🔭 Ticker 360°"]),
-        ("📈 Charts", ["📈 Chart Drawer", "🔗 Linked Charts", "📈 TradingView Style", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase", "📈 Options Flow"]),
+        ("📈 Charts", ["📈 Chart Drawer", "🔗 Linked Charts", "📈 TradingView Style", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase", "📈 Options Flow", "📊 DOM Panel"]),
         ("🏭 Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🏭 Sector Exposure", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔍 Data Observability"]),
         ("⚠️ Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager", "🎯 Regime-Aware Risk Budget", "🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
         ("🛡️ Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
