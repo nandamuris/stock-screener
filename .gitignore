@@ -69,3 +69,4 @@ react-fastapi-app/backend/venv/
 # Local backups
 backups/
 *.bak
+docker-data/
