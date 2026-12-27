@@ -6189,8 +6189,11 @@ elif _page == "📈 TradingView Style":
     from chart_components import render_professional_chart
     import yfinance as yf
 
-    # Ticker selector for the chart
-    ticker = st.selectbox("Select ticker", ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META"], index=0)
+    # Ticker selector for the chart — populate from the full universe
+    universe_tickers = df['ticker'].tolist() if df is not None and not df.empty else []
+    if not universe_tickers:
+        universe_tickers = ["AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META"]
+    ticker = st.selectbox("Select ticker", universe_tickers, index=0)
     timeframe = st.selectbox("Timeframe", ["1d", "1h", "15m", "5m"], index=0)
 
     # Render the professional chart
