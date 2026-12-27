@@ -319,10 +319,14 @@ def render_professional_chart(
         st.error(f"No data available for {ticker}")
         return None
 
-    # Get company name
-    row = df[df['ticker'] == ticker]
-    comp_name = row.iloc[0].get('name', ticker) if not row.empty else ticker
-    signal = row.iloc[0].get('signal', '') if not row.empty else ''
+    # Get company name — df may be price history (no 'ticker' column) or the universe df
+    if 'ticker' in df.columns:
+        row = df[df['ticker'] == ticker]
+        comp_name = row.iloc[0].get('name', ticker) if not row.empty else ticker
+        signal = row.iloc[0].get('signal', '') if not row.empty else ''
+    else:
+        comp_name = ticker
+        signal = ''
 
     # Calculate indicators
     has_vol = 'Volume' in selected_indicators
