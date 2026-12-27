@@ -114,6 +114,27 @@ try:
 except Exception as _e:
     OPTIONS_AVAILABLE = False
     _OPTIONS_ERR = str(_e)
+
+try:
+    from options_flow import render_options_flow
+    OPTIONS_FLOW_AVAILABLE = True
+except Exception as _e:
+    OPTIONS_FLOW_AVAILABLE = False
+    _OPTIONS_FLOW_ERR = str(_e)
+
+try:
+    from data_observability import render_data_observability_page, fetch_ticker_health
+    DATA_OBSERVABILITY_AVAILABLE = True
+except Exception as _e:
+    DATA_OBSERVABILITY_AVAILABLE = False
+    _DATA_OBS_ERR = str(_e)
+
+try:
+    from news_sentiment import analyze_news_df, render_news_sentiment
+    NEWS_SENTIMENT_AVAILABLE = True
+except Exception as _e:
+    NEWS_SENTIMENT_AVAILABLE = False
+    _NEWS_SENTIMENT_ERR = str(_e)
 try:
     from command_palette import render_command_palette, register_command_palette_shortcut
     PALETTE_AVAILABLE = True
@@ -2845,8 +2866,8 @@ with st.sidebar:
         ("💼 Portfolio", ["💼 Portfolio", "📁 Watchlists", "[LIST] Trade Plan", "[LIST] Position Mgmt", "📓 Trade Journal", "📄 Paper Trading"]),
         ("🔔 Alerts & Execution", ["🔔 Alerts", "[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Market Pulse", "📊 Position Panel"]),
         ("🔬 Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain", "🔭 Ticker 360°"]),
-        ("📈 Charts", ["📈 Chart Drawer", "🔗 Linked Charts", "📈 TradingView Style", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
-        ("🏭 Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🏭 Sector Exposure", "🌍 Market Regime", "🌍 Macro Regime Dashboard"]),
+        ("📈 Charts", ["📈 Chart Drawer", "🔗 Linked Charts", "📈 TradingView Style", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase", "📈 Options Flow"]),
+        ("🏭 Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🏭 Sector Exposure", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔍 Data Observability"]),
         ("⚠️ Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager", "🎯 Regime-Aware Risk Budget", "🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
         ("🛡️ Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
         ("📐 Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
@@ -4351,7 +4372,7 @@ elif _page == "📅 Catalysts & Earnings":
 # ----- NEWS (tab6) -----
 elif _page == "📰 News":
     st.markdown('<div class="section-title">Market News & Sentiment</div>', unsafe_allow_html=True)
-    st.caption("Latest headlines and sentiment analysis for top tickers.")
+    st.caption("Latest headlines with real-time sentiment scoring (bullish / bearish / neutral).")
 
     @st.cache_data(ttl=300, show_spinner="Fetching news...")
     def fetch_news(tickers, limit=50):
@@ -4402,18 +4423,22 @@ elif _page == "📰 News":
         # Sort by date
         news_df = news_df.sort_values('published', ascending=False)
 
-        # Display
-        for _, row in news_df.head(50).iterrows():
-            st.markdown(f"""
-            <div style="background:var(--t-card);border:1px solid var(--t-border);border-left:3px solid var(--t-blue);padding:10px;margin-bottom:8px;border-radius:4px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <span class="term-ticker">{row['ticker']}</span>
-                    <span style="font-size:0.6rem;color:var(--t-text);">{row['published'].strftime('%Y-%m-%d %H:%M') if pd.notna(row['published']) else ''}</span>
-                </div>
-                <div style="font-weight:600;margin-top:4px;color:var(--t-bright);">{row['title']}</div>
-                <div style="font-size:0.7rem;color:var(--t-text);opacity:0.8;margin-top:2px;">{row['summary']}</div>
-                <div style="font-size:0.6rem;color:var(--t-text);margin-top:4px;">{row['publisher']} | <a href="{row['link']}" target="_blank" style="color:var(--t-blue);">Read more</a></div>
-            </div>""", unsafe_allow_html=True)
+        if NEWS_SENTIMENT_AVAILABLE:
+            render_news_sentiment(news_df)
+        else:
+            st.warning(f"Sentiment module unavailable: {_NEWS_SENTIMENT_ERR}")
+            # Fallback: original headline display
+            for _, row in news_df.head(50).iterrows():
+                st.markdown(f"""
+                <div style="background:var(--t-card);border:1px solid var(--t-border);border-left:3px solid var(--t-blue);padding:10px;margin-bottom:8px;border-radius:4px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span class="term-ticker">{row['ticker']}</span>
+                        <span style="font-size:0.6rem;color:var(--t-text);">{row['published'].strftime('%Y-%m-%d %H:%M') if pd.notna(row['published']) else ''}</span>
+                    </div>
+                    <div style="font-weight:600;margin-top:4px;color:var(--t-bright);">{row['title']}</div>
+                    <div style="font-size:0.7rem;color:var(--t-text);opacity:0.8;margin-top:2px;">{row.get('summary','')}</div>
+                    <div style="font-size:0.6rem;color:var(--t-text);margin-top:4px;">{row.get('publisher','')} | <a href="{row.get('link','#')}" target="_blank" style="color:var(--t-blue);">Read more</a></div>
+                </div>""", unsafe_allow_html=True)
     else:
         st.info("No news available for selected tickers/timeframe.")
 
@@ -5793,6 +5818,16 @@ elif _page == "📐 Position Sizer (Kelly/ATR/Vol)":
 
 # ----- STRATEGY ATTRIBUTION -----
 elif _page == "📊 Strategy Attribution":
+    st.markdown('<div class="section-title">Strategy Attribution</div>', unsafe_allow_html=True)
+    st.caption("Performance attribution by trade, strategy, and period.")
+
+elif _page == "🔍 Data Observability":
+    st.markdown('<div class="section-title">Data Observability & API Health</div>', unsafe_allow_html=True)
+    st.caption("Per-ticker data quality from the existing `data_quality_log` and `stocks` tables. Shows freshness, issue summaries, and API-source health.")
+    if DATA_OBSERVABILITY_AVAILABLE:
+        render_data_observability_page(df)
+    else:
+        st.warning(f"Data observability module unavailable: {_DATA_OBS_ERR}. Ensure data_observability.py is present.")
     if STRAT_ATTR_AVAILABLE:
         render_strategy_attribution_tab(df, T)
     else:
@@ -7727,6 +7762,14 @@ elif _page == "🔗 Options Chain":
         render_options_chain_panel(_opt_tk)
     else:
         st.warning(f"Options module unavailable: {_OPTIONS_ERR}. Ensure options_chain.py is present and scipy is installed.")
+
+elif _page == "📈 Options Flow":
+    st.markdown('<div class="section-title">Unusual Options Flow</div>', unsafe_allow_html=True)
+    st.caption("Scan yfinance options chains across your universe for unusual volume, vol/OI sweeps, and put/call spikes.")
+    if OPTIONS_FLOW_AVAILABLE:
+        render_options_flow(df)
+    else:
+        st.warning(f"Options flow module unavailable: {_OPTIONS_FLOW_ERR}. Ensure options_flow.py is present.")
 
 elif _page == "🔔 Alerts":
     st.markdown('<div class="section-title">Alert System — Price, RSI, Volume & MA-Cross Rules</div>', unsafe_allow_html=True)
