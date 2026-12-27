@@ -256,6 +256,34 @@ def render_chart_toolbar():
     """, unsafe_allow_html=True)
 
 
+def load_chart_state(ticker: str) -> Dict[str, Any]:
+    """Load saved chart preferences from memory.
+
+    Persists: indicators, timeframe, signal display settings.
+    Falls back to sensible defaults if no saved state exists.
+    """
+    memory_dir = Path(__import__("os").path.expanduser("~/Library/Application Support/Claude-3p/local-agent-mode-sessions/c1fa41d0/00000000/memory"))
+    memory_dir.mkdir(parents=True, exist_ok=True)
+    state_file = memory_dir / f"chart_state_{ticker}.json"
+
+    if state_file.exists():
+        try:
+            with open(state_file) as f:
+                data = json.load(f)
+            # Validate required keys
+            if "indicators" in data and "timeframe" in data:
+                return data
+        except Exception:
+            pass
+
+    # Return default state
+    return {
+        "indicators": ["Volume", "RSI", "MACD", "Bollinger Bands"],
+        "timeframe": "1d",
+        "show_signals": True,
+    }
+
+
 def render_professional_chart(
     ticker: str,
     df: pd.DataFrame,
@@ -277,8 +305,8 @@ def render_professional_chart(
     if indicators is None:
         indicators = ['Volume', 'RSI', 'MACD', 'Bollinger Bands']
 
-    # Get chart state
-    chart_state = get_chart_state(ticker)
+    # Get chart state — persist indicator preferences across sessions
+    chart_state = load_chart_state(ticker)
 
     # Timeframe selector
     tf_cols = st.columns([3, 1, 1])
