@@ -145,6 +145,8 @@ def _get_strategy_key(row: pd.Series, group_by: str) -> str:
         return f"P{row.get('phase', '?')}: {row.get('entry_reason', 'Unknown')}"
     elif group_by == 'Ticker':
         return str(row.get('ticker', 'Unknown'))
+    elif group_by == 'Setup Type':
+        return str(row.get('setup', 'Unknown'))
     return 'All'
 
 
@@ -184,7 +186,7 @@ def render_strategy_attribution_tab(main_df: Optional[pd.DataFrame] = None, T: O
     c1, c2, c3 = st.columns(3)
     with c1:
         group_by = st.selectbox("Group By", [
-            "Phase + Reason", "Phase", "Entry Reason", "Exit Type", "Ticker"
+            "Phase + Reason", "Phase", "Entry Reason", "Exit Type", "Ticker", "Setup Type"
         ], index=0, key="sa_group_by")
     with c2:
         status_filter = st.selectbox("Status", ["Closed Only", "All Trades"], index=0, key="sa_status")
@@ -207,6 +209,19 @@ def render_strategy_attribution_tab(main_df: Optional[pd.DataFrame] = None, T: O
     for strat, group in work_df.groupby('strategy'):
         m = _compute_metrics(group)
         m['strategy'] = strat
+
+        # Add avg_win and avg_loss from the closed trades in this group
+        closed = group[group['status'] == 'closed'].copy()
+        if not closed.empty:
+            closed['pnl'] = pd.to_numeric(closed['pnl_dollar'], errors='coerce')
+            wins = closed[closed['pnl'] > 0]
+            losses = closed[closed['pnl'] < 0]
+            m['avg_win'] = wins['pnl'].mean() if not wins.empty else 0
+            m['avg_loss'] = losses['pnl'].mean() if not losses.empty else 0
+        else:
+            m['avg_win'] = 0
+            m['avg_loss'] = 0
+
         rec = _recommendation(m, min_trades)
         m['action'] = rec['action']
         m['rec_text'] = rec['text']
@@ -232,7 +247,7 @@ def render_strategy_attribution_tab(main_df: Optional[pd.DataFrame] = None, T: O
 
     display_cols = ['strategy', 'trades', 'win_rate', 'avg_r', 'expectancy',
                     'profit_factor', 'sharpe', 'max_dd', 'avg_mae', 'avg_mfe',
-                    'avg_hold_days', 'action', 'rec_text']
+                    'avg_hold_days', 'action', 'rec_text', 'avg_win', 'avg_loss']
 
     def _style_action(v):
         if 'SCALE' in str(v): return f'background:{T["green"]}2e;color:{T["green"]};font-weight:700'
@@ -272,9 +287,72 @@ def render_strategy_attribution_tab(main_df: Optional[pd.DataFrame] = None, T: O
                      'avg_mae': 'Avg MAE %',
                      'avg_mfe': 'Avg MFE %',
                      'avg_hold_days': 'Avg Hold (d)',
+                     'avg_win': 'Avg Win ($)',
+                     'avg_loss': 'Avg Loss ($)',
                      'action': 'Action',
                      'rec_text': 'Recommendation',
                  })
+
+    # --- Setup Type Summary Chart ---
+    st.markdown("### 📊 Setup Type Performance")
+
+    # Show bar chart of win rate and profit factor by setup type if we have setup type data
+    if 'Setup Type' in group_by or group_by == 'Setup Type':
+        closed_df = work_df[work_df['status'] == 'closed'].copy()
+        if not closed_df.empty:
+            # Compute metrics per setup type
+            setup_stats = []
+            for setup, group in closed_df.groupby(
+                lambda r: str(r.get('setup', 'Unknown'))
+            ):
+                pnl = pd.to_numeric(group['pnl_dollar'], errors='coerce')
+                r_vals = pd.to_numeric(group['r_multiple'], errors='coerce')
+                wins = group[pnl > 0]
+                losses = group[pnl < 0]
+                win_rate = len(wins) / len(group) * 100 if len(group) > 0 else 0
+                gross_profit = wins['pnl'].sum() if not wins.empty else 0
+                gross_loss = abs(losses['pnl'].sum()) if not losses.empty else 0
+                profit_factor = gross_profit / gross_loss if gross_loss > 0 else np.inf
+                avg_r = r_vals.mean() if not r_vals.empty else 0
+                setup_stats.append({
+                    'setup': setup,
+                    'trades': len(group),
+                    'win_rate': round(win_rate, 1),
+                    'avg_r': round(avg_r, 2),
+                    'profit_factor': round(profit_factor, 2) if profit_factor != np.inf else 99.9,
+                })
+
+            if setup_stats:
+                st_df = pd.DataFrame(setup_stats).sort_values('profit_factor', ascending=False)
+
+                # Bar chart: Win Rate by Setup Type
+                fig = go.Figure()
+                fig.add_trace(go.Bar(
+                    x=st_df['setup'], y=st_df['win_rate'],
+                    name='Win Rate %', marker_color='#3FB950'
+                ))
+                fig.add_trace(go.Bar(
+                    x=st_df['setup'], y=st_df['profit_factor'],
+                    name='Profit Factor', marker_color='#539BF5'
+                ))
+                fig.update_layout(
+                    template="plotly_dark", height=350,
+                    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                    font=dict(color="#adbac7", size=11),
+                    xaxis_title="Setup Type", yaxis_title="Rate",
+                    barmode='group', legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0)
+                )
+                st.plotly_chart(fig, use_container_width=True, key="sa_setup_chart")
+
+                # Download CSV button
+                csv = st_df.to_csv(index=False).encode('utf-8')
+                st.download_button(
+                    label="⬇️ Download Setup Stats as CSV",
+                    data=csv,
+                    file_name="setup_attribution_stats.csv",
+                    mime="text/csv",
+                    key="sa_download_csv",
+                )
 
     # --- Equity curves per strategy ---
     st.markdown("### 📈 Equity Curves (Cumulative R)")

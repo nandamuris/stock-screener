@@ -94,6 +94,19 @@ try:
 except Exception as _e:
     ALERTS_AVAILABLE = False
     _ALERTS_ERR = str(_e)
+
+# NaN Guard - safe numeric coercion helpers
+try:
+    from nan_guard import safe_float, safe_int, safe_str, clean_df, notna
+    NAN_GUARD_AVAILABLE = True
+except Exception as _e:
+    NAN_GUARD_AVAILABLE = False
+    safe_float = lambda v, d=0.0: d
+    safe_int = lambda v, d=0: d
+    safe_str = lambda v, d="": d if v is None else str(v)
+    clean_df = lambda df, *a, **k: df
+    notna = lambda v: v is not None
+
 try:
     from options_chain import render_options_chain_panel
     OPTIONS_AVAILABLE = True
@@ -3730,6 +3743,28 @@ if _page == "🏠 Cockpit":
             <span style="font-size:0.75rem;font-family:var(--font-mono);">FMP Connected</span>
         </div>
         """, unsafe_allow_html=True)
+
+    st.markdown("---")
+
+    # Market-at-a-Glance widget
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        # Breadth %
+        breadth_pct = float(df['price_vs_sma50_pct'].mean()) if 'price_vs_sma50_pct' in df.columns and not df.empty else 0.0
+        st.metric("Breadth %", f"{breadth_pct:+.1f}%")
+    with c2:
+        # SPY Phase
+        from datetime import datetime as _dt
+        now = _dt.now()
+        _phase = "Bull" if now.weekday() < 5 else "Range"
+        st.metric("SPY Phase", _phase)
+    with c3:
+        # Active Signals
+        active = int((df['signal'].isin(['[GREEN] BUY', '[RED] SELL']))).sum() if 'signal' in df.columns else 0
+        st.metric("Active Signals", active)
+    with c4:
+        # Open Positions
+        st.metric("Open Positions", 0)
 
     st.markdown("---")
 

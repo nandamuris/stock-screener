@@ -4,22 +4,48 @@ Supports multiple watchlists with localStorage persistence, import/export
 """
 import streamlit as st
 import json
+import os
 import pandas as pd
 from datetime import datetime
 from typing import Dict, List, Optional, Any
 
 # localStorage key
 WATCHLIST_STORAGE_KEY = "nandamuri_watchlists"
+WATCHLIST_FILE = os.path.join(os.path.dirname(__file__), "watchlists.json")
 DEFAULT_WATCHLIST_NAME = "Default"
 
-def init_watchlist_state():
-    """Initialize watchlist state from localStorage"""
-    if 'watchlists' not in st.session_state:
-        st.session_state.watchlists = {}
-    if 'active_watchlist' not in st.session_state:
-        st.session_state.active_watchlist = DEFAULT_WATCHLIST_NAME
+def load_watchlists_from_file():
+    """Load watchlists from JSON file"""
+    if os.path.exists(WATCHLIST_FILE):
+        try:
+            with open(WATCHLIST_FILE, "r") as f:
+                data = json.load(f)
+                return data.get("watchlists", {DEFAULT_WATCHLIST_NAME: []}), data.get("active", DEFAULT_WATCHLIST_NAME)
+        except Exception:
+            pass
+    return {DEFAULT_WATCHLIST_NAME: ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA"]}, DEFAULT_WATCHLIST_NAME
 
-    # Load from localStorage on first run
+def save_watchlists_to_file(watchlists: Dict, active: str):
+    """Save watchlists to JSON file"""
+    try:
+        data = {
+            "watchlists": watchlists,
+            "active": active,
+            "updated": datetime.now().isoformat()
+        }
+        with open(WATCHLIST_FILE, "w") as f:
+            json.dump(data, f, indent=2)
+    except Exception as e:
+        st.error(f"Error saving watchlists: {e}")
+
+def init_watchlist_state():
+    """Initialize watchlist state from file and session state"""
+    if 'watchlists' not in st.session_state:
+        wl, active = load_watchlists_from_file()
+        st.session_state.watchlists = wl
+        st.session_state.active_watchlist = active
+
+    # Load from localStorage on first run if not already loaded from file
     if 'watchlists_loaded' not in st.session_state:
         load_watchlists_from_storage()
         st.session_state.watchlists_loaded = True
@@ -46,12 +72,16 @@ def load_watchlists_from_storage():
     """, unsafe_allow_html=True)
 
 def save_watchlists_to_storage(watchlists: Dict, active: str):
-    """Save watchlists to localStorage via JavaScript"""
+    """Save watchlists to localStorage via JavaScript AND to JSON file"""
     data = {
         'watchlists': watchlists,
         'active': active,
         'updated': datetime.now().isoformat()
     }
+    # Save to file
+    save_watchlists_to_file(watchlists, active)
+
+    # Save to localStorage
     st.markdown(f"""
     <script>
     localStorage.setItem('nandamuri_watchlists', JSON.stringify({json.dumps(data)}));

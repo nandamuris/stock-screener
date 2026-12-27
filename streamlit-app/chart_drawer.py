@@ -76,6 +76,25 @@ def calculate_rsi(df: pd.DataFrame, period: int = 14) -> pd.Series:
     return rsi
 
 
+def calculate_macd(df: pd.DataFrame, fast: int = 12, slow: int = 26, signal: int = 9):
+    """Return (macd_line, signal_line, histogram) Series."""
+    ema_fast = df['Close'].ewm(span=fast, adjust=False).mean()
+    ema_slow = df['Close'].ewm(span=slow, adjust=False).mean()
+    macd = ema_fast - ema_slow
+    sig = macd.ewm(span=signal, adjust=False).mean()
+    hist = macd - sig
+    return macd, sig, hist
+
+
+def calculate_bollinger(df: pd.DataFrame, period: int = 20, std: float = 2.0):
+    """Return (middle, upper, lower) Series."""
+    mid = df['Close'].rolling(period).mean()
+    sd = df['Close'].rolling(period).std()
+    upper = mid + std * sd
+    lower = mid - std * sd
+    return mid, upper, lower
+
+
 def calculate_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
     """Calculate ATR."""
     high = df['High']

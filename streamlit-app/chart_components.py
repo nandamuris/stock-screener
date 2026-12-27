@@ -104,10 +104,16 @@ def calculate_volume_profile(hist: pd.DataFrame, bins: int = 50) -> Dict[str, An
 
 def calculate_bollinger_bands(hist: pd.DataFrame, period: int = 20, std: float = 2.0) -> Dict[str, pd.Series]:
     """Calculate Bollinger Bands"""
+    if hist is None or hist.empty or 'Close' not in hist.columns or len(hist) < period:
+        empty = pd.Series(dtype=float, index=hist.index if hist is not None else None)
+        return {'sma': empty, 'upper': empty, 'lower': empty, 'std': empty}
     sma = hist['Close'].rolling(window=period).mean()
-    std_dev = hist['Close'].rolling(window=period).std()
+    std_dev = hist['Close'].rolling(window=period).std(ddof=0)
     upper = sma + (std * std_dev)
     lower = sma - (std * std_dev)
+    # NaN-safe: replace infinities
+    for s in (sma, std_dev, upper, lower):
+        s.replace([np.inf, -np.inf], np.nan, inplace=True)
     return {'sma': sma, 'upper': upper, 'lower': lower, 'std': std_dev}
 
 
@@ -307,7 +313,10 @@ def render_professional_chart(
         delta = hist['Close'].diff()
         g = delta.where(delta > 0, 0).rolling(14).mean()
         l = (-delta.where(delta < 0, 0)).rolling(14).mean()
-        indicator_data['rsi'] = 100 - 100 / (1 + g / l)
+        # NaN-safe: guard division by zero
+        rs = g / l.replace(0, np.nan)
+        rsi_val = 100 - 100 / (1 + rs)
+        indicator_data['rsi'] = rsi_val.replace([np.inf, -np.inf], np.nan)
 
     # MACD
     if has_macd:
@@ -315,9 +324,10 @@ def render_professional_chart(
         e2 = hist['Close'].ewm(span=26, adjust=False).mean()
         macd = e1 - e2
         macd_signal = macd.ewm(span=9, adjust=False).mean()
-        indicator_data['macd'] = macd
-        indicator_data['macd_signal'] = macd_signal
-        indicator_data['macd_hist'] = macd - macd_signal
+        macd_hist = macd - macd_signal
+        indicator_data['macd'] = macd.replace([np.inf, -np.inf], np.nan)
+        indicator_data['macd_signal'] = macd_signal.replace([np.inf, -np.inf], np.nan)
+        indicator_data['macd_hist'] = macd_hist.replace([np.inf, -np.inf], np.nan)
 
     # Determine row layout
     rows = 1  # Price

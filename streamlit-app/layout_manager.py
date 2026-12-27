@@ -539,6 +539,77 @@ def render_export_import():
                 except Exception as e:
                     st.error(f"Import failed: {e}")
 
+def render_compact_mobile_mode():
+    """Render compact mobile mode toggle and inject responsive CSS"""
+    if 'compact_mobile_mode' not in st.session_state:
+        st.session_state.compact_mobile_mode = False
+
+    st.markdown("### 📱 Mobile & Compact View")
+
+    col1, col2 = st.columns([3, 1])
+    with col1:
+        st.write("**Compact Mobile Mode**")
+        st.caption("Collapses sidebar, reduces card padding, stacks columns, and hides non-essential elements on mobile or small screens.")
+    with col2:
+        enabled = st.toggle("Enable", value=st.session_state.compact_mobile_mode, key="compact_mobile_toggle")
+        if enabled != st.session_state.compact_mobile_mode:
+            st.session_state.compact_mobile_mode = enabled
+            st.rerun()
+
+    # Inject CSS for mobile mode (both media query and manual override class)
+    mobile_css = """
+    <style>
+    /* Compact Mobile Mode CSS */
+    @media (max-width: 768px) {
+        [data-testid="stSidebar"] {
+            display: none !important;
+        }
+        .pro-card {
+            padding: 2px !important;
+            margin-bottom: 8px !important;
+        }
+        .pro-card-body {
+            padding: 8px !important;
+        }
+        div[data-testid="column"] {
+            width: 100% !important;
+            flex: 1 1 100% !important;
+            min-width: 100% !important;
+        }
+        .non-essential-mobile, .hide-mobile {
+            display: none !important;
+        }
+    }
+    """
+
+    if st.session_state.compact_mobile_mode:
+        mobile_css += """
+        /* Forced Compact Mobile Mode */
+        [data-testid="stSidebar"] {
+            display: none !important;
+        }
+        .pro-card {
+            padding: 2px !important;
+            margin-bottom: 8px !important;
+        }
+        .pro-card-body {
+            padding: 8px !important;
+        }
+        div[data-testid="column"] {
+            width: 100% !important;
+            flex: 1 1 100% !important;
+            min-width: 100% !important;
+        }
+        .non-essential-mobile, .hide-mobile {
+            display: none !important;
+        }
+        """
+
+    mobile_css += "</style>"
+    st.markdown(mobile_css, unsafe_allow_html=True)
+
 # Initialize
 init_layout_state()
 render_dark_light_sync()
+# Always ensure mobile media queries are active
+render_compact_mobile_mode()
