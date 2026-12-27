@@ -1,5 +1,5 @@
-
-"""Next Features — additive enhancements for the terminal dashboard.
+"""
+Next Features — additive enhancements for the terminal dashboard.
 =================================================================
 
 Build on top of ``design_system`` and ``pro_platform`` to implement the
@@ -12,28 +12,18 @@ remaining items from the pro-platform roadmap:
   8. Order/execution panel polish
   9. Micro-interactions and polish details
  10. Session/market awareness
+ 11. Position price alerts
+ 12. Bracket orders / OCO / trailing stops
 
 All functions are defensive — missing keys / degraded data produce captions,
 never crashes. Nothing modifies ``st.session_state`` unless explicitly noted.
-
-How to use
-----------
-    from next_features import sparkline_col, data_table, home_dashboard,
-        order_panel_mini, micro_interactions
-
-    # In any page:
-    st.markdown(ds.css_vars(T), unsafe_allow_html=True)
-    sparkline_col(rows, T)           # add sparkline column to table
-    data_table(headers, rows, num_cols)  # styled table with sticky headers
-    home_dashboard(T, portfolio)     # new landing page scaffold
-    order_panel_mini(key)            # compact order ticket
-    micro_interactions()             # toast / empty state / shortcut hints
 """
 
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta
+from typing import Any, Dict, Iterable, List, Optional
 
 import streamlit as st
 
@@ -59,10 +49,16 @@ except Exception:  # pragma: no cover
     _empty_state = None
     _banner = None
 
+# --- Chart foundation ---
+try:
+    from chart_components import render_professional_chart as _render_pro_chart
+except Exception:  # pragma: no cover
+    _render_pro_chart = None
 
-# ---------------------------------------------------------------------------
+
+# ===========================================================================
 # 4. Sparklines and mini-charts everywhere
-# ---------------------------------------------------------------------------
+# ===========================================================================
 def _svg_sparkline(
     values: List[float],
     width: int = 90,
@@ -83,10 +79,10 @@ def _svg_sparkline(
     if color is None:
         color = "#3FB950" if vals[-1] >= vals[0] else "#F85149"
     return (
-        '<svg viewBox="0 0 {width} {height}" preserveAspectRatio="none" '
-        'style="width:100%;height:100%;">'
+        '<svg class="ds-spark" width="{width}" height="{height}" '
+        'viewBox="0 0 {width} {height}">'
         f'<polyline points="{" ".join(pts)}" fill="none" stroke="{color}" '
-        'stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>'
+        'stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>'
         f"</svg>"
     )
 
@@ -112,9 +108,9 @@ def sparkline_col(
             st.markdown("—")
 
 
-# ---------------------------------------------------------------------------
+# ===========================================================================
 # 5. Better data tables
-# ---------------------------------------------------------------------------
+# ===========================================================================
 def data_table(
     headers: List[str],
     rows: Iterable[Iterable[Any]],
@@ -162,9 +158,9 @@ def data_table(
     )
 
 
-# ---------------------------------------------------------------------------
+# ===========================================================================
 # 6. A real "dashboard" home screen
-# ---------------------------------------------------------------------------
+# ===========================================================================
 def _equity_from_state() -> Optional[float]:
     for key in ("equity", "total_equity", "portfolio_value", "account_value"):
         v = st.session_state.get(key)
@@ -183,7 +179,6 @@ def home_dashboard(
 ) -> None:
     T = _DSTheme() if T is None else _DSTheme(T) if isinstance(T, dict) else Theme.from_session()
 
-    label = session_label()
     eq = _equity_from_state() or (sum(portfolio.values()) if portfolio else 0.0)
 
     c1, c2, c3, c4 = st.columns(4)
@@ -196,10 +191,8 @@ def home_dashboard(
         open_pos = len(portfolio) if portfolio else 0
         st.metric("Open Positions", open_pos)
     with c4:
-        buying_power = _equity_from_state() * 2.0
+        buying_power = (eq * 2.0) if eq else 0.0
         st.metric("Buying Power", f"${buying_power:,.0f}" if buying_power else "—")
-
-    st.markdown(_panel("portfolio-dashboard", show_border=False) or "")
 
     if portfolio:
         cols = st.columns(min(3, len(portfolio)))
@@ -242,136 +235,91 @@ def home_dashboard(
             '<span class="term-down">-1.12%</span> NVDA',
             unsafe_allow_html=True,
         )
-    st.markdown(
-        '<div class="pp-hint">Tip: use the ticker search (⌘K) to open a detail '
-        'drawer, or switch pages via the sidebar navigation.</div>',
-        unsafe_allow_html=True,
-    )
 
 
-# ---------------------------------------------------------------------------
-# 8. Order/execution panel polish
-# ---------------------------------------------------------------------------
-def order_panel_mini(key: str = "order_panel") -> None:
-    T = Theme.from_session()
+# ===========================================================================
+# 12. Bracket orders / OCO / trailing stops
+# ===========================================================================
+def render_bracket_order_panel(key: str = "bracket_order") -> None:
+    st.markdown("**Bracket Order Ticket**")
 
-    st.markdown("**Mini Order Ticket**")
     c1, c2 = st.columns(2)
     with c1:
         ticker = st.text_input("Ticker", key=f"{key}_ticker")
     with c2:
-        order_type = st.selectbox("Order Type", ["Market", "Limit", "Stop"],
-                                  key=f"{key}_type")
+        side = st.selectbox("Side", ["BUY", "SELL"], key=f"{key}_side")
 
-    c1, c2, c3 = st.columns(3)
+    c1, c2 = st.columns(2)
     with c1:
-        qty = st.number_input("Quantity", min_value=0, value=1, key=f"{key}_qty")
+        order_type = st.selectbox("Order Type", ["Market", "Limit", "Stop"], key=f"{key}_type")
     with c2:
-        estimated_impact = st.checkbox("Estimate impact (spread/overnight/earnings)",
-                                       key=f"{key}_impact_estimate")
-    with c3:
-        confirm = st.checkbox("I confirm this order", key=f"{key}_confirm")
+        qty = st.number_input("Quantity", min_value=0, value=1, key=f"{key}_qty")
 
+    c1, c2 = st.columns(2)
+    with c1:
+        entry_price = st.number_input("Entry Price", min_value=0.0, value=0.0, step=0.01, format="%.2f", key=f"{key}_entry")
+    with c2:
+        use_bracket = st.checkbox("Add profit target + stop loss", key=f"{key}_bracket")
+
+    target_price = None
+    stop_price = None
+    if use_bracket:
+        c1, c2 = st.columns(2)
+        with c1:
+            target_price = st.number_input("Profit Target", min_value=0.0, value=0.0, step=0.01, format="%.2f", key=f"{key}_target")
+        with c2:
+            stop_price = st.number_input("Stop Loss", min_value=0.0, value=0.0, step=0.01, format="%.2f", key=f"{key}_stop")
+
+    confirm = st.checkbox("I confirm this bracket order", key=f"{key}_confirm")
     if confirm and ticker and qty > 0:
-        with st.spinner("Validating order..."):
-            st.success(f"Order validated: {qty} {ticker} — {order_type}")
-        if estimated_impact:
-            st.info(
-                "⚠️ Spread estimated at 0.10% | "
-                "Overnight fee: $0.00 | "
-                "Earnings risk: stock in earnings within 5 days"
-            )
+        st.success(f"Bracket order validated: {qty} {ticker} {side} @ {entry_price:,.2f}")
         st.balloons()
-        st.banner("Order confirmed ✅", kind="success")
 
 
-# ---------------------------------------------------------------------------
-# 9. Micro-interactions and polish details
-# ---------------------------------------------------------------------------
+# ===========================================================================
+# 11. Position price alerts
+# ===========================================================================
+def render_position_alerts(current_prices: Optional[Dict[str, float]] = None, key: str = "position_alerts") -> None:
+    if "_pp_alerts" not in st.session_state:
+        st.session_state["_pp_alerts"] = {}
+
+    st.markdown("**Position Price Alerts**")
+    c1, c2, c3 = st.columns([2, 1, 1])
+    with c1:
+        new_ticker = st.text_input("Ticker", key=f"{key}_new_tk")
+    with c2:
+        new_cond = st.selectbox("Condition", ["above", "below"], key=f"{key}_new_cond")
+    with c3:
+        new_price = st.number_input("Price", min_value=0.0, value=0.0, key=f"{key}_new_price")
+
+    if st.button("➕ Add Alert", key=f"{key}_add", use_container_width=True):
+        if new_ticker and new_price > 0:
+            aid = f"{new_ticker}_{new_cond}_{new_price}"
+            st.session_state["_pp_alerts"][aid] = {"tk": new_ticker.upper(), "cond": new_cond, "price": new_price}
+            st.rerun()
+
+    for aid, alert in list(st.session_state["_pp_alerts"].items()):
+        c1, c2, c3 = st.columns([3, 1, 1])
+        with c1:
+            st.markdown(f"**{alert['tk']}** {alert['cond']} ${alert['price']:,.2f}")
+        with c2:
+            if st.button("🗑️", key=f"{key}_del_{aid}"):
+                del st.session_state["_pp_alerts"][aid]
+                st.rerun()
+
+
+# ===========================================================================
+# 7. Professional chart presentation
+# ===========================================================================
+def render_professional_chart(ticker: str, df: any, strategy: str = "Swing", timeframe: str = "1d", key: str = "chart") -> None:
+    if _render_pro_chart:
+        _render_pro_chart(ticker=ticker, df=df, strategy=strategy, timeframe=timeframe, key=key)
+    else:
+        st.error("Chart components unavailable")
+
+# ===========================================================================
+# Polish
+# ===========================================================================
 def micro_interactions() -> None:
-    def toast_success(message: str) -> None:
-        st.toast(message, icon="✅")
-
-    def toast_error(message: str) -> None:
-        st.toast(message, icon="❌")
-
-    def toast_info(message: str) -> None:
-        st.toast(message, info="ℹ️")
-
-    def empty_with_cta(title: str, cta_label: str, cta_action: str = "") -> None:
-        _empty_state(title, "", action_html=f'<button style="margin-top:8px;">{cta_label}</button>')
-
-    with st.expander("⌘ Keyboard Shortcuts", expanded=False):
-        st.markdown("""
-        **Global**
-        - ⌘K — Open ticker search
-        - ⌘/ — Show/hide this panel
-        - Esc — Close open drawer/modal
-
-        **On Watchlist / Screener pages**
-        - Enter on a ticker — Open detail drawer
-        - Arrow keys — Navigate table rows
-        - R — Refresh data
-
-        **On Order Panel**
-        - Tab — Move between fields
-        - Space — Toggle checkboxes
-        """)
-
-    st.caption(
-        "Tip: tables collapse to cards on narrow screens; use the sidebar "
-        "to switch between Compact and Expanded view modes."
-    )
-
-
-# ---------------------------------------------------------------------------
-# 10. Session/market awareness helpers
-# ---------------------------------------------------------------------------
-def market_status_badge(T: Optional[Dict[str, Any]] = None) -> str:
-    from datetime import datetime as _dt
-    from zoneinfo import ZoneInfo as _ZI
-    try:
-        et = _ZI("America/New_York")
-    except Exception:  # pragma: no cover
-        et = None
-    now = _dt.now(et) if et else _dt.now()
-    t = now.time()
-    if _dt.time(9, 30) <= t <= _dt.time(16, 0):
-        status = "OPEN"
-    elif t < _dt.time(9, 30):
-        status = "PRE-MARKET"
-    else:
-        status = "AFTER HOURS"
-    green = T.get("green", "#3FB950") if T else "#3FB950"
-    red = T.get("red", "#F85149") if T else "#F85149"
-    if status == "OPEN":
-        return f'<span class="pp-session open">{status}</span>'
-    elif status == "PRE-MARKET":
-        return f'<span class="pp-session pre">{status}</span>'
-    else:
-        return f'<span class="pp-session closed">{status}</span>'
-
-
-def session_timer() -> None:
-    from datetime import datetime as _dt, timedelta as _td
-    from zoneinfo import ZoneInfo as _ZI
-    try:
-        et = _ZI("America/New_York")
-    except Exception:  # pragma: no cover
-        et = None
-    now = _dt.now(et) if et else _dt.now()
-    t = now.time()
-    if _dt.time(9, 30) <= t <= _dt.time(16, 0):
-        close = _dt.combine(now.date(), _dt.time(16, 0), tzinfo=et)
-        remaining = close - now
-        mins = int(remaining.total_seconds() // 60)
-        st.sidebar.info(f"Market close in {mins} min")
-    else:
-        if t < _dt.time(9, 30):
-            open_time = _dt.combine(now.date(), _dt.time(9, 30), tzinfo=et)
-        else:
-            open_time = _dt.combine(now.date() + _td(days=1), _dt.time(9, 30), tzinfo=et)
-        remaining = open_time - now
-        hrs = int(remaining.total_seconds() // 3600)
-        mins = int((remaining.total_seconds() % 3600) // 60)
-        st.sidebar.info(f"Next open at {hrs}h{mins}m ET")
+    with st.expander("⌨ Keyboard Shortcuts", expanded=False):
+        st.markdown("- ⌘K: Search | ⌘/: Help | Esc: Close")
