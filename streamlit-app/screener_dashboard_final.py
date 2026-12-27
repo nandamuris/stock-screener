@@ -6225,7 +6225,7 @@ elif _page == "📈 TradingView Style":
                         'Open': [450, 455, 448, 460], 'High': [462, 468, 458, 469],
                         'Low': [445, 452, 448, 456], 'Close': [458, 462, 456, 465],
                         'Volume': [40000000, 38000000, 41000000, 39500000]
-                    }, index=pd.date_range('2026-12-20', periods=5)),
+                    }, index=pd.date_range('2026-12-20', periods=4)),
                 }
                 if ticker in fallback_dfs:
                     hist = fallback_dfs[ticker]
@@ -6252,7 +6252,7 @@ elif _page == "📈 TradingView Style":
                         'Open': [450, 455, 448, 460], 'High': [462, 468, 458, 469],
                         'Low': [445, 452, 448, 456], 'Close': [458, 462, 456, 465],
                         'Volume': [40000000, 38000000, 41000000, 39500000]
-                    }, index=pd.date_range('2026-12-20', periods=5)),
+                    }, index=pd.date_range('2026-12-20', periods=4)),
                 }
                 if ticker in demo_data:
                     st.info("Using fallback demo data (sandbox mode). Real yfinance data not available in this environment.")

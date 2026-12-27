@@ -491,8 +491,7 @@ def render_professional_chart(
             name='Buy Signal',
             marker=dict(symbol='triangle-up', size=14, color='#00d4aa',
                        line=dict(color='#005544', width=1)),
-            row=1, col=1
-        ))
+        ), row=1, col=1)
 
     # Draw sell markers (red triangles pointing down)
     if signal_sell_dates:
@@ -503,8 +502,7 @@ def render_professional_chart(
             name='Sell Signal',
             marker=dict(symbol='triangle-down', size=14, color='#ff6b6b',
                        line=dict(color='#7a0000', width=1)),
-            row=1, col=1
-        ))
+        ), row=1, col=1)
 
     # Strategy MAs
     if "Day" in strategy:
