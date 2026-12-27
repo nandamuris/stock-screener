@@ -434,21 +434,77 @@ def render_professional_chart(
         decreasing_fillcolor='#ff6b6b',
     ), row=1, col=1)
 
-    # Signal annotation
-    if signal == '🟢 BUY':
+    # Signal annotation (universe stores signals as '[GREEN] BUY' / '[RED] SELL')
+    sig_upper = str(signal).upper() if signal else ''
+    if 'BUY' in sig_upper:
         fig.add_annotation(
             x=hist.index[-1], y=hist['Close'].iloc[-1],
             text="🟢 BUY", showarrow=True, arrowhead=1,
             bgcolor='#00d4aa', font=dict(color='white', size=10),
             row=1, col=1
         )
-    elif signal == '🔴 SELL':
+    elif 'SELL' in sig_upper:
         fig.add_annotation(
             x=hist.index[-1], y=hist['Close'].iloc[-1],
             text="🔴 SELL", showarrow=True, arrowhead=1,
             bgcolor='#ff6b6b', font=dict(color='white', size=10),
             row=1, col=1
         )
+
+    # Buy/Sell signal markers on price pane
+    signal_buy_dates = []
+    signal_buy_prices = []
+    signal_sell_dates = []
+    signal_sell_prices = []
+
+    # Use universe signal if available
+    if 'ticker' in df.columns and not row.empty:
+        if 'BUY' in sig_upper:
+            signal_buy_dates.append(hist.index[-1])
+            signal_buy_prices.append(hist['Close'].iloc[-1])
+        elif 'SELL' in sig_upper:
+            signal_sell_dates.append(hist.index[-1])
+            signal_sell_prices.append(hist['Close'].iloc[-1])
+
+    # Detect price-action signals: close crossing above/below MA20
+    if len(hist) >= 21:
+        ma20 = hist['Close'].rolling(20).mean()
+        prev_close = hist['Close'].iloc[-2]
+        curr_close = hist['Close'].iloc[-1]
+        prev_ma20 = ma20.iloc[-2]
+        curr_ma20 = ma20.iloc[-1]
+        # Bullish cross: price crossed above MA20
+        if pd.notna(prev_ma20) and pd.notna(curr_ma20) and prev_close <= prev_ma20 and curr_close > curr_ma20:
+            signal_buy_dates.append(hist.index[-1])
+            signal_buy_prices.append(curr_close)
+        # Bearish cross: price crossed below MA20
+        if pd.notna(prev_ma20) and pd.notna(curr_ma20) and prev_close >= prev_ma20 and curr_close < curr_ma20:
+            signal_sell_dates.append(hist.index[-1])
+            signal_sell_prices.append(curr_close)
+
+    # Draw buy markers (green triangles pointing up)
+    if signal_buy_dates:
+        fig.add_trace(go.Scatter(
+            x=signal_buy_dates,
+            y=signal_buy_prices,
+            mode='markers',
+            name='Buy Signal',
+            marker=dict(symbol='triangle-up', size=14, color='#00d4aa',
+                       line=dict(color='#005544', width=1)),
+            row=1, col=1
+        ))
+
+    # Draw sell markers (red triangles pointing down)
+    if signal_sell_dates:
+        fig.add_trace(go.Scatter(
+            x=signal_sell_dates,
+            y=signal_sell_prices,
+            mode='markers',
+            name='Sell Signal',
+            marker=dict(symbol='triangle-down', size=14, color='#ff6b6b',
+                       line=dict(color='#7a0000', width=1)),
+            row=1, col=1
+        ))
 
     # Strategy MAs
     if "Day" in strategy:
