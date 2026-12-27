@@ -3460,7 +3460,9 @@ document.addEventListener('keydown', function(e) {
 # COCKPIT HOME PAGE — signals + risk + research at a glance
 # ============================================================
 if _page == "🏠 Cockpit":
-    render_pro_header("Stock Screener", "Terminal • Live Data")
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Stock Screener")
 
     # Auto-refresh controls
     try:
@@ -3477,6 +3479,8 @@ if _page == "🏠 Cockpit":
         except Exception:
             _op_panel = None
     render_pro_account_row(_op_panel)
+
+    render_ticker_drawer(T)
 
     render_page_header("Cockpit", "Morning workflow: regime → signals → earnings → risk → research")
 
