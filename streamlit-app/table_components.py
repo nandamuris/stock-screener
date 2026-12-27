@@ -249,7 +249,7 @@ def _inject_table_styles():
     }
     .pro-table td:last-child { border-right: none; }
     .pro-table tr:last-child td { border-bottom: none; }
-    .pro-table tr:hover td { background: var(--t-blue)0a; }
+    .pro-table tr:hover td { background: var(--t-blue); }
 
     .table-container {
         border: 0.5px solid var(--t-border);

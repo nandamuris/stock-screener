@@ -216,6 +216,20 @@ def build_chart(
     for period in config.ema_periods:
         df[f'EMA_{period}'] = calculate_ema(df, period)
 
+    # Stochastic Oscillator
+    if config.show_stochastic:
+        stoch = calculate_stochastic(df, k_period=14, d_period=3)
+        df['STOCH_K'] = stoch['k']
+        df['STOCH_D'] = stoch['d']
+
+    # ATR
+    if config.show_atr:
+        df['ATR'] = calculate_atr(df, period=14)
+
+    # OBV
+    if config.show_obv:
+        df['OBV'] = calculate_obv(df, period=14)
+
     # Volume profile
     vp_data = None
     if config.show_volume_profile:
@@ -274,6 +288,56 @@ def build_chart(
             row=1, col=1,
         )
 
+    # --- Stochastic Oscillator ---
+    if config.show_stochastic and 'STOCH_K' in df.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=df.index,
+                y=df['STOCH_K'],
+                name='Stoch K',
+                line=dict(color='#FFB90F', width=1),
+                secondary_y=True,
+            ),
+            row=1, col=1,
+        )
+    if config.show_stochastic and 'STOCH_D' in df.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=df.index,
+                y=df['STOCH_D'],
+                name='Stoch D',
+                line=dict(color='#00D4AA', width=1),
+                secondary_y=True,
+            ),
+            row=1, col=1,
+        )
+
+    # --- ATR ---
+    if config.show_atr and 'ATR' in df.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=df.index,
+                y=df['ATR'],
+                name='ATR',
+                line=dict(color='#FF6B6B', width=1),
+                secondary_y=True,
+            ),
+            row=1, col=1,
+        )
+
+    # --- OBV ---
+    if config.show_obv and 'OBV' in df.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=df.index,
+                y=df['OBV'],
+                name='OBV',
+                line=dict(color='#7778DA', width=1),
+                secondary_y=True,
+            ),
+            row=1, col=1,
+        )
+
     # --- EMAs ---
 @dataclass
 class ChartConfig:
@@ -284,7 +348,9 @@ class ChartConfig:
     show_volume_profile: bool = True
     volume_profile_bins: int = 30
     show_rsi: bool = False
+    show_stochastic: bool = False
     show_atr: bool = False
+    show_obv: bool = False
     height: int = 800
     template: str = "plotly_dark"
     linked_crosshair: bool = True

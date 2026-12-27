@@ -3765,7 +3765,7 @@ if _page == "🏠 Cockpit":
         st.metric("SPY Phase", _phase)
     with c3:
         # Active Signals
-        active = int((df['signal'].isin(['[GREEN] BUY', '[RED] SELL']))).sum() if 'signal' in df.columns else 0
+        active = (df['signal'].isin(['[GREEN] BUY', '[RED] SELL'])).sum() if 'signal' in df.columns else 0
         st.metric("Active Signals", active)
     with c4:
         # Open Positions

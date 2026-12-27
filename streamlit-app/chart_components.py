@@ -16,6 +16,16 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any
 import json
 
+# Technical indicator parameters
+INDICATOR_PARAMS = {
+    'rsi': {'period': 14, 'overbought': 70, 'oversold': 30},
+    'stochastic': {'k_period': 14, 'd_period': 3, 'overbought': 80, 'oversold': 20},
+    'macd': {'fast': 12, 'slow': 26, 'signal': 9},
+    'bbands': {'period': 20, 'std': 2.0},
+    'atr': {'period': 14},
+    'obv': {'period': 14},
+}
+
 # Timeframe configurations
 TIMEFRAMES = {
     '1m': {'period': '1d', 'interval': '1m', 'label': '1M', 'days': 1},
@@ -117,6 +127,46 @@ def calculate_bollinger_bands(hist: pd.DataFrame, period: int = 20, std: float =
     return {'sma': sma, 'upper': upper, 'lower': lower, 'std': std_dev}
 
 
+def calculate_stochastic(hist: pd.DataFrame, k_period: int = 14, d_period: int = 3) -> Dict[str, pd.Series]:
+    """Calculate Stochastic Oscillator (K and D lines)"""
+    if hist is None or hist.empty or 'High' not in hist.columns or 'Low' not in hist.columns or 'Close' not in hist.columns or len(hist) < k_period:
+        empty = pd.Series(dtype=float)
+        return {'k': empty, 'd': empty}
+    lowest_low = hist['Low'].rolling(window=k_period).min()
+    highest_high = hist['High'].rolling(window=k_period).max()
+    k = 100 * (hist['Close'] - lowest_low) / (highest_high - lowest_low)
+    d = k.rolling(window=d_period).mean()
+    # NaN-safe: replace infinities
+    for s in (k, d):
+        s.replace([np.inf, -np.inf], np.nan, inplace=True)
+    return {'k': k, 'd': d}
+
+
+def calculate_atr(hist: pd.DataFrame, period: int = 14) -> pd.Series:
+    """Calculate Average True Range (ATR)"""
+    if hist is None or hist.empty or 'High' not in hist.columns or 'Low' not in hist.columns or 'Close' not in hist.columns:
+        return pd.Series(dtype=float, index=hist.index if hist is not None else None)
+    high = hist['High']
+    low = hist['Low']
+    close_prev = hist['Close'].shift(1)
+    tr = pd.concat([high - low, (high - close_prev).abs(), (low - close_prev).abs()], axis=1).max(axis=1)
+    atr = tr.ewm(span=period, adjust=False).mean()
+    # NaN-safe
+    atr.replace([np.inf, -np.inf], np.nan, inplace=True)
+    return atr
+
+
+def calculate_obv(hist: pd.DataFrame, period: int = 14) -> pd.Series:
+    """Calculate On-Balance Volume (OBV)"""
+    if hist is None or hist.empty or 'Close' not in hist.columns or 'Volume' not in hist.columns:
+        return pd.Series(dtype=float, index=hist.index if hist is not None else None)
+    price_change = hist['Close'].diff()
+    obv = (price_change.fillna(0).apply(lambda x: x if x > 0 else 0) * hist['Volume']).cumsum()
+    # NaN-safe
+    obv.replace([np.inf, -np.inf], np.nan, inplace=True)
+    return obv
+
+
 def get_chart_state(ticker: str) -> Dict:
     """Get persisted chart state (drawings, annotations) from localStorage"""
     # This would be populated via JavaScript postMessage from frontend
@@ -169,6 +219,9 @@ def render_indicator_toggles(current_indicators: List[str], key: str = 'chart_in
         'Supply/Demand Zones': '📦 Supply/Demand',
         'Momentum Signals': '⚡ Momentum',
         'Volume Profile': '📊 Vol Profile',
+        'Stochastic': '📈 Stochastic (14,3)',
+        'ATR': '📉 ATR (14)',
+        'OBV': '📊 OBV',
     }
 
     selected = list(current_indicators)
