@@ -7,14 +7,19 @@ Overlays: VWAP, Bollinger, Keltner, Volume Profile
 Sync: Click ticker in AG Grid → chart updates instantly
 """
 import streamlit as st
+from pathlib import Path
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
+from plotly.subplots import make_subgraphs
 import yfinance as yf
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any
 import json
+from pathlib import Path
+
+# Plotly figure creation
+from plotly.subplots import make_subplots
 
 # Technical indicator parameters
 INDICATOR_PARAMS = {
