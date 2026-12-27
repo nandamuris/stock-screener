@@ -340,6 +340,57 @@ def render_market_header():
     st.markdown(html, unsafe_allow_html=True)
 
 # ============================================================
+# AUTO-REFRESH CONTROLS — toggle + interval selector
+# ============================================================
+def render_auto_refresh_controls():
+    """Render auto-refresh toggle and interval selector in the header area."""
+    if "auto_refresh_enabled" not in st.session_state:
+        st.session_state.auto_refresh_enabled = False
+    if "refresh_interval" not in st.session_state:
+        st.session_state.refresh_interval = 30
+
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        st.session_state.auto_refresh_enabled = st.checkbox(
+            "🔄 Auto-Refresh",
+            value=st.session_state.auto_refresh_enabled,
+            key="auto_refresh_toggle",
+            help="Auto-refresh market data at the selected interval",
+        )
+    with c2:
+        st.session_state.refresh_interval = st.selectbox(
+            "Interval",
+            options=["30s", "1min", "5min", "15min", "30min"],
+            index=["30s", "1min", "5min", "15min", "30min"].index(
+                st.session_state.refresh_interval
+            ),
+            key="refresh_interval_select",
+            label_visibility="collapsed",
+        )
+
+    if st.session_state.auto_refresh_enabled:
+        interval_map = {"30s": 30, "1min": 60, "5min": 300, "15min": 900, "30min": 1800}
+        interval_ms = interval_map.get(st.session_state.refresh_interval, 30) * 1000
+        st.components.v1.html(
+            f"""
+            <script>
+            (function() {{
+                const ms = {interval_ms};
+                const key = "autorun_{Date.now()}";
+                if (!window.__ar_key) {{
+                    window.__ar_key = key;
+                    setInterval(function() {{
+                        try {{ window.parent.st.rerun(); }} catch (e) {{}}
+                    }}, ms);
+                }}
+            }})();
+            </script>
+            """,
+            height=0,
+        )
+
+
+# ============================================================
 # BLOOMBERG-STYLE LIVE MARKET HEADER BAR
 # ============================================================
 def render_market_header():

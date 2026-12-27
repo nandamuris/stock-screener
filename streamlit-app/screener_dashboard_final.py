@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 # Import new screening engine modules
 from features import render_features_tab
+from features.sector_exposure import render_sector_exposure, integrate_sector_exposure_tab
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent / "shared" / "src"))
 sys.path.insert(0, str(Path(__file__).parent))  # Add streamlit-app directory for local modules
@@ -2845,7 +2846,7 @@ with st.sidebar:
         ("🔔 Alerts & Execution", ["🔔 Alerts", "[OK] Trusted Signals", "[ROCKET] Execute", "[LIST] Order Panel", "📊 Market Pulse", "📊 Position Panel"]),
         ("🔬 Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain", "🔭 Ticker 360°"]),
         ("📈 Charts", ["📈 Chart Drawer", "🔗 Linked Charts", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase"]),
-        ("🏭 Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🌍 Market Regime", "🌍 Macro Regime Dashboard"]),
+        ("🏭 Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🏭 Sector Exposure", "🌍 Market Regime", "🌍 Macro Regime Dashboard"]),
         ("⚠️ Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager", "🎯 Regime-Aware Risk Budget", "🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
         ("🛡️ Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
         ("📐 Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
@@ -3428,6 +3429,13 @@ if _user := st.session_state.get("auth_user"):
 if _page == "🏠 Cockpit":
     render_pro_header("Stock Screener", "Terminal • Live Data")
 
+    # Auto-refresh controls
+    try:
+        from header_and_tokens import render_auto_refresh_controls
+        render_auto_refresh_controls()
+    except Exception:
+        pass
+
     # Account row from Alpaca if connected, else placeholders
     _op_panel = None
     if ORDER_PANEL_AVAILABLE:
@@ -3436,9 +3444,6 @@ if _page == "🏠 Cockpit":
         except Exception:
             _op_panel = None
     render_pro_account_row(_op_panel)
-
-    # Market status chip (Bloomberg-style)
-    render_market_status("open", "Regular Session")
 
     render_page_header("Cockpit", "Morning workflow: regime → signals → earnings → risk → research")
 
@@ -7620,6 +7625,10 @@ elif _page == "📊 Multi-Timeframe Phase":
 # ----- SECTOR RELATIVE STRENGTH -----
 elif _page == "🏭 Sector Relative Strength":
     render_sector_rs_tab(T, df, df['ticker'].tolist()[:100])
+
+# ----- SECTOR EXPOSURE -----
+elif _page == "🏭 Sector Exposure":
+    integrate_sector_exposure_tab()
 
 # ----- MACRO REGIME DASHBOARD -----
 elif _page == "🌍 Macro Regime Dashboard":

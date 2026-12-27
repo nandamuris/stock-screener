@@ -30,7 +30,10 @@ Data sources:
 import base64
 import math
 import sys
-from datetime import datetime, timedelta, time as dtime
+from datetime import datetime, timedelta, time as dtime, timezone
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -823,6 +826,23 @@ def _inject_css(t: Dict) -> None:
     .today-meta .k {{ color: {text}; opacity: 0.55; }}
     .today-meta .v {{ color: {bright}; font-weight: 700; font-family: {mono}; }}
 
+    .mag-panel {{
+        background: {card}; border: 1px solid {border}; border-left: 4px solid {blue};
+        border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;
+    }}
+    .mag-title {{
+        font-size: 0.8rem; font-weight: 800; text-transform: uppercase;
+        letter-spacing: 0.5px; color: {bright}; margin-bottom: 8px;
+    }}
+    .mag-grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }}
+    .mag-card {{
+        background: {header}; border: 1px solid {border}; border-radius: 8px;
+        padding: 8px 10px;
+    }}
+    .mag-label {{ font-size: 0.72rem; color: {text}; opacity: 0.65; margin-bottom: 4px; }}
+    .mag-value {{ font-size: 1.1rem; font-weight: 800; font-family: {mono}; margin-bottom: 2px; }}
+    .mag-sub {{ font-size: 0.68rem; color: {text}; opacity: 0.5; }}
+
     .rail {{
         background: {card}; border: 1px solid {border}; border-radius: 10px;
         padding: 10px 12px; margin-bottom: 10px;
@@ -929,7 +949,7 @@ def render_today_page() -> None:
     st.markdown('<div class="today-wrap">', unsafe_allow_html=True)
 
     # ---- Header ----
-    now_et = datetime.now()
+    now_et = datetime.now(ET)
     _mode_now = st.session_state.get("_eff_mode", st.session_state.get("scan_mode", MODE_REGULAR))
     _mode_cfg = mode_config(_mode_now)
     _mode_label = _mode_cfg["label"]
@@ -980,6 +1000,76 @@ def render_today_page() -> None:
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
+
+    # ---- Market-at-a-Glance panel ----
+    @st.cache_data(ttl=60, show_spinner=False)
+    def _mag_snapshot():
+        try:
+            spy = yf.download("SPY", period="260d", interval="1d", progress=False, auto_adjust=True)
+            if isinstance(spy.columns, pd.MultiIndex):
+                spy.columns = spy.columns.get_level_values(0)
+            spy_close = float(spy["Close"].iloc[-1]) if not spy.empty else None
+            spy_sma200 = float(spy["Close"].rolling(200).mean().iloc[-1]) if not spy.empty and len(spy) >= 200 else None
+            spy_bullish = spy_close > spy_sma200 if spy_close is not None and spy_sma200 is not None else None
+        except Exception:
+            spy_close = spy_sma200 = None
+            spy_bullish = None
+
+        breadth_pct = 0.0
+        adv = dec = 0
+        for tkr in UNIVERSE[:50]:
+            try:
+                d = yf.download(tkr, period="60d", interval="1d", progress=False, auto_adjust=True)
+                if isinstance(d.columns, pd.MultiIndex):
+                    d.columns = d.columns.get_level_values(0)
+                if d.empty:
+                    continue
+                px = float(d["Close"].iloc[-1])
+                sma50 = float(d["Close"].rolling(50).mean().iloc[-1]) if len(d) >= 50 else px
+                if px > sma50:
+                    adv += 1
+                else:
+                    dec += 1
+            except Exception:
+                continue
+        total = adv + dec
+        breadth_pct = round(adv / total * 100, 1) if total else 0.0
+
+        return {
+            "breadth_pct": breadth_pct,
+            "adv": adv,
+            "dec": dec,
+            "spy_close": spy_close,
+            "spy_sma200": spy_sma200,
+            "spy_phase": "Bullish" if spy_bullish is True else ("Bearish" if spy_bullish is False else "N/A"),
+        }
+
+    _mag = _mag_snapshot()
+    _breadth_color = "#00d4aa" if _mag["breadth_pct"] >= 40 else ("#ffb74d" if _mag["breadth_pct"] >= 20 else "#ff6b6b")
+    _spy_color = "#00d4aa" if _mag["spy_phase"] == "Bullish" else ("#ff6b6b" if _mag["spy_phase"] == "Bearish" else "#ffb74d")
+
+    st.markdown(f"""
+    <div class="mag-panel">
+        <div class="mag-title">Market-at-a-Glance</div>
+        <div class="mag-grid">
+            <div class="mag-card">
+                <div class="mag-label">Breadth %</div>
+                <div class="mag-value" style="color:{_breadth_color}">{_mag['breadth_pct']:.1f}%</div>
+                <div class="mag-sub">{_mag['adv']} advancing / {_mag['dec']} declining (top 50)</div>
+            </div>
+            <div class="mag-card">
+                <div class="mag-label">SPY Phase</div>
+                <div class="mag-value" style="color:{_spy_color}">{_mag['spy_phase']}</div>
+                <div class="mag-sub">price vs 200-day MA</div>
+            </div>
+            <div class="mag-card">
+                <div class="mag-label">Active Signals</div>
+                <div class="mag-value" style="color:#58a6ff">—</div>
+                <div class="mag-sub">signals from screener universe</div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
     # ---- Controls (sidebar) ----
     with st.sidebar:
@@ -1051,7 +1141,7 @@ def render_today_page() -> None:
         st.caption("Scan refreshes fresh yfinance data. Raises on API limits if run too often.")
 
     # ---- Auto-refresh + session-transition countdown ----
-    _now_dt = datetime.now()
+    _now_dt = datetime.now(ET)
     _eff_now = st.session_state.get("_eff_mode", st.session_state.get("scan_mode", MODE_REGULAR))
     _cfg_now = mode_config(_eff_now)
 

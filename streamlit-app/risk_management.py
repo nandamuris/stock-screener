@@ -904,6 +904,7 @@ _TABS = {
     "📊 TCA & Slippage Analysis": render_tca_analysis,
     "🛡️ Drawdown Circuit Breaker": render_drawdown_breaker,
     "🏭 Sector/Industry Caps": render_sector_industry_caps,
+    "📊 Sector Exposure": render_sector_exposure,
     "📊 TCA & Slippage Dashboard": render_tca_dashboard,
 }
 

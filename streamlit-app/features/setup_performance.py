@@ -14,6 +14,13 @@ import plotly.graph_objects as go
 import plotly.express as px
 import streamlit as st
 
+# NaN Guard - safe numeric coercion
+try:
+    from nan_guard import safe_float, safe_int
+except Exception:
+    safe_float = lambda v, d=0.0: d if v is None or (isinstance(v, float) and np.isnan(v)) else float(v)
+    safe_int = lambda v, d=0: d if v is None or (isinstance(v, float) and np.isnan(v)) else int(v)
+
 
 @st.cache_data(ttl=300)
 def fetch_trade_journal() -> pd.DataFrame:
@@ -55,8 +62,8 @@ def render_setup_performance(T: Dict):
     """Render the Setup Performance Dashboard."""
     st.markdown("### 📊 Setup Performance Dashboard")
 
-    tab_overview, tab_by_setup, tab_by_time, tab_by_regime, tab_mae_mfe, tab_rmult = st.tabs([
-        "📊 Overview", "🎯 By Setup", "🕐 By Time", "🌡️ By Regime", "📉 MAE/MFE", "📏 R-Multiple"
+    tab_overview, tab_by_setup, tab_by_time, tab_by_regime, tab_mae_mfe, tab_rmult, tab_annual = st.tabs([
+        "📊 Overview", "🎯 By Setup", "🕐 By Time", "🌡️ By Regime", "📉 MAE/MFE", "📏 R-Multiple", "📈 Annual Metrics"
     ])
 
     df = fetch_trade_journal()
@@ -332,6 +339,63 @@ def render_setup_performance(T: Dict):
                 st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("R-multiple data requires stop_price and exit_price. Log these when closing trades.")
+
+    with tab_annual:
+        st.markdown("#### 📈 Annual Performance Metrics")
+        st.caption("Computed from daily P&L returns of closed trades.")
+
+        # Daily P&L returns
+        if "exit_date" in closed.columns and "pnl" in closed.columns:
+            daily_returns = closed.groupby("exit_date")["pnl"].sum()
+            daily_returns = daily_returns.sort_index()
+
+            if len(daily_returns) >= 2:
+                # Calculate annual metrics (all NaN-guarded)
+                total_pnl = safe_float(daily_returns.sum(), 0.0)
+                trading_days = len(daily_returns)
+
+                mean_daily = safe_float(daily_returns.mean(), 0.0)
+                std_daily = safe_float(daily_returns.std(), 0.0)
+
+                # Annualized return (assuming 252 trading days per year)
+                annualized_return = mean_daily * 252
+
+                # Annualized volatility
+                annualized_vol = std_daily * (252 ** 0.5)
+
+                # Sharpe ratio (assuming risk-free rate of 0)
+                sharpe = (annualized_return / annualized_vol) if annualized_vol > 0 else 0.0
+
+                # Sortino ratio (using downside deviation)
+                downside_returns = daily_returns[daily_returns < 0]
+                downside_std = downside_returns.std() if len(downside_returns) > 1 else 0.0
+                annualized_downside_vol = safe_float(downside_std * (252 ** 0.5), 0.0)
+                sortino = (annualized_return / annualized_downside_vol) if annualized_downside_vol > 0 else 0.0
+
+                # Display metrics
+                m1, m2, m3, m4, m5 = st.columns(5)
+                m1.metric("Total Trades", total_trades)
+                m2.metric("Annualized Return", f"{annualized_return:,.2f}" if annualized_return != 0 else "N/A")
+                m3.metric("Annualized Volatility", f"{annualized_vol:,.2f}" if annualized_vol != 0 else "N/A")
+                m4.metric("Sharpe Ratio", f"{sharpe:.2f}" if sharpe != 0 else "N/A")
+                m5.metric("Sortino Ratio", f"{sortino:.2f}" if sortino != 0 else "N/A")
+
+                # Additional stats
+                st.markdown("#### 📊 Additional Statistics")
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    st.metric("Trading Days", trading_days)
+                with c2:
+                    st.metric("Avg Daily P&L", f"${mean_daily:,.2f}")
+                with c3:
+                    max_daily = safe_float(daily_returns.max(), 0.0)
+                    min_daily = safe_float(daily_returns.min(), 0.0)
+                    st.metric("Max Daily P&L", f"${max_daily:,.2f}")
+                    st.metric("Min Daily P&L", f"${min_daily:,.2f}")
+            else:
+                st.info("Insufficient data for annual metrics. Need at least 2 trading days.")
+        else:
+            st.info("Exit date or P&L data not available for annual metrics.")
 
 
 def render_setup_performance_tab(T: Dict):

@@ -7,6 +7,7 @@ Modular feature tabs for the trading dashboard.
 from .alerts import render_alerts_panel, AlertConfig
 from .execution import render_execution_panel
 from .sector_heatmap import render_sector_heatmap
+from .sector_exposure import render_sector_exposure, integrate_sector_exposure_tab
 from .market_internals import render_market_internals
 from .vwap_chart import render_vwap_chart
 from .walkforward_backtest import render_walkforward_backtest
@@ -22,6 +23,8 @@ __all__ = [
     "render_alerts_panel",
     "render_execution_panel",
     "render_sector_heatmap",
+    "render_sector_exposure",
+    "integrate_sector_exposure_tab",
     "render_market_internals",
     "render_vwap_chart",
     "render_walkforward_backtest",
