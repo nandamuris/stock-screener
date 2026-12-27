@@ -6207,7 +6207,7 @@ elif _page == "📈 TradingView Style":
                 hist.columns = hist.columns.get_level_values(0)
 
             if not hist.empty:
-                render_professional_chart(ticker, hist, strategy="Swing Trading", timeframe=timeframe)
+                render_professional_chart(ticker, df, strategy="Swing Trading", timeframe=timeframe)
             else:
                 # Fallback: use cached demo data for common tickers
                 fallback_dfs = {
