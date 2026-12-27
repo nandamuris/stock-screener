@@ -172,14 +172,19 @@ jobs:
         if: steps.commit.outputs.has_changes == 'true'
         run: |
           git fetch origin main
+          # Stash any unstaged/untracked changes so rebase can proceed
+          git stash --include-untracked || true
           # Rebase our local commit(s) on top of origin/main. If rebase hits
           # conflicts, abort (this restores our local commit intact) and fail
           # the step safely — no scan data is lost, someone can resolve manually.
           if ! git rebase origin/main; then
             git rebase --abort
             echo "::error::Push blocked: local main diverged from origin/main. Resolve conflicts manually and rerun."
+            git stash pop || true
             exit 1
           fi
+          # Restore stashed changes (best-effort)
+          git stash pop || true
 
       - name: Push changes
         if: steps.commit.outputs.has_changes == 'true'
