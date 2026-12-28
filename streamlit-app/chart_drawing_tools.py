@@ -1,177 +1,171 @@
 """
-Chart Drawing Tools — Trend lines, Fibonacci retracements, and annotations.
+Chart Drawing & Tools — Trend lines, Fibonacci, channels, measure tool.
+=============================================================================
+Provides drawing tools overlay on Plotly charts. Uses Plotly's built-in
+shapes and annotations for persistence.
 
-Provides Plotly helper functions for adding technical drawing overlays
-to financial charts.
+Usage:
+    from chart_drawing_tools import DrawingTools, render_drawing_toolbar
+    tools = DrawingTools()
+    render_drawing_toolbar(tools)
+    fig = tools.apply_to_figure(fig)
 """
 
-from typing import Dict, Any, List, Optional, Tuple
+from __future__ import annotations
+
+import streamlit as st
 import plotly.graph_objects as go
-from datetime import datetime
+import json
+from typing import List, Dict, Any, Optional, Tuple
+from pathlib import Path
+
+_DRAWINGS_FILE = Path("data/drawings.json")
 
 
-def add_trendline(
-    fig: go.Figure,
-    p1: Tuple[Any, float],
-    p2: Tuple[Any, float],
-    color: str = "#539BF5",
-    width: int = 2,
-    dash: str = "solid",
-    name: str = "Trendline",
-    row: Optional[int] = None,
-    col: Optional[int] = None,
-) -> go.Figure:
-    """
-    Add a trendline connecting two points (x, y) to a Plotly chart.
+class DrawingTools:
+    """Manage chart drawings (trend lines, Fibonacci, channels, etc.)."""
 
-    Args:
-        fig: Plotly figure
-        p1: (x1, y1) start point
-        p2: (x2, y2) end point
-        color: Line color
-        width: Line width
-        dash: 'solid', 'dash', 'dot', etc.
-        name: Trace name
-    """
-    fig.add_trace(go.Scatter(
-        x=[p1[0], p2[0]],
-        y=[p1[1], p2[1]],
-        mode="lines",
-        name=name,
-        line=dict(color=color, width=width, dash=dash),
-        showlegend=False,
-    ), row=row, col=col)
-    return fig
+    def __init__(self):
+        self.drawings: List[Dict[str, Any]] = self._load()
 
+    def _load(self) -> List[Dict[str, Any]]:
+        if _DRAWINGS_FILE.exists():
+            try:
+                return json.loads(_DRAWINGS_FILE.read_text())
+            except Exception:
+                return []
+        return []
 
-def add_horizontal_line(
-    fig: go.Figure,
-    y: float,
-    color: str = "#DBAB09",
-    width: int = 1.5,
-    dash: str = "dash",
-    text: str = "",
-    row: Optional[int] = None,
-    col: Optional[int] = None,
-) -> go.Figure:
-    """Add a horizontal support/resistance line with optional label."""
-    fig.add_hline(
-        y=y,
-        line_color=color,
-        line_width=width,
-        line_dash=dash,
-        annotation_text=text,
-        annotation_position="top right",
-        annotation_font=dict(size=10, color=color),
-        row=row,
-        col=col,
-    )
-    return fig
+    def _save(self) -> None:
+        _DRAWINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _DRAWINGS_FILE.write_text(json.dumps(self.drawings, indent=2, default=str))
 
+    def add_trend_line(self, x0: str, y0: float, x1: str, y1: float,
+                       color: str = "#539BF5", width: int = 2) -> None:
+        self.drawings.append({
+            "type": "trend_line", "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+            "color": color, "width": width,
+        })
+        self._save()
 
-def add_fibonacci_retracement(
-    fig: go.Figure,
-    high_price: float,
-    low_price: float,
-    x_start: Any,
-    x_end: Any,
-    row: Optional[int] = None,
-    col: Optional[int] = None,
-) -> go.Figure:
-    """
-    Add Fibonacci retracement levels (0.236, 0.382, 0.5, 0.618, 0.786)
-    between a high and low price.
-    """
-    diff = high_price - low_price
-    levels = [
-        (0.0, "#F85149", "0% (High)"),
-        (0.236, "#DBAB09", "23.6%"),
-        (0.382, "#539BF5", "38.2%"),
-        (0.5, "#39C5CF", "50.0%"),
-        (0.618, "#3FB950", "61.8% (Golden)"),
-        (0.786, "#A371F7", "78.6%"),
-        (1.0, "#F85149", "100% (Low)"),
-    ]
+    def add_fibonacci(self, x0: str, y0: float, x1: str, y1: float) -> None:
+        levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0]
+        self.drawings.append({
+            "type": "fibonacci", "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+            "levels": levels, "color": "#DBAB09",
+        })
+        self._save()
 
-    for ratio, color, label in levels:
-        price = high_price - (diff * ratio)
-        fig.add_shape(
-            type="line",
-            x0=x_start,
-            y0=price,
-            x1=x_end,
-            y1=price,
-            line=dict(color=color, width=1, dash="dot"),
-            row=row,
-            col=col,
-        )
-        fig.add_annotation(
-            x=x_end,
-            y=price,
-            text=f" {label}: ${price:,.2f}",
-            showarrow=False,
-            xanchor="left",
-            font=dict(size=9, color=color),
-            row=row,
-            col=col,
-        )
+    def add_horizontal_line(self, y: float, color: str = "#8B949E",
+                            dash: str = "dash") -> None:
+        self.drawings.append({
+            "type": "hline", "y": y, "color": color, "dash": dash,
+        })
+        self._save()
 
-    return fig
+    def add_rectangle(self, x0: str, y0: float, x1: str, y1: float,
+                      color: str = "rgba(83,155,245,0.1)") -> None:
+        self.drawings.append({
+            "type": "rectangle", "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+            "color": color,
+        })
+        self._save()
+
+    def clear_all(self) -> None:
+        self.drawings = []
+        self._save()
+
+    def apply_to_figure(self, fig: go.Figure) -> go.Figure:
+        """Apply all drawings to a Plotly figure."""
+        for d in self.drawings:
+            if d["type"] == "trend_line":
+                fig.add_shape(type="line", x0=d["x0"], y0=d["y0"],
+                              x1=d["x1"], y1=d["y1"],
+                              line=dict(color=d["color"], width=d["width"]))
+            elif d["type"] == "hline":
+                fig.add_hline(y=d["y"], line_dash=d["dash"],
+                              line_color=d["color"])
+            elif d["type"] == "rectangle":
+                fig.add_shape(type="rect", x0=d["x0"], y0=d["y0"],
+                              x1=d["x1"], y1=d["y1"],
+                              fillcolor=d["color"], line=dict(width=0))
+            elif d["type"] == "fibonacci":
+                y_range = d["y1"] - d["y0"]
+                for level in d["levels"]:
+                    y = d["y0"] + y_range * level
+                    fig.add_hline(y=y, line_dash="dot", line_color=d["color"],
+                                  annotation_text=f"{level:.3f}")
+        return fig
 
 
-def add_annotation(
-    fig: go.Figure,
-    x: Any,
-    y: float,
-    text: str,
-    color: str = "#F9FAFB",
-    bgcolor: str = "#151B26",
-    row: Optional[int] = None,
-    col: Optional[int] = None,
-) -> go.Figure:
-    """Add a custom annotation callout box on the chart."""
-    fig.add_annotation(
-        x=x,
-        y=y,
-        text=text,
-        showarrow=True,
-        arrowhead=2,
-        arrowsize=1,
-        arrowwidth=2,
-        arrowcolor=color,
-        font=dict(size=10, color=color),
-        bgcolor=bgcolor,
-        bordercolor=color,
-        borderwidth=1,
-        borderpad=4,
-        row=row,
-        col=col,
-    )
-    return fig
+def render_drawing_toolbar(tools: DrawingTools) -> None:
+    """Render a drawing tools toolbar."""
+    st.markdown("#### 🎨 Drawing Tools")
+    cols = st.columns(6)
+    with cols[0]:
+        if st.button("📏 Trend Line", key="draw_trend"):
+            st.session_state["drawing_mode"] = "trend_line"
+    with cols[1]:
+        if st.button("📐 Fibonacci", key="draw_fib"):
+            st.session_state["drawing_mode"] = "fibonacci"
+    with cols[2]:
+        if st.button("➖ H-Line", key="draw_hline"):
+            st.session_state["drawing_mode"] = "hline"
+    with cols[3]:
+        if st.button("⬜ Rectangle", key="draw_rect"):
+            st.session_state["drawing_mode"] = "rectangle"
+    with cols[4]:
+        if st.button("🗑️ Clear All", key="draw_clear"):
+            tools.clear_all()
+            st.rerun()
+    with cols[5]:
+        mode = st.session_state.get("drawing_mode", "none")
+        st.caption(f"Mode: {mode}")
 
 
-def render_chart_drawing_toolbar(key: str = "chart_tools") -> Dict[str, Any]:
-    """
-    Render a toolbar for chart drawing tools (trendline, horizontal line, Fibonacci).
+def render_measure_tool(df: pd.DataFrame) -> None:
+    """Render a measure tool for price/time distance."""
+    st.markdown("#### 📏 Measure Tool")
+    if df is None or df.empty:
+        st.warning("No data for measure tool")
+        return
+    col1, col2 = st.columns(2)
+    with col1:
+        start_idx = st.number_input("Start bar", min_value=0, max_value=len(df)-1, value=0)
+    with col2:
+        end_idx = st.number_input("End bar", min_value=0, max_value=len(df)-1, value=min(10, len(df)-1))
 
-    Returns user selection dict.
-    """
-    st.markdown("""
-    <div style="display:flex;align-items:center;gap:8px;padding:6px 12px;
-                background:var(--t-header);border:0.5px solid var(--t-border);
-                border-radius:8px;margin-bottom:8px;">
-        <span style="font-size:0.75rem;font-weight:600;font-family:var(--font-mono);color:var(--t-bright);">
-            DRAWING TOOLS:
-        </span>
-    </div>
-    """, unsafe_allow_html=True)
+    if start_idx < end_idx:
+        start_price = float(df["Close"].iloc[start_idx])
+        end_price = float(df["Close"].iloc[end_idx])
+        price_change = end_price - start_price
+        pct_change = (price_change / start_price) * 100
+        bars = end_idx - start_idx
 
-    tools = ["None", "Trendline", "Horizontal S/R", "Fibonacci Retracement", "Annotation"]
-    selected_tool = st.selectbox(
-        "Active Tool",
-        options=tools,
-        key=f"{key}_selected_tool",
-        label_visibility="collapsed",
-    )
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("Price Change", f"${price_change:+.2f}")
+        with col2:
+            st.metric("% Change", f"{pct_change:+.2f}%")
+        with col3:
+            st.metric("Bars", str(bars))
 
-    return {"tool": selected_tool}
+
+def render_chart_template_manager() -> None:
+    """Manage saved chart templates (indicator sets)."""
+    st.markdown("#### 📋 Chart Templates")
+    if "chart_templates" not in st.session_state:
+        st.session_state["chart_templates"] = {}
+
+    templates = st.session_state["chart_templates"]
+    if templates:
+        for name, config in templates.items():
+            st.caption(f"• {name}: {config.get('indicators', [])}")
+
+    new_name = st.text_input("Template name", key="new_template_name")
+    new_indicators = st.multiselect("Indicators", ["SMA20", "SMA50", "EMA9", "RSI", "MACD", "BB", "VWAP"],
+                                    key="new_template_indicators")
+    if st.button("Save Template") and new_name:
+        templates[new_name] = {"indicators": new_indicators}
+        st.success(f"Saved template: {new_name}")
+        st.rerun()
