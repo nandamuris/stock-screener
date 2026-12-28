@@ -52,6 +52,24 @@ from table_components import (
     toast, show_toast,
 )
 
+# Design system + next features (additive enhancements)
+try:
+    from design_system import *
+    from next_features import (
+        home_dashboard,
+        data_table as ndata_table,
+        micro_interactions,
+        render_bracket_order_panel,
+        render_position_alerts,
+        sparkline_col,
+    )
+    DESIGN_SYSTEM_AVAILABLE = True
+    NEXT_FEATURES_AVAILABLE = True
+except Exception as _e:
+    DESIGN_SYSTEM_AVAILABLE = False
+    NEXT_FEATURES_AVAILABLE = False
+    _NF_ERR = str(_e)
+
 # Tier 2 Trading Tools
 try:
     from order_panel import render_order_panel, OrderPanel
@@ -2787,13 +2805,30 @@ holds = total - buys - sells
 try:
     _json_path = Path("data/daily_scans/latest.json")
     _json_scan_date = None
+    _newer_empty_scan = False
     if _json_path.exists():
         with open(_json_path) as _f:
             _json_scan_date = json.load(_f).get("scan_date")
+
+    # Check if there's a newer empty scan (0 buys/0 sells) — if so, the date
+    # mismatch is expected (market regime gate suppressed signals) and we
+    # should suppress the stale-signal warning.
+    _scan_dir = Path("data/daily_scans")
+    if _json_scan_date and _scan_dir.exists():
+        for _sp in _scan_dir.glob("scan_*.json"):
+            try:
+                _sd = json.loads(_sp.read_text())
+                _sp_date = _sd.get("scan_date", "")
+                if _sp_date > _json_scan_date and not (_sd.get("buys") or _sd.get("sells")):
+                    _newer_empty_scan = True
+                    break
+            except Exception:
+                continue
 except Exception:
     _json_scan_date = None
+    _newer_empty_scan = False
 _csv_scan_date = mtimes['csv'].strftime('%Y-%m-%d') if mtimes.get('csv') else None
-if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date:
+if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date and not _newer_empty_scan:
     st.sidebar.warning(
         f"⚠️ Stale signals: signals are from **{_json_scan_date}** but the universe "
         f"CSV is from **{_csv_scan_date}**. BUY/SELL counts reflect the older scan. "
@@ -3482,8 +3517,21 @@ if _page == "🏠 Cockpit":
 
     render_ticker_drawer(T)
 
+    # Micro-interactions (toasts, empty states, shortcut cheat sheet)
+    if NEXT_FEATURES_AVAILABLE:
+        try:
+            micro_interactions()
+        except Exception:
+            pass
+
     render_page_header("Cockpit", "Morning workflow: regime → signals → earnings → risk → research")
 
+    # Home dashboard ("portfolio at a glance")
+    if NEXT_FEATURES_AVAILABLE:
+        try:
+            home_dashboard(T=T)
+        except Exception:
+            pass
     # Top Signals table — compact tabular format
     _chip_tickers = []
     if 'df' in dir() and df is not None and not df.empty:
@@ -4071,18 +4119,26 @@ elif _page == "🌅 Pre-Market":
 elif _page == "🛠️ Features":
     from pro_platform import render_global_header, render_ticker_drawer
 
-    from pro_platform import render_global_header, render_ticker_drawer
-
     render_global_header(T, app_title="Market Terminal Pro")
+    render_ticker_drawer(T)
 
     from features import render_features_tab
     render_features_tab(T)
+
+    # Bracket orders + Position alerts
+    if NEXT_FEATURES_AVAILABLE:
+        try:
+            render_bracket_order_panel(key="bracket_order")
+            render_position_alerts(key="position_alerts")
+        except Exception:
+            pass
 
 # ----- WATCHLIST (Main Dashboard) -----
 elif _page == "[LIST] Watchlist":
     from pro_platform import render_global_header, render_ticker_drawer
 
     render_global_header(T, app_title="Market Terminal Pro")
+    render_ticker_drawer(T)
 
     # --- TOP: MARKET SIGNALS TABLES ---
     st.markdown('<div class="section-title">Top Buy Signals (Institutional Grade)</div>', unsafe_allow_html=True)
