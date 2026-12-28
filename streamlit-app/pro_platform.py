@@ -38,6 +38,8 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import streamlit as st
 
+from design_system import Theme, css_vars
+
 # design_system is optional (adopted later/earlier).
 try:  # pragma: no cover
     from design_system import sparkline as _ds_sparkline  # noqa: F401
@@ -46,67 +48,55 @@ except Exception:  # pragma: no cover
 
 
 # ---------------------------------------------------------------------------
-# CSS
+# CSS — now uses unified design system tokens (--ds-*)
 # ---------------------------------------------------------------------------
 PRO_CSS = """
 <style>
 /* ===== Pro Platform: global header + ticker drawer ===== */
-:root{
-  --pp-bg: #0B0E14;
-  --pp-card: #151B26;
-  --pp-header: #1C2330;
-  --pp-border: #2A3340;
-  --pp-text: #E5E7EB;
-  --pp-bright: #F9FAFB;
-  --pp-green: #3FB950;
-  --pp-red: #F85149;
-  --pp-blue: #539BF5;
-  --pp-yellow: #DBAB09;
-  --pp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
+/* All tokens now reference --ds-* from design_system.inject_theme() */
 /* Global app bar */
 .pp-header{
   position: sticky; top: 0; z-index: 900;
   display: flex; align-items: center; gap: 14px;
-  background: var(--pp-header);
-  border: 1px solid var(--pp-border);
-  border-radius: 10px;
-  padding: 8px 14px;
-  margin-bottom: 10px;
+  background: var(--ds-header);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: var(--ds-density-panel-padding);
+  margin-bottom: var(--ds-density-gap);
 }
 .pp-brand{
-  font-weight: 800; font-size: 0.92rem; color: var(--pp-bright);
+  font-weight: 800; font-size: 0.92rem; color: var(--ds-bright);
   letter-spacing: 0.2px; white-space: nowrap;
 }
-.pp-brand .pp-dot{ color: var(--pp-green); }
+.pp-brand .pp-dot{ color: var(--ds-green); }
 .pp-session{
   font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.6px; padding: 2px 8px; border-radius: 9999px;
+  letter-spacing: 0.6px; padding: 2px 8px; border-radius: var(--ds-radius-pill);
   border: 1px solid; white-space: nowrap;
 }
-.pp-session.open{ color: var(--pp-green); border-color: var(--pp-green)55; background: var(--pp-green)1a; }
-.pp-session.pre{ color: var(--pp-blue); border-color: var(--pp-blue)55; background: var(--pp-blue)1a; }
-.pp-session.closed{ color: var(--pp-yellow); border-color: var(--pp-yellow)55; background: var(--pp-yellow)1a; }
+.pp-session.open{ color: var(--ds-green); border-color: var(--ds-green)55; background: var(--ds-green)1a; }
+.pp-session.pre{ color: var(--ds-blue); border-color: var(--ds-blue)55; background: var(--ds-blue)1a; }
+.pp-session.closed{ color: var(--ds-yellow); border-color: var(--ds-yellow)55; background: var(--ds-yellow)1a; }
 .pp-eq{
-  font-family: var(--pp-mono); font-size: 0.95rem; font-weight: 700; color: var(--pp-bright);
+  font-family: var(--ds-font-mono); font-size: 0.95rem; font-weight: 700; color: var(--ds-bright);
   white-space: nowrap;
 }
-.pp-eq .pp-sub{ font-size: 0.66rem; color: var(--pp-text); opacity: 0.7; font-weight: 500; }
+.pp-eq .pp-sub{ font-size: 0.66rem; color: var(--ds-text); opacity: 0.7; font-weight: 500; }
 .pp-nav{ display: flex; gap: 6px; flex-wrap: wrap; }
 .pp-nav .pp-chip{
-  font-size: 0.7rem; font-weight: 600; color: var(--pp-text);
-  padding: 4px 9px; border-radius: 9999px;
-  border: 1px solid var(--pp-border); white-space: nowrap;
+  font-size: 0.7rem; font-weight: 600; color: var(--ds-text);
+  padding: 4px 9px; border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-border); white-space: nowrap;
 }
-.pp-nav .pp-chip:hover{ border-color: var(--pp-blue); color: var(--pp-bright); }
+.pp-nav .pp-chip:hover{ border-color: var(--ds-blue); color: var(--ds-bright); }
 .pp-spacer{ flex: 1 1 auto; }
 
 /* Ticker search results */
 .pp-results{
   position: absolute; right: 0; left: 0; top: calc(100% + 4px);
-  background: var(--pp-card);
-  border: 1px solid var(--pp-border);
-  border-radius: 10px;
+  background: var(--ds-card);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
   box-shadow: 0 12px 32px rgba(0,0,0,0.45);
   z-index: 2000;
   overflow: hidden;
@@ -116,13 +106,13 @@ PRO_CSS = """
 .pp-result{
   display: flex; align-items: center; gap: 10px;
   padding: 7px 12px;
-  border-bottom: 1px solid var(--pp-border);
-  font-family: var(--pp-mono); font-size: 0.8rem;
+  border-bottom: 1px solid var(--ds-border);
+  font-family: var(--ds-font-mono); font-size: 0.8rem;
 }
 .pp-result:last-child{ border-bottom: none; }
-.pp-result .pp-tk{ font-weight: 700; color: var(--pp-bright); }
-.pp-result .pp-nm{ color: var(--pp-text); opacity: 0.75; font-size: 0.74rem; }
-.pp-up{ color: var(--pp-green); } .pp-down{ color: var(--pp-red); } .pp-flat{ color: var(--pp-text); }
+.pp-result .pp-tk{ font-weight: 700; color: var(--ds-bright); }
+.pp-result .pp-nm{ color: var(--ds-text); opacity: 0.75; font-size: 0.74rem; }
+.pp-up{ color: var(--ds-green); } .pp-down{ color: var(--ds-red); } .pp-flat{ color: var(--ds-text); }
 
 /* ===== Ticker search + sparkline ===== */
 .pp-search{
@@ -130,15 +120,15 @@ PRO_CSS = """
 }
 .pp-search input{
   width: 100%;
-  background: var(--pp-card);
-  border: 1px solid var(--pp-border);
-  color: var(--pp-bright);
-  border-radius: 8px;
+  background: var(--ds-card);
+  border: 1px solid var(--ds-border);
+  color: var(--ds-bright);
+  border-radius: var(--ds-radius-sm);
   padding: 7px 10px;
   font-size: 0.82rem;
-  font-family: var(--pp-mono);
+  font-family: var(--ds-font-mono);
 }
-.pp-search input:focus{ outline: none; border-color: var(--pp-blue); }
+.pp-search input:focus{ outline: none; border-color: var(--ds-blue); }
 .pp-spark{ width: 100%; height: 110px; display: block; }
 .pp-spark svg{ width: 100%; height: 100%; }
 
@@ -150,35 +140,35 @@ PRO_CSS = """
 .pp-drawer{
   position: fixed; top: 0; right: 0; bottom: 0;
   width: min(560px, 94vw);
-  background: var(--pp-card);
-  border-left: 1px solid var(--pp-border);
+  background: var(--ds-card);
+  border-left: 1px solid var(--ds-border);
   box-shadow: -12px 0 40px rgba(0,0,0,0.45);
   padding: 16px 18px;
   overflow-y: auto;
-  color: var(--pp-text);
-  font-size: 0.85rem;
+  color: var(--ds-text);
+  font-size: var(--ds-density-font-size);
   z-index: 3001;
 }
 .pp-drawer .pp-close{
-  float: right; cursor: pointer; background: none; border: 1px solid var(--pp-border);
-  color: var(--pp-text); border-radius: 8px; padding: 2px 9px; font-size: 0.9rem;
+  float: right; cursor: pointer; background: none; border: 1px solid var(--ds-border);
+  color: var(--ds-text); border-radius: var(--ds-radius-sm); padding: 2px 9px; font-size: 0.9rem;
 }
 .pp-drawer .pp-tk-huge{
-  font-size: 1.6rem; font-weight: 800; color: var(--pp-bright); font-family: var(--pp-mono);
+  font-size: 1.6rem; font-weight: 800; color: var(--ds-bright); font-family: var(--ds-font-mono);
 }
-.pp-drawer .pp-price{ font-size: 1.15rem; font-weight: 700; font-family: var(--pp-mono); }
-.pp-drawer .pp-meta{ font-size: 0.74rem; color: var(--pp-text); opacity: 0.75; }
+.pp-drawer .pp-price{ font-size: 1.15rem; font-weight: 700; font-family: var(--ds-font-mono); }
+.pp-drawer .pp-meta{ font-size: 0.74rem; color: var(--ds-text); opacity: 0.75; }
 .pp-stats{
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0;
 }
 .pp-stat{
-  background: var(--pp-header); border: 1px solid var(--pp-border);
-  border-radius: 8px; padding: 8px 10px;
+  background: var(--ds-header); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm); padding: 8px 10px;
 }
 .pp-stat .pp-k{ font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.7; }
-.pp-stat .pp-v{ font-family: var(--pp-mono); font-weight: 700; color: var(--pp-bright); font-size: 0.95rem; }
+.pp-stat .pp-v{ font-family: var(--ds-font-mono); font-weight: 700; color: var(--ds-bright); font-size: 0.95rem; }
 .pp-actions{ display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.pp-hint{ font-size: 0.7rem; color: var(--pp-text); opacity: 0.55; margin-top: 10px; }
+.pp-hint{ font-size: 0.7rem; color: var(--ds-text); opacity: 0.55; margin-top: 10px; }
 </style>
 """
 

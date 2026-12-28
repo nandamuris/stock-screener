@@ -12,10 +12,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          'inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#2ecc71] disabled:pointer-events-none disabled:opacity-50',
+          'inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-terminal-green disabled:pointer-events-none disabled:opacity-50',
           variant === 'default'
-            ? 'bg-[#2ecc71] text-black hover:bg-[#2ecc71]/90'
-            : 'border border-[#383d47] bg-[#161a22] hover:bg-[#1e222d] text-[#d1d4dc]',
+            ? 'bg-terminal-green text-black hover:bg-terminal-green/90'
+            : 'border border-terminal-border bg-terminal-card hover:bg-terminal-header text-terminal-text',
           size === 'default' ? 'h-10 px-4 py-2' : 'h-8 px-3',
           className
         )}

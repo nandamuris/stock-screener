@@ -4,55 +4,55 @@
 
 @layer base {
   :root {
-    --background: 0 0% 5%;
-    --foreground: 210 40% 98%;
-    --card: 0 0% 7%;
-    --card-foreground: 210 40% 98%;
-    --popover: 0 0% 7%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 142 76% 56%;
+    --background: 11 14 20;
+    --foreground: 229 231 235;
+    --card: 21 27 38;
+    --card-foreground: 229 231 235;
+    --popover: 21 27 38;
+    --popover-foreground: 229 231 235;
+    --primary: 93 155 245;
     --primary-foreground: 0 0% 100%;
-    --secondary: 210 40% 12%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 215 20% 15%;
-    --muted-foreground: 215 15% 65%;
-    --accent: 215 20% 15%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 215 20% 20%;
-    --input: 215 20% 15%;
-    --ring: 142 76% 56%;
+    --secondary: 28 27 38;
+    --secondary-foreground: 229 231 235;
+    --muted: 42 51 64;
+    --muted-foreground: 139 148 158;
+    --accent: 42 51 64;
+    --accent-foreground: 229 231 235;
+    --destructive: 248 81 73;
+    --destructive-foreground: 0 0% 100%;
+    --border: 42 51 64;
+    --input: 42 51 64;
+    --ring: 93 155 245;
   }
 
   body {
-    background-color: #0e1117;
-    color: #d1d4dc;
+    background-color: #0B0E14;
+    color: #E5E7EB;
     font-family: 'Inter', system-ui, sans-serif;
   }
 }
 
 @layer components {
   .glass-panel {
-    background: rgba(30, 34, 45, 0.8);
+    background: rgba(21, 27, 38, 0.8);
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(56, 61, 71, 0.5);
+    border: 1px solid rgba(42, 51, 64, 0.5);
   }
 
   .tv-green {
-    color: #2ecc71;
+    color: #3FB950;
   }
 
   .tv-red {
-    color: #e74c3c;
+    color: #F85149;
   }
 
   .tv-blue {
-    color: #3498db;
+    color: #539BF5;
   }
 
   .tv-yellow {
-    color: #f1c40f;
+    color: #DBAB09;
   }
 }
 

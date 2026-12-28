@@ -1,6 +1,9 @@
 """
 Shared UI components for the stock screener dashboard.
 Provides consistent tables, empty states, and loading skeletons.
+
+Uses the unified design system tokens (--ds-*) from design_system.py
+while remaining backward-compatible with pages that still reference --t-*.
 """
 
 import pandas as pd
@@ -11,37 +14,57 @@ from typing import Optional, Dict, Callable, List, Any, Union
 from contextlib import contextmanager
 from datetime import datetime
 
+# Backward-compatible alias: old --t-* tokens now map to new --ds-* tokens.
+# Pages that inject --t-* via their own CSS will continue to work.
+_TOKEN_ALIAS = {
+    "--t-bg": "--ds-bg",
+    "--t-card": "--ds-card",
+    "--t-header": "--ds-header",
+    "--t-border": "--ds-border",
+    "--t-text": "--ds-text",
+    "--t-bright": "--ds-bright",
+    "--t-muted": "--ds-muted",
+    "--t-green": "--ds-green",
+    "--t-red": "--ds-red",
+    "--t-blue": "--ds-blue",
+    "--t-yellow": "--ds-yellow",
+    "--t-purple": "--ds-purple",
+    "--t-cyan": "--ds-cyan",
+    "--t-grid": "--ds-grid",
+    "--font-mono": "--ds-font-mono",
+}
+
 def style_signal(v) -> str:
     """Style for signal column (BUY/SELL/HOLD) using CSS variables."""
     s = str(v)
     if 'BUY' in s:
-        return 'background:var(--t-green)2e;color:var(--t-green);font-weight:700'
+        return 'background:var(--ds-green)2e;color:var(--ds-green);font-weight:700'
     if 'SELL' in s:
-        return 'background:var(--t-red)2e;color:var(--t-red);font-weight:700'
-    return 'color:var(--t-yellow)'
+        return 'background:var(--ds-red)2e;color:var(--ds-red);font-weight:700'
+    return 'color:var(--ds-yellow)'
 
 def style_change(v) -> str:
     """Style for percentage change columns using CSS variables."""
     try:
         val = float(v)
     except (TypeError, ValueError):
-        return 'color:var(--t-text);opacity:0.5'
+        return 'color:var(--ds-text);opacity:0.5'
     if val > 0:
-        return 'color:var(--t-green);font-weight:700'
+        return 'color:var(--ds-green);font-weight:700'
     if val < 0:
-        return 'color:var(--t-red);font-weight:700'
-    return 'color:var(--t-text);opacity:0.7'
+        return 'color:var(--ds-red);font-weight:700'
+    return 'color:var(--ds-text);opacity:0.7'
 
 def style_grade(v) -> str:
     """Style for grade column (A/B/C/D) using CSS variables."""
     s = str(v).upper()
     if s.startswith('A'):
-        return 'color:var(--t-green);font-weight:700'
+        return 'color:var(--ds-green);font-weight:700'
     if s.startswith('B'):
-        return 'color:var(--t-text)'
+        return 'color:var(--ds-text)'
     if s.startswith('C'):
-        return 'color:var(--t-yellow)'
-    return 'color:var(--t-red)'
+        return 'color:var(--ds-yellow)'
+    return 'color:var(--ds-red)'
 
 def fmt_price(x) -> str:
     """Format a price value."""
@@ -140,7 +163,7 @@ def render_table(
 
     if df is None or df.empty:
         st.markdown(
-            f'<div style="padding:2rem;text-align:center;color:var(--t-text);opacity:0.6;">'
+            f'<div style="padding:2rem;text-align:center;color:var(--ds-text);opacity:0.6;">'
             f'{empty_message}</div>',
             unsafe_allow_html=True,
         )
@@ -219,7 +242,7 @@ def _inject_table_interactivity(
     return None
 
 def _inject_table_styles():
-    """Inject professional table styles using CSS variables."""
+    """Inject professional table styles using design system CSS variables (--ds-*)."""
     st.markdown('''
     <style>
     .pro-table {
@@ -228,37 +251,37 @@ def _inject_table_styles():
         border-spacing: 0;
     }
     .pro-table th {
-        background: var(--t-header);
-        color: var(--t-bright);
+        background: var(--ds-header);
+        color: var(--ds-bright);
         font-size: 0.72rem;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.5px;
         padding: 8px 10px;
-        border-bottom: 0.5px solid var(--t-border);
-        border-right: 0.5px solid var(--t-border);
+        border-bottom: 0.5px solid var(--ds-border);
+        border-right: 0.5px solid var(--ds-border);
         text-align: left;
     }
     .pro-table th:last-child { border-right: none; }
     .pro-table td {
-        border-bottom: 0.5px solid var(--t-border);
-        border-right: 0.5px solid var(--t-border);
+        border-bottom: 0.5px solid var(--ds-border);
+        border-right: 0.5px solid var(--ds-border);
         padding: 6px 10px;
         font-size: 0.85rem;
-        color: var(--t-text);
+        color: var(--ds-text);
     }
     .pro-table td:last-child { border-right: none; }
     .pro-table tr:last-child td { border-bottom: none; }
-    .pro-table tr:hover td { background: var(--t-blue); }
+    .pro-table tr:hover td { background: var(--ds-blue); }
 
     .table-container {
-        border: 0.5px solid var(--t-border);
+        border: 0.5px solid var(--ds-border);
         border-radius: 10px;
         overflow: hidden;
-        background: var(--t-card);
+        background: var(--ds-card);
     }
 
-    /* TOAST NOTIFICATIONS (top-right, matches dashboard toast-wrap system) */
+    /* TOAST NOTIFICATIONS (top-right) */
     @keyframes slideIn {
         from { transform: translateX(120%); opacity: 0; }
         to { transform: translateX(0); opacity: 1; }
@@ -270,15 +293,15 @@ def _inject_table_styles():
     }
     .toast {
         pointer-events: auto;
-        background: var(--t-card); border: 1px solid var(--t-border);
-        border-left: 4px solid var(--t-blue);
+        background: var(--ds-card); border: 1px solid var(--ds-border);
+        border-left: 4px solid var(--ds-blue);
         border-radius: 10px; padding: 10px 14px; min-width: 260px;
         box-shadow: 0 4px 16px rgba(0,0,0,0.15);
-        font-size: 0.85rem; color: var(--t-text);
+        font-size: 0.85rem; color: var(--ds-text);
         animation: slideIn 0.2s ease-out;
     }
-    .toast.success { border-left-color: var(--t-green); }
-    .toast.error { border-left-color: var(--t-red); }
+    .toast.success { border-left-color: var(--ds-green); }
+    .toast.error { border-left-color: var(--ds-red); }
     .toast .toast-title {
         font-weight: 700; font-size: 0.8rem; margin-bottom: 2px;
         text-transform: uppercase; letter-spacing: 0.4px;
@@ -289,12 +312,12 @@ def _inject_table_styles():
         text-align:center; padding: 3rem 1.5rem;
     }
     .empty-icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
-    .empty-title { font-size: 1.15rem; font-weight: 600; color: var(--t-text); margin-bottom: 0.25rem; }
-    .empty-subtext { font-size: 0.85rem; color: var(--t-text); opacity: 0.6; margin-top: 0; }
+    .empty-title { font-size: 1.15rem; font-weight: 600; color: var(--ds-text); margin-bottom: 0.25rem; }
+    .empty-subtext { font-size: 0.85rem; color: var(--ds-text); opacity: 0.6; margin-top: 0; }
 
     .t-metric {
-        background: var(--t-card);
-        border: 0.5px solid var(--t-border);
+        background: var(--ds-card);
+        border: 0.5px solid var(--ds-border);
         border-radius: 10px;
         padding: 10px 12px;
         margin-bottom: 10px;
@@ -302,28 +325,28 @@ def _inject_table_styles():
     .t-metric-label {
         font-size: 0.7rem; font-weight: 600;
         letter-spacing: 0.3px;
-        color: var(--t-bright);
+        color: var(--ds-bright);
         padding-bottom: 4px;
-        border-bottom: 0.5px solid var(--t-border);
+        border-bottom: 0.5px solid var(--ds-border);
         margin-bottom: 6px;
         text-transform: none;
     }
     .t-metric-body { padding: 0; }
     .t-metric-value {
-        font-family: var(--font-mono);
+        font-family: var(--ds-font-mono);
         font-weight: 700;
         font-size: 1.25rem;
-        color: var(--t-text);
+        color: var(--ds-text);
     }
     .metric-delta {
-        font-size: 0.75rem; color: var(--t-text); margin-top: 3px;
+        font-size: 0.75rem; color: var(--ds-text); margin-top: 3px;
     }
 
     .skeleton-loader { display:flex; flex-direction:column; gap:8px; padding:1rem 0; }
-    .skeleton-label { font-size:0.85rem; color:var(--t-text); opacity:0.5; margin-bottom:0.2rem; }
-    .skeleton-line { height:10px; background:var(--t-border); border-radius:4px; margin-bottom:4px; }
+    .skeleton-label { font-size:0.85rem; color:var(--ds-text); opacity:0.5; margin-bottom:0.2rem; }
+    .skeleton-line { height:10px; background:var(--ds-border); border-radius:4px; margin-bottom:4px; }
     </style>
-    ''')
+    ''', unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
 # EMPTY STATE
@@ -332,7 +355,7 @@ def _inject_table_styles():
 def empty_state(message: str, subtext: Optional[str] = None,
                 icon: str = "ℹ️", key: Optional[str] = None) -> None:
     """
-    Render a centered empty state.
+    Render a centered empty state using design system tokens.
     """
     sub_html = '<div class="empty-subtext">' + subtext + '</div>' if subtext else ''
     st.markdown(

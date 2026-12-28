@@ -39,8 +39,8 @@ export const SelectTrigger = React.forwardRef<
       ref={ref}
       onClick={() => context.onOpenChange(!open)}
       className={cn(
-        'flex w-full items-center justify-between rounded-md border border-[#383d47] bg-[#161a22] px-3 py-2 text-sm placeholder:text-[#5b626e] focus:outline-none focus:ring-1 focus:ring-[#2ecc71] disabled:cursor-not-allowed disabled:opacity-50',
-        open && 'border-[#2ecc71]',
+        'flex w-full items-center justify-between rounded-md border border-terminal-border bg-terminal-card px-3 py-2 text-sm placeholder:text-terminal-muted focus:outline-none focus:ring-1 focus:ring-terminal-green disabled:cursor-not-allowed disabled:opacity-50',
+        open && 'border-terminal-green',
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ export const SelectContent = React.forwardRef<
     <div
       ref={ref}
       className={cn(
-        'absolute z-50 mt-2 w-full rounded-md border border-[#383d47] bg-[#161a22] py-1 text-base shadow-lg outline-none focus:outline-none',
+        'absolute z-50 mt-2 w-full rounded-md border border-terminal-border bg-terminal-card py-1 text-base shadow-lg outline-none focus:outline-none',
         className,
       )}
       {...props}
@@ -90,8 +90,8 @@ export const SelectItem = React.forwardRef<
         onOpenChange(false)
       }}
       className={cn(
-        'relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-[#2ecc71]/10 focus:text-[#2ecc71] data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-        isSelected && 'bg-[#2ecc71]/10 text-[#2ecc71]',
+        'relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-terminal-green/10 focus:text-terminal-green data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        isSelected && 'bg-terminal-green/10 text-terminal-green',
         className,
       )}
       {...props}

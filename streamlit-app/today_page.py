@@ -799,14 +799,15 @@ def _earnings_within(ticker: str, days: int) -> Optional[int]:
 # Rendering
 # ---------------------------------------------------------------------------
 def _inject_css(t: Dict) -> None:
+    """Inject Today page CSS using unified design system tokens (--ds-*)."""
     bg = _c(t, "bg", "#0B0E14")
     card = _c(t, "card", "#151B26")
     header = _c(t, "header", "#1C2330")
     border = _c(t, "border", "#2A3340")
     text = _c(t, "text", "#E5E7EB")
     bright = _c(t, "bright", "#F9FAFB")
-    green = _up(t, "")
-    red = _down(t, "")
+    green = _c(t, "green", "#3FB950")
+    red = _c(t, "red", "#F85149")
     blue = _c(t, "blue", "#539BF5")
     yellow = _c(t, "yellow", "#DBAB09")
     sans = _sans(t)

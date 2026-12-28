@@ -52,6 +52,14 @@ from table_components import (
     toast, show_toast,
 )
 
+# Unified design system — single source of truth for all UI tokens
+from design_system import (
+    Theme, inject_theme, css_vars, panel, verdict_badge,
+    metric_row, data_table, sparkline, empty_state as ds_empty_state,
+    banner, density_toggle, theme_toggle, active_ticker, init_theme,
+    DARK_THEME, LIGHT_THEME,
+)
+
 # Tier 2 Trading Tools
 try:
     from order_panel import render_order_panel, OrderPanel
@@ -531,32 +539,52 @@ def _get_fmp_provider() -> FMPHistoricalFetcher:
         _fmp_data_provider = FMPHistoricalFetcher()
     return _fmp_data_provider
 
+# Unified theme via design_system — single source of truth for all UI tokens
+# THEMES kept for backward compatibility with existing code referencing T[...]
 THEMES = {
-    "dark": {
-        "name": "Terminal Dark", "icon": "🌙",
-        "bg": "#0B0E14", "card": "#151B26", "header": "#1C2330",
-        "border": "#2A3340", "text": "#E5E7EB", "bright": "#F9FAFB",
-        "green": "#3FB950", "red": "#F85149", "blue": "#539BF5",
-        "yellow": "#DBAB09", "purple": "#A371F7", "cyan": "#39C5CF",
-        "plotly": "plotly_dark", "grid": "#2A3340",
-    },
-    "light": {
-        "name": "Terminal Light", "icon": "☀️",
-        "bg": "#FAFBFC", "card": "#F7F9FC", "header": "#EEF2F6",
-        "border": "#D0D7DE", "text": "#24292F", "bright": "#14171C",
-        "green": "#1A7F37", "red": "#CF222E", "blue": "#0969DA",
-        "yellow": "#9A6700", "purple": "#8250DF", "cyan": "#0694A2",
-        "plotly": "plotly_white", "grid": "#E1E4E8",
-    },
+    "dark": DARK_THEME.copy(),
+    "light": LIGHT_THEME.copy(),
 }
+# Ensure icon present (design_system themes have icon; older code references T["icon"])
+if "icon" not in THEMES["dark"]:
+    THEMES["dark"]["icon"] = "🌙"
+if "icon" not in THEMES["light"]:
+    THEMES["light"]["icon"] = "☀️"
+
 if "theme" not in st.session_state:
-    st.session_state.theme = "light"
-T = THEMES[st.session_state.theme]
+    st.session_state.theme = "dark"
+# Sync theme to design_system session state keys (bidirectional)
+if "ds_theme" not in st.session_state:
+    st.session_state["ds_theme"] = st.session_state.theme
+elif st.session_state["ds_theme"] != st.session_state.theme:
+    st.session_state["ds_theme"] = st.session_state.theme
+# Map old theme key to design system key
+_ds_theme_name = st.session_state.theme  # "dark" | "light"
+T = THEMES[_ds_theme_name]
+
+# Inject unified design system CSS once per run (returns resolved Theme)
+_T_DS = inject_theme()
 
 
 def get_css(t):
-    return """
-<style>
+    """Backward-compatible CSS getter — design system CSS is now injected via inject_theme()."""
+    d = t if isinstance(t, dict) else {}
+    return (
+        "<style>"
+        + _CSS_COMPAT_TEMPLATE.format(
+            bg=d.get("bg", "#0B0E14"), card=d.get("card", "#151B26"),
+            header=d.get("header", "#1C2330"), border=d.get("border", "#2A3340"),
+            text=d.get("text", "#E5E7EB"), bright=d.get("bright", "#F9FAFB"),
+            green=d.get("green", "#3FB950"), red=d.get("red", "#F85149"),
+            blue=d.get("blue", "#539BF5"), yellow=d.get("yellow", "#DBAB09"),
+            purple=d.get("purple", "#A371F7"), cyan=d.get("cyan", "#39C5CF"),
+            grid=d.get("grid", "#2A3340"),
+        )
+        + "</style>"
+    )
+
+
+_CSS_COMPAT_TEMPLATE = """
 :root {{
     --t-bg: {bg};
     --t-card: {card};
@@ -570,667 +598,19 @@ def get_css(t):
     --t-yellow: {yellow};
     --t-purple: {purple};
     --t-cyan: {cyan};
+    --t-grid: {grid};
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 }}
 .stApp {{ background-color: var(--t-bg); color: var(--t-text); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; }}
 p, div, span {{ font-size: 13px; }}
-
-/* TERMINAL CARDS */
-.terminal-card {{
-    background: var(--t-card);
-    border: 0.5px solid var(--t-border);
-    border-radius: 12px;
-    margin-bottom: 8px;
-    overflow: hidden;
-}}
-.terminal-card-header {{
-    background: var(--t-header);
-    padding: 6px 12px;
-    border-bottom: 0.5px solid var(--t-border);
-    display: flex; justify-content: space-between; align-items: center;
-}}
-.terminal-card-title {{
-    font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.8px; color: var(--t-bright);
-}}
-.terminal-card-body {{ padding: 8px 12px; }}
-
-/* HEALTH BARS */
-.health-bar-container {{ display:flex; flex-direction:column; gap:4px; margin-bottom:8px; }}
-.health-bar-labels {{ display:flex; justify-content:space-between; font-size:0.7rem; font-weight:600; }}
-.health-bar-track {{ height:6px; background:var(--t-border); border-radius:3px; display:flex; overflow:hidden; }}
-.health-bar-fill {{ height:100%; }}
-
-/* TERMINAL TABLES */
-.term-table {{ width:100%; border-collapse:collapse; font-size:12px; font-family:var(--font-mono); }}
-.term-table th {{ text-align:left; color:var(--t-text); border-bottom:0.5px solid var(--t-border); padding:6px 8px; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.3px; }}
-.term-table td {{ padding:6px 8px; border-bottom:0.5px solid var(--t-border)33; }}
-.term-table tr:hover td {{ background:var(--t-blue)1a; }}
-.term-ticker {{ color:var(--t-bright); font-weight:700; }}
-.term-up {{ color:var(--t-green); }}
-.term-down {{ color:var(--t-red); }}
-.term-signal {{ color:var(--t-blue); font-size:0.85rem; }}
-.term-reason {{ color:var(--t-text); font-size:11px; }}
-
-/* SECTION TITLE */
-.section-title {{
-    font-size:0.85rem; font-weight:600; color:var(--t-bright);
-    margin:0.75rem 0 0.4rem; border-left:3px solid var(--t-blue); padding-left:8px;
-}}
-
-/* BADGES */
-.badge {{ display:inline-flex; align-items:center; padding:1px 6px; border-radius:10px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.2px; }}
-.badge-buy {{ background:var(--t-green)2e; color:var(--t-green); border:0.5px solid var(--t-green)55; }}
-.badge-sell {{ background:var(--t-red)2e; color:var(--t-red); border:0.5px solid var(--t-red)55; }}
-.badge-hold {{ background:var(--t-yellow)2e; color:var(--t-yellow); border:0.5px solid var(--t-yellow)55; }}
-
-/* STATUS BAR */
-.status-bar {{
-    background: var(--t-header);
-    border: 0.5px solid var(--t-border);
-    border-radius: 12px;
-    padding: 8px 16px;
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; margin-bottom: 12px;
-}}
-.status-left {{ display:flex; align-items:center; gap:10px; }}
-.status-mark {{ font-weight:600; font-size:14px; letter-spacing:0.2px; }}
-.status-clock {{ font-family:var(--font-mono); font-size:13px; }}
-.status-dots {{ display:flex; gap:10px; align-items:center; }}
-.status-dot {{ display:flex; align-items:center; gap:6px; font-size:11.5px; }}
-.status-led {{ width:8px; height:8px; border-radius:50%; }}
-.status-led.good {{ background: var(--t-green); }}
-.status-led.bad {{ background: var(--t-red); }}
-.status-led.warm {{ background: var(--t-yellow); }}
-.status-muted {{ color: var(--t-text); opacity: 0.65; }}
-.status-sep {{ font-size: 10px; color: var(--t-text); opacity: 0.35; }}
-
-/* COCKPIT PANELS */
-.cockpit-grid {{ display:grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 12px; }}
-.cockpit-card {{
-    background: var(--t-card);
-    border: 0.5px solid var(--t-border);
-    border-radius: 12px;
-    padding: 0;
-    overflow: hidden;
-}}
-.cockpit-hdr {{
-    background: var(--t-header);
-    padding: 8px 12px;
-    border-bottom: 0.5px solid var(--t-border);
-    font-size: 14px; font-weight: 600; color: var(--t-bright);
-    display: flex; align-items: center; gap: 8px;
-}}
-.cockpit-body {{ padding: 10px 12px; }}
-.cockpit-mono {{ font-family: var(--font-mono); }}
-.cockpit-table {{ width:100%; border-collapse:collapse; font-size:12px; font-family:var(--font-mono); }}
-.cockpit-table th {{ text-align:left; color:var(--t-text); border-bottom:0.5px solid var(--t-border); padding:6px 8px; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.3px; }}
-.cockpit-table td {{ padding:6px 8px; border-bottom:0.5px solid {{t['border']}}33; }}
-.cockpit-table tr:last-child td {{ border-bottom:none; }}
-.cockpit-table tr:hover td {{ background:{t['blue']}1a; }}
-.cockpit-pill {{ display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:600; border-radius:10px; padding:2px 8px; border:0.5px solid; }}
-.cockpit-pill-ok {{ border-color: var(--t-green); color: var(--t-green); background: var(--t-green)1a; }}
-.cockpit-pill-warn {{ border-color: var(--t-yellow); color: var(--t-yellow); background: var(--t-yellow)1a; }}
-.cockpit-pill-err {{ border-color: var(--t-red); color: var(--t-red); background: var(--t-red)1a; }}
-.cockpit-badge {{ display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:600; border-radius:10px; padding:2px 8px; border:0.5px solid; }}
-.cockpit-g-a {{ color: var(--t-green); border-color: var(--t-green); background: var(--t-green)1a; }}
-.cockpit-g-b {{ color: var(--t-text); border-color: var(--t-border); background: transparent; }}
-.cockpit-g-c {{ color: var(--t-yellow); border-color: var(--t-yellow); background: var(--t-yellow)1a; }}
-.cockpit-up {{ color: var(--t-green); }}
-.cockpit-down {{ color: var(--t-red); }}
-.cockpit-flat {{ color: var(--t-text); opacity: 0.7; }}
-.cockpit-chip {{ flex: 0 0 auto; min-width: 78px; background: var(--t-card); border: 0.5px solid var(--t-border); border-radius: 10px; padding: 8px 10px; text-align: center; }}
-.cockpit-chip .t {{ font-family: var(--font-mono); font-weight: 600; font-size: 13px; display: block; }}
-.cockpit-chip .d {{ font-size: 11px; margin-top: 2px; }}
-.cockpit-chip .d.up {{ color: var(--t-green); }}
-.cockpit-chip .d.down {{ color: var(--t-red); }}
-.cockpit-chip .d.flat {{ color: var(--t-text); opacity: 0.7; }}
-.cockpit-strip {{ display:flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }}
-.cockpit-action {{
-    padding: 8px 12px;
-    border-top: 0.5px solid var(--t-border);
-    display: flex; justify-content: space-between; align-items: center;
-}}
-
-/* WATCHLIST CHIP LIST */
-.cockpit-chip-list {{ display:flex; flex-direction: column; gap: 6px; }}
-.cockpit-chip-row {{
-    display: flex; align-items: center; justify-content: space-between;
-    background: var(--t-card); border: 0.5px solid var(--t-border);
-    border-radius: 8px; padding: 6px 10px;
-}}
-.cockpit-chip-row:hover {{ border-color: var(--t-blue); }}
-
-.form-input {{
-    width: 100%; font-family: var(--font-mono); font-size: 13px;
-    padding: 7px 10px; border-radius: 8px; border: 0.5px solid var(--t-border);
-    background: var(--t-card); color: var(--t-text);
-}}
-
-/* BUTTONS */
-.btn {{
-    font-size: 13px; padding: 6px 14px; border-radius: 8px;
-    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
-    border: none; font-family: var(--font-sans);
-}}
-.btn.pri {{ background: var(--t-blue); color: white; }}
-.btn.sec {{
-    background: transparent; border: 0.5px solid var(--t-border);
-    color: var(--t-text);
-}}
-.btn:hover {{ filter: brightness(1.1); }}
-
-/* SIDEBAR NAV REFINEMENT */
-[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{ gap: 0.1rem !important; }}
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {{ margin: 0.25rem 0 0.05rem 0 !important; }}
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{ margin: 0 !important; line-height: 1.2 !important; }}
-[data-testid="stSidebar"] [data-testid="stButton"] {{ margin: 0 !important; }}
-[data-testid="stSidebar"] [data-testid="stButton"] > button {{
-    padding: 0.2rem 0.5rem !important; min-height: 0 !important;
-    font-size: 0.8rem !important; line-height: 1.3 !important;
-    border-radius: 6px !important; justify-content: flex-start !important;
-    text-align: left !important; border: 0.5px solid var(--t-border) !important;
-}}
-[data-testid="stSidebar"] [data-testid="stButton"] > button p {{ margin: 0 !important; text-align: left !important; }}
-[data-testid="stSidebar"] [data-testid="stButton"] > button[kind="primary"] {{
-    background: var(--t-blue) !important; color: white !important;
-    border-color: var(--t-blue) !important; font-weight: 600 !important;
-}}
-[data-testid="stSidebar"] hr {{ margin: 0.3rem 0 !important; }}
-
-/* TABS */
-[data-baseweb="tab-list"] {{
-    gap: 4px; background: var(--t-header); padding: 4px;
-    border-radius: 6px; border: 0.5px solid var(--t-border);
-}}
-[data-baseweb="tab"] {{
-    background: var(--t-card) !important; color: var(--t-text) !important;
-    font-weight: 600 !important; font-size: 0.75rem !important;
-    padding: 8px 12px !important; border-radius: 4px !important;
-    border: 0.5px solid var(--t-border) !important;
-}}
-[data-baseweb="tab"][aria-selected="true"] {{
-    background: var(--t-blue) !important; color: white !important;
-    border-color: var(--t-blue) !important;
-}}
-
-#MainMenu {{visibility:hidden;}}
-footer {{visibility:hidden;}}
-[data-testid="stHeader"] {{background:rgba(0,0,0,0);}}
-::-webkit-scrollbar {{ width:5px; height:5px; }}
-::-webkit-scrollbar-track {{ background:var(--t-bg); }}
-::-webkit-scrollbar-thumb {{ background:var(--t-header); border-radius:3px; }}
-
-/* ===== TRADING APP LAYOUT ===== */
-.app-shell {{
-    max-width: 100%;
-    padding: 0 0 16px 0;
-    margin: 0 auto;
-}}
-
-/* Top header bar — like Robinhood / modern broker */
-.top-header {{
-    background: var(--t-header);
-    border-bottom: 1px solid var(--t-border);
-    padding: 10px 16px;
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 16px; border-radius: 0 0 14px 14px;
-    margin-bottom: 14px;
-}}
-.app-brand {{
-    display: flex; align-items: center; gap: 10px;
-    font-weight: 800; font-size: 1.15rem; letter-spacing: -0.5px;
-    color: var(--t-bright);
-}}
-.app-brand .dot {{
-    width: 8px; height: 8px; border-radius: 50%; background: var(--t-green);
-    box-shadow: 0 0 0 2px rgba(0,0,0,0.4);
-}}
-.app-subtitle {{
-    font-size: 0.72rem; color: var(--t-text); opacity: 0.6;
-    font-weight: 500; margin-top: 2px;
-}}
-.app-brand-inner {{ display:flex; flex-direction:column; }}
-.search-wrap {{
-    flex: 0 0 auto; min-width: 220px;
-}}
-.app-actions {{
-    display: flex; align-items: center; gap: 8px;
-    font-family: var(--font-mono);
-}}
-
-/* Account summary row */
-.account-row {{
-    display: flex; gap: 10px; margin-bottom: 14px;
-    flex-wrap: wrap;
-}}
-.account-card {{
-    flex: 1; min-width: 150px;
-    background: var(--t-card);
-    border: 1px solid var(--t-border);
-    border-radius: 14px;
-    padding: 12px 14px;
-    display: flex; flex-direction: column; gap: 4px;
-}}
-.account-card .label {{
-    font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.4px; color: var(--t-text); opacity: 0.55;
-    margin-bottom: 2px;
-}}
-.account-card .value {{
-    font-family: var(--font-mono); font-size: 1.18rem; font-weight: 700;
-    color: var(--t-bright); line-height: 1.1;
-}}
-.account-card .change {{
-    font-size: 0.82rem; font-weight: 600; font-family: var(--font-mono);
-}}
-.account-card .change.up {{ color: var(--t-green); }}
-.account-card .change.down {{ color: var(--t-red); }}
-.account-card .change.flat {{ color: var(--t-text); opacity: 0.6; }}
-.account-card .sub {{
-    font-size: 0.72rem; color: var(--t-text); opacity: 0.5;
-    margin-top: 4px;
-}}
-
-/* Modern section cards */
-.pro-card {{
-    background: var(--t-card);
-    border: 1px solid var(--t-border);
-    border-radius: 16px;
-    padding: 0; overflow: hidden;
-    margin-bottom: 14px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-}}
-.pro-card-hdr {{
-    background: var(--t-header);
-    border-bottom: 1px solid var(--t-border);
-    padding: 10px 16px;
-    display: flex; align-items: center; justify-content: space-between;
-}}
-.pro-card-title {{
-    font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 0.6px; color: var(--t-bright);
-    display: flex; align-items: center; gap: 6px;
-}}
-.pro-card-body {{ padding: 12px 16px; }}
-
-/* Horizontal watchlist chips */
-.watchlist-wrap {{
-    display: flex; gap: 8px; overflow-x: auto;
-    padding-bottom: 8px; margin-bottom: 8px;
-    scrollbar-width: none;
-}}
-.watchlist-wrap::-webkit-scrollbar {{ display: none; }}
-.wl-chip {{
-    flex: 0 0 auto;
-    background: var(--t-card);
-    border: 1px solid var(--t-border);
-    border-radius: 10px;
-    padding: 8px 10px;
-    min-width: 72px;
-    cursor: pointer;
-    transition: all 0.15s;
-}}
-.wl-chip:hover {{ border-color: var(--t-blue); transform: translateY(-1px); }}
-.wl-chip.selected {{ border-color: var(--t-blue); background: var(--t-blue)12; }}
-.wl-chip .ticker {{
-    font-family: var(--font-mono); font-weight: 700; font-size: 0.92rem;
-    color: var(--t-bright); display: block;
-}}
-.wl-chip .price {{
-    font-size: 0.8rem; font-weight: 600; margin-top: 2px;
-}}
-.wl-chip .price.up {{ color: var(--t-green); }}
-.wl-chip .price.down {{ color: var(--t-red); }}
-.wl-chip .change {{
-    font-size: 0.7rem; margin-top: 1px;
-    font-weight: 600; font-family: var(--font-mono);
-}}
-
-/* CTA buttons */
-.cta-row {{ display: flex; gap: 8px; margin-bottom: 12px; }}
-.btn-buy {{
-    flex: 1; background: var(--t-green); color: white;
-    border: none; border-radius: 12px; padding: 12px 16px;
-    font-weight: 800; font-size: 1rem; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center;
-    gap: 6px; font-family: var(--font-sans);
-}}
-.btn-buy:hover {{ filter: brightness(1.12); }}
-.btn-sell {{
-    flex: 1; background: var(--t-red); color: white;
-    border: none; border-radius: 12px; padding: 12px 16px;
-    font-weight: 800; font-size: 1rem; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center;
-    gap: 6px; font-family: var(--font-sans);
-}}
-.btn-sell:hover {{ filter: brightness(1.12); }}
-.btn-flat {{
-    flex: 1; background: transparent; border: 1px solid var(--t-border);
-    color: var(--t-text); border-radius: 12px; padding: 12px 16px;
-    font-weight: 600; font-size: 0.9rem; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center;
-    gap: 6px; font-family: var(--font-sans);
-}}
-.btn-flat:hover {{ background: var(--t-header); }}
-
-/* Signal pills */
-.signal-pill {{
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 999px; font-size: 0.72rem;
-    font-weight: 700; font-family: var(--font-mono);
-}}
-.signal-pill.buy {{
-    background: var(--t-green)18; color: var(--t-green);
-    border: 0.5px solid var(--t-green)55;
-}}
-.signal-pill.sell {{
-    background: var(--t-red)18; color: var(--t-red);
-    border: 0.5px solid var(--t-red)55;
-}}
-.signal-pill.hold {{
-    background: var(--t-yellow)18; color: var(--t-yellow);
-    border: 0.5px solid var(--t-yellow)55;
-}}
-
-/* Hero stat */
-.hero-stat {{
-    font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700;
-    color: var(--t-bright);
-}}
-.hero-caption {{
-    font-size: 0.72rem; color: var(--t-text); opacity: 0.55;
-    margin-top: 2px;
-}}
-
-/* ===== MARKET STATUS CHIP (Bloomberg-style) ===== */
-.market-status-wrap {{
-    display: flex; align-items: center; gap: 8px;
-    background: var(--t-header); border: 1px solid var(--t-border);
-    border-radius: 10px; padding: 6px 12px;
-    margin-bottom: 12px;
-}}
-.market-led {{
-    width: 8px; height: 8px; border-radius: 50%; animation: pulse 2s infinite;
-}}
-.market-led.open {{ background: var(--t-green); box-shadow: 0 0 8px var(--t-green); }}
-.market-led.closed {{ background: var(--t-red); box-shadow: 0 0 8px var(--t-red); }}
-.market-led.pre {{ background: var(--t-yellow); box-shadow: 0 0 8px var(--t-yellow); }}
-.market-text {{ font-size: 0.78rem; font-weight: 700; font-family: var(--font-mono); color: var(--t-bright); }}
-.market-sub {{ font-size: 0.72rem; color: var(--t-text); opacity: 0.6; margin-left: 4px; }}
-@keyframes pulse {{
-    0% {{ opacity: 1; }}
-    50% {{ opacity: 0.5; }}
-    100% {{ opacity: 1; }}
-}}
-
-/* ===== BOTTOM ACTION DOCK (Robinhood-style) ===== */
-.dock {{
-    position: fixed; bottom: 0; left: 0; right: 0;
-    background: var(--t-card); border-top: 1px solid var(--t-border);
-    display: flex; justify-content: space-around; padding: 8px 0;
-    z-index: 1000; box-shadow: 0 -2px 12px rgba(0,0,0,0.15);
-}}
-.dock-item {{
-    display: flex; flex-direction: column; align-items: center; gap: 4px;
-    color: var(--t-text); opacity: 0.5; text-decoration: none;
-    font-size: 0.72rem; font-weight: 600; padding: 6px;
-    border-radius: 8px; transition: all 0.15s;
-    cursor: pointer;
-}}
-.dock-item:hover {{ opacity: 1; background: var(--t-header); }}
-.dock-item.active {{ opacity: 1; color: var(--t-blue); background: var(--t-blue)12; }}
-.dock-item .icon {{ font-size: 1.3rem; }}
-.dock-item .label {{ font-size: 0.68rem; line-height: 1; }}
-
-/* ===== CHART TIMEFRAME BUTTONS (TradingView-style) ===== */
-.tf-wrap {{
-    display: flex; gap: 6px; margin-bottom: 12px;
-    background: var(--t-card); border: 1px solid var(--t-border);
-    border-radius: 10px; padding: 4px;
-}}
-.tf-btn {{
-    flex: 1; background: transparent; border: none;
-    color: var(--t-text); opacity: 0.5; padding: 6px 10px;
-    border-radius: 6px; font-size: 0.78rem; font-weight: 700;
-    font-family: var(--font-mono); cursor: pointer; transition: all 0.15s;
-}}
-.tf-btn:hover {{ opacity: 0.8; }}
-.tf-btn.active {{ opacity: 1; background: var(--t-blue); color: white; }}
-
-/* ===== POSITION CARDS (Fidelity-style) ===== */
-.position-wrap {{
-    display: flex; flex-direction: column; gap: 8px;
-}}
-.position-card {{
-    background: var(--t-card); border: 1px solid var(--t-border);
-    border-radius: 12px; padding: 10px 14px;
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px;
-}}
-.position-card .left {{ display: flex; align-items: center; gap: 10px; }}
-.position-card .ticker {{ font-family: var(--font-mono); font-weight: 800; font-size: 0.95rem; color: var(--t-bright); }}
-.position-card .shares {{ font-size: 0.78rem; color: var(--t-text); opacity: 0.6; font-family: var(--font-mono); }}
-.position-card .right {{ display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }}
-.position-card .value {{ font-family: var(--font-mono); font-weight: 700; font-size: 0.9rem; color: var(--t-bright); }}
-.position-card .pnl {{ font-family: var(--font-mono); font-weight: 700; font-size: 0.82rem; }}
-.position-card .pnl.up {{ color: var(--t-green); }}
-.position-card .pnl.down {{ color: var(--t-red); }}
-
-/* ===== CONSISTENT P&L COLOR CODING ===== */
-.pnl-up {{ color: var(--t-green); font-weight: 700; font-family: var(--font-mono); }}
-.pnl-down {{ color: var(--t-red); font-weight: 700; font-family: var(--font-mono); }}
-.pnl-flat {{ color: var(--t-text); opacity: 0.6; font-family: var(--font-mono); }}
-
-.price-up {{ color: var(--t-green); font-weight: 700; }}
-.price-down {{ color: var(--t-red); font-weight: 700; }}
-
-.change-up {{ color: var(--t-green); font-weight: 700; }}
-.change-down {{ color: var(--t-red); font-weight: 700; }}
-
-/* ===== BLOOMBERG-TOP SECURITIES TABLE ===== */
-.bloom-sec-wrap {{
-    background: var(--t-bg); border: 1px solid var(--t-border);
-    border-radius: 10px; overflow: hidden; margin-bottom: 12px;
-}}
-.bloom-sec-row {{
-    display: flex; align-items: center; gap: 12px;
-    padding: 6px 12px; border-bottom: 0.5px solid var(--t-border)33;
-    font-family: var(--font-mono); font-size: 12px;
-    transition: background 0.15s;
-}}
-.bloom-sec-row:hover {{ background: var(--t-card); }}
-.bloom-sec-row:last-child {{ border-bottom: none; }}
-.bloom-sec-row .sec-link {{
-    flex: 0 0 auto; min-width: 150px;
-    text-decoration: none; color: var(--t-bright); font-weight: 700;
-}}
-.bloom-sec-row .sec-sym {{
-    flex: 0 0 auto; min-width: 60px;
-    color: var(--t-text); opacity: 0.6; font-weight: 600;
-}}
-.bloom-sec-row .sec-price {{
-    flex: 0 0 auto; min-width: 90px; text-align: right;
-    font-weight: 700; color: var(--t-bright);
-}}
-.bloom-sec-row .sec-chg {{
-    flex: 0 0 auto; min-width: 70px; text-align: right;
-    font-weight: 700;
-}}
-.bloom-sec-row .sec-chg.up {{ color: var(--t-green); }}
-.bloom-sec-row .sec-chg.down {{ color: var(--t-red); }}
-.bloom-sec-row .sec-empty {{
-    flex: 0 0 auto; min-width: 60px; text-align: right;
-    color: var(--t-text); opacity: 0.35;
-}}
-
-/* ===== LAYOUT REFINEMENTS ===== */
-.block-container {{
-    padding-top: 1rem !important;
-    padding-bottom: 2rem !important;
-    max-width: none !important;
-}}
-
-[data-testid="stSidebar"] {{
-    width: 260px !important;
-    min-width: 260px !important;
-}}
-
-.main .block-container {{
-    max-width: none !important;
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
-}}
-
-/* PAGE HEADER */
-.page-header {{
-    display: flex; flex-direction: column; gap: 4px;
-    margin-bottom: 14px;
-}}
-.page-title {{
-    font-size: 1.1rem; font-weight: 800; color: var(--t-bright);
-    letter-spacing: -0.3px;
-}}
-.page-subtitle {{
-    font-size: 0.8rem; color: var(--t-text); opacity: 0.6;
-    font-weight: 500;
-}}
-
-/* ZEBRA STRIPING FOR TABLES */
-.term-table tr:nth-child(even) td {{
-    background: var(--t-card) !important;
-}}
-.term-table tr:nth-child(odd) td {{
-    background: var(--t-bg) !important;
-}}
-
-/* EMPTY STATE */
-.empty-state {{
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 40px 20px;
-    background: var(--t-card); border: 1px solid var(--t-border);
-    border-radius: 16px; margin: 20px 0;
-}}
-.empty-icon {{
-    font-size: 3rem; margin-bottom: 12px;
-}}
-.empty-title {{
-    font-size: 1rem; font-weight: 700; color: var(--t-bright); margin-bottom: 4px;
-}}
-.empty-sub {{
-    font-size: 0.85rem; color: var(--t-text); opacity: 0.6;
-}}
-
-/* TOAST NOTIFICATIONS */
-.toast-wrap {{
-    position: fixed; top: 16px; right: 16px; z-index: 9999;
-    display: flex; flex-direction: column; gap: 8px;
-    pointer-events: none;
-}}
-.toast {{
-    pointer-events: auto;
-    background: var(--t-card); border: 1px solid var(--t-border);
-    border-left: 4px solid var(--t-blue);
-    border-radius: 10px; padding: 10px 14px; min-width: 260px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    font-size: 0.85rem; color: var(--t-text);
-    animation: slideIn 0.2s ease-out;
-}}
-.toast.success {{ border-left-color: var(--t-green); }}
-.toast.error {{ border-left-color: var(--t-red); }}
-.toast .toast-title {{
-    font-weight: 700; font-size: 0.85rem; margin-bottom: 2px;
-}}
-.toast .toast-msg {{
-    font-size: 0.78rem; opacity: 0.9;
-}}
-@keyframes slideIn {{
-    from {{ transform: translateX(100%); opacity: 0; }}
-    to {{ transform: translateX(0); opacity: 1; }}
-}}
-
-/* WATCHLIST CHIP - ACTIVE STATE ENHANCEMENT */
-.wl-chip.active {{
-    border-color: var(--t-blue);
-    background: var(--t-blue)12;
-    box-shadow: 0 0 0 2px var(--t-blue)22;
-}}
-</style>
-
-<script>
-// Keyboard Shortcuts for Market Terminal
-document.addEventListener('keydown', function(e) {
-    // Ignore if typing in input/textarea
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
-
-    // Tab navigation (1-9)
-    if (e.key >= '1' && e.key <= '9') {
-        const tabNum = parseInt(e.key) - 1;
-        const tabs = document.querySelectorAll('[data-baseweb="tab"]');
-        if (tabs[tabNum]) {
-            tabs[tabNum].click();
-        }
-    }
-
-    // Navigation shortcuts
-    switch(e.key) {
-        case 'r':
-        case 'R':
-            // Refresh - trigger browser reload
-            window.location.reload();
-            break;
-        case ' ':
-            // Space - pause/resume live mode
-            const liveToggle = document.querySelector('[data-testid="stCheckbox"] input[aria-label="[LIVE] Live Mode (1m auto-refresh)"]');
-            if (liveToggle) liveToggle.click();
-            break;
-        case '/':
-            // Open command palette
-            e.preventDefault();
-            const cmdPalette = document.querySelector('[data-testid="stCheckbox"] input[aria-label="[CMD] Command Palette"]');
-            if (cmdPalette) cmdPalette.click();
-            break;
-        case 'Escape':
-            // Close any open panels/modals
-            document.querySelectorAll('[data-testid="stModal"]').forEach(m => m.remove());
-            break;
-    }
-
-    // Trading shortcuts (B/S/F) - only on certain pages
-    if (['b', 'B', 's', 'S', 'f', 'F'].includes(e.key.toLowerCase())) {
-        const orderPanelBtn = document.querySelector('button:contains("Order Panel")') ||
-                              document.querySelector('button:contains("Order")');
-        if (orderPanelBtn) {
-            const action = e.key.toLowerCase();
-            if (action === 'b') {
-                // Set to BUY
-                const buyBtn = document.querySelector('button:contains("BUY")');
-                if (buyBtn) buyBtn.click();
-            } else if (action === 's') {
-                // Set to SELL
-                const sellBtn = document.querySelector('button:contains("SELL")');
-                if (sellBtn) sellBtn.click();
-            } else if (action === 'f') {
-                // Fill - submit order
-                const fillBtn = document.querySelector('button:contains("Submit")') ||
-                                document.querySelector('button:contains("Execute")');
-                if (fillBtn) fillBtn.click();
-            }
-        }
-});
-
-// Tab navigation via number keys
-document.addEventListener('DOMContentLoaded', function() {
-    // Add keyboard hints to tab labels
-    const tabs = document.querySelectorAll('[data-baseweb="tab"]');
-    tabs.forEach((tab, idx) => {
-        if (idx < 9) {
-            tab.setAttribute('title', 'Press ' + (idx + 1) + ' to switch');
-        }
-    });
-</script>
 """
+
+
+# The rest of the inline CSS below (terminal cards, tables, badges, etc.)
+# now uses --t-* tokens which resolve via the _CSS_COMPAT_TEMPLATE above
+# and are augmented by --ds-* tokens from design_system.inject_theme().
+
 # Load external CSS file (fallback to inline CSS if file missing)
 _css_path = Path(__file__).parent / "assets" / "style.css"
 if _css_path.exists():
@@ -2805,22 +2185,25 @@ if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date:
 # ============================================================
 with st.sidebar:
     st.markdown(f"### {T['icon']} Terminal")
+
+    # Theme toggle (Dark / Light) — unified with design_system
     new_theme = st.radio("Theme", options=["dark","light"], format_func=lambda x: THEMES[x]['name'],
                          index=0 if st.session_state.theme=="dark" else 1, horizontal=True, key="theme_sel")
-
-    # View mode — persist and inject simple scaling CSS
-    _vm = st.session_state.get("view_mode", "Compact")
-    _new_vm = st.radio("View mode", options=["Compact", "Expanded"],
-                       index=0 if _vm == "Compact" else 1,
-                       horizontal=True, key="__dashboard_view_mode_toggle__") != _vm
-    if _new_vm:
-        st.session_state.view_mode = "Expanded" if _vm == "Compact" else "Compact"
-        st.rerun()
     if new_theme != st.session_state.theme:
         st.session_state.theme = new_theme
-        # Sync with theme_preset so CSS picks it up
+        st.session_state["ds_theme"] = new_theme
         preset = "terminal_dark" if new_theme == "dark" else "terminal_light"
         st.session_state['theme_preset'] = preset
+        st.rerun()
+
+    # Density toggle (Comfortable / Compact) — single unified toggle
+    _vm = st.session_state.get("_density", "comfortable")
+    _new_vm = st.radio("View mode", options=["Comfortable", "Compact"],
+                       index=0 if _vm == "comfortable" else 1,
+                       horizontal=True, key="__dashboard_density_toggle__") != _vm
+    if _new_vm:
+        st.session_state["_density"] = "compact" if _vm == "comfortable" else "comfortable"
+        st.session_state["ds_density"] = st.session_state["_density"]
         st.rerun()
     st.markdown("---")
 
