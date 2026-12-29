@@ -26,10 +26,10 @@
     "target": 38.43,
     "score": 112.6,
     "status": "open",
-    "mark_date": "2026-12-24",
-    "mark_price": 29.19,
-    "unrealized_pnl": -4.553063274188147,
-    "unrealized_pnl_pct": -2.2765316370940702
+    "mark_date": "2026-12-28",
+    "mark_price": 29.2,
+    "unrealized_pnl": -4.486106461332452,
+    "unrealized_pnl_pct": -2.2430532306662254
   },
   {
     "ticker": "WELL",
@@ -42,10 +42,10 @@
     "target": 285.32,
     "score": 112.7,
     "status": "open",
-    "mark_date": "2026-12-24",
-    "mark_price": 266.81,
-    "unrealized_pnl": 43.82910669408272,
-    "unrealized_pnl_pct": 21.914553347041355
+    "mark_date": "2026-12-28",
+    "mark_price": 265.3,
+    "unrealized_pnl": 42.449166095499216,
+    "unrealized_pnl_pct": 21.22458304774961
   },
   {
     "ticker": "BLFS",
@@ -74,10 +74,10 @@
     "target": 43.35,
     "score": 114.4,
     "status": "open",
-    "mark_date": "2026-12-24",
-    "mark_price": 35.36,
-    "unrealized_pnl": 6.662770309760377,
-    "unrealized_pnl_pct": 3.3313851548801843
+    "mark_date": "2026-12-28",
+    "mark_price": 35.01,
+    "unrealized_pnl": 4.617182933956745,
+    "unrealized_pnl_pct": 2.3085914669783714
   },
   {
     "ticker": "GIC",
@@ -90,26 +90,10 @@
     "target": 53.489999999999995,
     "score": 120.4,
     "status": "open",
-    "mark_date": "2026-12-24",
-    "mark_price": 45.61,
-    "unrealized_pnl": 1.8588183226377595,
-    "unrealized_pnl_pct": 0.9294091613188726
-  },
-  {
-    "ticker": "RCEL",
-    "signal_date": "2026-11-13",
-    "entry_date": "2026-11-13",
-    "entry_price": 16.11,
-    "shares": 12.414649286157667,
-    "cost_basis": 200.0,
-    "stop_loss": 14.6,
-    "target": 20.63,
-    "score": 116.0,
-    "status": "open",
-    "mark_date": "2026-12-24",
-    "mark_price": 19.57,
-    "unrealized_pnl": 42.95468653010554,
-    "unrealized_pnl_pct": 21.477343265052774
+    "mark_date": "2026-12-28",
+    "mark_price": 45.47,
+    "unrealized_pnl": 1.2392122150918397,
+    "unrealized_pnl_pct": 0.6196061075459225
   },
   {
     "ticker": "REGN",
@@ -122,10 +106,10 @@
     "target": 1238.12,
     "score": 114.4,
     "status": "open",
-    "mark_date": "2026-12-24",
-    "mark_price": 1049.51,
-    "unrealized_pnl": 17.89436531993521,
-    "unrealized_pnl_pct": 8.947182659967613
+    "mark_date": "2026-12-28",
+    "mark_price": 1040.0,
+    "unrealized_pnl": 15.919943528630142,
+    "unrealized_pnl_pct": 7.959971764315066
   },
   {
     "ticker": "NVRI",
@@ -138,9 +122,25 @@
     "target": 30.9,
     "score": 114.5,
     "status": "open",
-    "mark_date": "2026-12-24",
-    "mark_price": 24.14,
-    "unrealized_pnl": 4.143763213530672,
-    "unrealized_pnl_pct": 2.0718816067653467
+    "mark_date": "2026-12-28",
+    "mark_price": 24.25,
+    "unrealized_pnl": 5.073995771670202,
+    "unrealized_pnl_pct": 2.5369978858351017
+  },
+  {
+    "ticker": "RXO",
+    "signal_date": "2026-11-19",
+    "entry_date": "2026-11-19",
+    "entry_price": 28.75,
+    "shares": 6.956521739130435,
+    "cost_basis": 200.0,
+    "stop_loss": 27.36,
+    "target": 37.19,
+    "score": 113.7,
+    "status": "open",
+    "mark_date": "2026-12-28",
+    "mark_price": 29.8,
+    "unrealized_pnl": 7.304347826086961,
+    "unrealized_pnl_pct": 3.6521739130434883
   }
 ]
