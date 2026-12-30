@@ -5924,16 +5924,6 @@ elif _page == "📐 Position Sizer (Kelly/ATR/Vol)":
 
 # ----- STRATEGY ATTRIBUTION -----
 elif _page == "📊 Strategy Attribution":
-    st.markdown('<div class="section-title">Strategy Attribution</div>', unsafe_allow_html=True)
-    st.caption("Performance attribution by trade, strategy, and period.")
-
-elif _page == "🔍 Data Observability":
-    section_start("Data Observability & API Health",
-                  "Per-ticker data quality from the existing `data_quality_log` and `stocks` tables. Shows freshness, issue summaries, and API-source health.")
-    if DATA_OBSERVABILITY_AVAILABLE:
-        render_data_observability_page(df)
-    else:
-        st.warning(f"Data observability module unavailable: {_DATA_OBS_ERR}. Ensure data_observability.py is present.")
     if STRAT_ATTR_AVAILABLE:
         render_strategy_attribution_tab(df, T)
     else:
