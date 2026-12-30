@@ -314,6 +314,25 @@ except Exception as _e:
     RISK_MGMT_AVAILABLE = False
     _RISK_MGMT_ERR = str(_e)
 
+
+# Decision Hub - robust import with absolute path
+_DECISION_HUB_PATH = Path(__file__).parent / "decision_hub.py"
+try:
+    if _DECISION_HUB_PATH.exists():
+        import importlib.util
+        _spec_dh = importlib.util.spec_from_file_location("decision_hub", _DECISION_HUB_PATH)
+        decision_hub_module = importlib.util.module_from_spec(_spec_dh)
+        sys.modules["decision_hub"] = decision_hub_module
+        _spec_dh.loader.exec_module(decision_hub_module)
+        render_decision_hub = decision_hub_module.render_decision_hub
+        DECISION_HUB_AVAILABLE = True
+        _DECISION_HUB_ERR = ""
+    else:
+        raise FileNotFoundError(f"Decision hub module not found at {_DECISION_HUB_PATH}")
+except Exception as _e:
+    DECISION_HUB_AVAILABLE = False
+    _DECISION_HUB_ERR = str(_e)
+
 # Position Sizer - robust import with absolute path
 _POS_SIZER_PATH = Path(__file__).parent / "position_sizer.py"
 try:
@@ -2835,6 +2854,10 @@ if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date and 
         f"Re-run the scanner to refresh."
     )
 
+# Show last refreshed timestamp
+if _json_scan_date:
+    st.sidebar.caption(f"Last signal scan: {_json_scan_date}")
+
 # ============================================================
 # SIDEBAR
 # ============================================================
@@ -2925,7 +2948,7 @@ with st.sidebar:
         ("🔬 Research", ["📰 News", "📊 Analyst Estimates", "📉 Short Interest", "📊 Rating Changes", "🏛️ Insider/Congress", "🔗 Options Chain", "🔭 Ticker 360°"]),
         ("📈 Charts", ["📈 Chart Drawer", "🔗 Linked Charts", "📈 TradingView Style", "🔗 Correlation", "🔗 Corr Heatmap", "📊 Multi-Timeframe Phase", "📈 Options Flow", "📊 DOM Panel"]),
         ("🏭 Market & Sectors", ["🏭 Sector View", "🏭 Sector Relative Strength", "🏭 Sector Exposure", "🌍 Market Regime", "🌍 Macro Regime Dashboard", "🔍 Data Observability"]),
-        ("⚠️ Risk & Models", ["[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager", "🎯 Regime-Aware Risk Budget", "🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
+        ("⚠️ Risk & Models", ["🎯 Decision Hub — Trade Analyzer", "[WARN] Risk Dashboard", "📈 SuperTrend Weekly", "🎯 Adaptive Thresholds", "🧪 Walk-Forward Backtest", "📈 Stock Detail", "🖼️ Layout Manager", "🎯 Regime-Aware Risk Budget", "🧮 Factor Attribution", "🎲 Monte Carlo Simulation"]),
         ("🛡️ Risk Management", ["🔗 Correlation Limits", "📉 Loss Limits & Circuit Breaker", "📊 TCA & Slippage Analysis", "🛡️ Drawdown Circuit Breaker", "🏭 Sector/Industry Caps", "📊 TCA & Slippage Dashboard"]),
         ("📐 Position Sizing", ["📐 Position Sizer (Kelly/ATR/Vol)"]),
         ("📊 Performance", ["📊 Strategy Attribution"]),
@@ -5924,6 +5947,12 @@ elif _page == "🔍 Data Observability":
 
 
 # ----- REGIME-AWARE RISK BUDGET -----
+elif _page == "🎯 Decision Hub — Trade Analyzer":
+    if DECISION_HUB_AVAILABLE:
+        render_decision_hub(df, T)
+    else:
+        st.error(f"Decision Hub unavailable: {_DECISION_HUB_ERR}")
+
 elif _page == "🎯 Regime-Aware Risk Budget":
     if REGIME_RB_AVAILABLE:
         render_regime_risk_budget_tab(df, T)
