@@ -314,7 +314,6 @@ except Exception as _e:
     RISK_MGMT_AVAILABLE = False
     _RISK_MGMT_ERR = str(_e)
 
-
 # Decision Hub - robust import with absolute path
 _DECISION_HUB_PATH = Path(__file__).parent / "decision_hub.py"
 try:
@@ -2853,10 +2852,6 @@ if _json_scan_date and _csv_scan_date and _json_scan_date != _csv_scan_date and 
         f"CSV is from **{_csv_scan_date}**. BUY/SELL counts reflect the older scan. "
         f"Re-run the scanner to refresh."
     )
-
-# Show last refreshed timestamp
-if _json_scan_date:
-    st.sidebar.caption(f"Last signal scan: {_json_scan_date}")
 
 # ============================================================
 # SIDEBAR
@@ -5947,12 +5942,6 @@ elif _page == "🔍 Data Observability":
 
 
 # ----- REGIME-AWARE RISK BUDGET -----
-elif _page == "🎯 Decision Hub — Trade Analyzer":
-    if DECISION_HUB_AVAILABLE:
-        render_decision_hub(df, T)
-    else:
-        st.error(f"Decision Hub unavailable: {_DECISION_HUB_ERR}")
-
 elif _page == "🎯 Regime-Aware Risk Budget":
     if REGIME_RB_AVAILABLE:
         render_regime_risk_budget_tab(df, T)
@@ -5960,6 +5949,13 @@ elif _page == "🎯 Regime-Aware Risk Budget":
         st.error("Regime-Aware Risk Budget module not available")
         st.caption(f"Error: {_REGIME_RB_ERR}. Ensure regime_risk_budget.py is present in streamlit-app/.")
 
+
+# ----- DECISION HUB -----
+elif _page == "🎯 Decision Hub — Trade Analyzer":
+    if DECISION_HUB_AVAILABLE:
+        render_decision_hub(df, T)
+    else:
+        st.error(f"Decision Hub unavailable: {_DECISION_HUB_ERR}")
 
 # ----- TRUSTED SIGNALS -----
 elif _page == "[OK] Trusted Signals":
