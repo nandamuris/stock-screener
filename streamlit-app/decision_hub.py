@@ -135,7 +135,6 @@ def atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
 def ema(series: pd.Series, span: int) -> pd.Series:
     return series.ewm(span=span, adjust=False).mean()
 
-
 def fetch_weekly_trend(ticker: str) -> dict:
     """Weekly EMA alignment for multi-timeframe confirmation."""
     try:
@@ -157,18 +156,14 @@ def fetch_weekly_trend(ticker: str) -> dict:
         else:
             verdict = "MIXED"
         return {
-            "available": True,
-            "verdict": verdict,
-            "last": round(last, 2),
-            "ema20w": round(ema20w, 2),
-            "ema50w": round(ema50w, 2),
-            "rsi_w": round(rsi_w, 1),
-            "above_20w": above_20w,
-            "above_50w": above_50w,
-            "ema_stack": ema_stack,
+            "available": True, "verdict": verdict, "last": round(last, 2),
+            "ema20w": round(ema20w, 2), "ema50w": round(ema50w, 2),
+            "rsi_w": round(rsi_w, 1), "above_20w": above_20w,
+            "above_50w": above_50w, "ema_stack": ema_stack,
         }
     except Exception:
         return {"available": False}
+
 
 
 # --------------------------------------------------------------------------- #
@@ -565,7 +560,6 @@ def render_trend_alignment(report: DecisionReport) -> None:
         """,
         unsafe_allow_html=True,
     )
-    # Daily vs weekly alignment note
     daily_buy = report.signal.startswith("BUY")
     if verdict == "BULLISH" and daily_buy:
         st.markdown("✅ **Aligned** — weekly bullish, daily pullback in uptrend. Strongest setup.")
@@ -603,10 +597,13 @@ def render_correlation_check(ticker: str) -> None:
         high_val = float(peer_corr.max())
         if avg_corr >= 0.7:
             risk = "🔴 High concentration — these names move together. One trade, not several."
+            risk_color = "#f85149"
         elif avg_corr >= 0.5:
             risk = "🟡 Moderate — some diversification but still correlated."
+            risk_color = "#d29922"
         else:
             risk = "🟢 Lower correlation — more genuine diversification."
+            risk_color = "#3fb950"
         st.markdown(
             f"""
             <div style="background:var(--t-card);border:1px solid var(--t-border);border-radius:8px;padding:12px;margin:8px 0;">
@@ -614,7 +611,7 @@ def render_correlation_check(ticker: str) -> None:
                     Avg correlation with tech peers: <b>{avg_corr:.2f}</b><br>
                     Most correlated: <b>{highest}</b> ({high_val:.2f})<br>
                 </div>
-                <div style="font-size:0.85rem;color:{risk_color(risk)};margin-top:6px;">{risk}</div>
+                <div style="font-size:0.85rem;color:{risk_color};margin-top:6px;">{risk}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -623,24 +620,13 @@ def render_correlation_check(ticker: str) -> None:
         st.caption("Correlation check unavailable.")
 
 
-def risk_color(risk_text: str) -> str:
-    if risk_text.startswith("🔴"):
-        return "#f85149"
-    if risk_text.startswith("🟡"):
-        return "#d29922"
-    return "#3fb950"
-
-
 def render_trailing_stop_guide(report: DecisionReport) -> None:
     st.markdown("**🐍 Trailing stop & exit plan**")
     st.caption("Suggested exit management once the trade is in profit (not for the initial stop).")
     atr = report.atr
     if atr <= 0:
         atr = (report.entry - report.stop)
-    # Suggest trailing distance: 2x ATR
     trail_dist = atr * 2
-    r_mult = 1.0
-    # 1R price
     risk_per_share = report.entry - report.stop if report.entry > report.stop else (report.entry - report.stop)
     at_1r = report.entry + (report.entry - report.stop) * 1.0 if report.entry > report.stop else report.entry * 1.08
     at_2r = report.entry + (report.entry - report.stop) * 2.0 if report.entry > report.stop else report.entry * 1.16
@@ -770,7 +756,10 @@ def render_decision_hub(df: Optional[pd.DataFrame] = None, T: Any = None) -> Non
     # ----------------------------------------------------------------------- #
     with st.expander("📊 Historical Backtest — does this signal actually work?", expanded=False):
         bt_years = st.slider("Years of history", min_value=1, max_value=3, value=2, key="dh_bt_years")
-        render_backtest(ticker_input, years=bt_years, profit_target_pct=profit_target, max_loss_pct=max_loss)
+        bt_result = render_backtest(ticker_input, years=bt_years, profit_target_pct=profit_target, max_loss_pct=max_loss_loss) if False else render_backtest(ticker_input, years=bt_years, profit_target_pct=profit_target, max_loss_pct=max_loss)
+        st.session_state["dh_backtest_result"] = bt_result
+        if bt_result is not None:
+            render_trade_off_gate(bt_result, ticker_input)
 
 
     # Pre-trade readiness check — gates the Confirm Trade button
@@ -877,9 +866,28 @@ def render_decision_hub(df: Optional[pd.DataFrame] = None, T: Any = None) -> Non
             help="If you're down 2% today, stop trading and come back tomorrow.",
         )
 
+    # Backtest gate: must pass to allow Confirm Trade
+    bt_gate_pass = None
+    bt_result = st.session_state.get("dh_backtest_result")
+    if bt_result is not None:
+        _s = bt_result["summary"]
+        _weak = _s["win_rate"] < 40 or _s["profit_factor"] < 1.3
+        bt_gate_pass = not _weak
+
+    ready_checks["backtest_gate"] = st.checkbox(
+        f"Backtest gate passed (win rate ≥ 40% AND profit factor ≥ 1.3)" +
+        (f" — current: {_s['win_rate']}% / {_s['profit_factor']:.2f}" if bt_result is not None else " — run backtest above"),
+        value=(bt_gate_pass if bt_gate_pass is not None else False),
+        disabled=True,
+        key="dh_check_bt",
+        help="Run the Historical Backtest expander first. If win rate < 40% or profit factor < 1.3, this fails.",
+    )
+
     all_ready = (
         report.confidence >= 70
         and risk_reward_display >= 1.5
+        and bt_gate_pass is not None
+        and bt_gate_pass
         and all(ready_checks.values())
     )
 
@@ -1172,7 +1180,42 @@ def render_backtest(ticker, years=2, profit_target_pct=8.0, max_loss_pct=5.0):
         "real slippage and commissions will reduce these numbers. Past performance is not predictive."
     )
     return res
-EOF
+
+
+def render_trade_off_gate(res, ticker: str) -> None:
+    """Show risk trade-off and block the Confirm Trade button if backtest metrics are weak."""
+    if res is None:
+        st.info("No backtest available — cannot evaluate risk gate.")
+        return
+    s = res["summary"]
+    st.markdown("**⚖️ Backtest trade-off & buy/sell gate**")
+    st.caption("Decision rules: if win rate < 40% OR profit factor < 1.3 over 2–3 years, the signal is NOT actionable. "
+               "Review the backtest results above before you trust any BUY.")
+    weak = []
+    if s["win_rate"] < 40:
+        weak.append(f"Win rate {s['win_rate']}% is below 40% (min 40% required)")
+    if s["profit_factor"] < 1.3:
+        pf = f"{s['profit_factor']:.2f}" if s["profit_factor"] != 999.0 else "inf"
+        weak.append(f"Profit factor {pf} is below 1.3 (min 1.3 required)")
+    if weak:
+        st.warning("**⚠️ RISK: This signal fails your backtest gate — do NOT buy.**")
+        for w in weak:
+            st.markdown(f"- ❌ {w}")
+        st.markdown("The live signal may still show a BUY, but the historical evidence does not support a reliable edge. "
+                   "Wait for a name that passes the gate, or run a longer backtest.")
+    else:
+        st.success("✅ **Backtest gate PASSED** — historical evidence supports this signal type.")
+        st.markdown(f"- Win rate {s['win_rate']}% (≥ 40%)")
+        pf = f"{s['profit_factor']:.2f}" if s["profit_factor"] != 999.0 else "inf"
+        st.markdown(f"- Profit factor {pf} (≥ 1.3)")
+        st.markdown(f"- Avg R {s['avg_r']:+.2f} across {s['total_trades']} trades")
+
+    # Additional risk framing
+    st.caption(
+        "Note: backtest metrics assume no slippage/commissions and exact stop/target fills. "
+        "Real-world results will be worse. Even a passing backtest is not a guarantee — size positions so a 5% stop equals 1–2% of account."
+    )
+
 
 # Compatibility aliases
 render_decision_hub_tab = render_decision_hub
