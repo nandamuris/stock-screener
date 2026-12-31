@@ -136,6 +136,41 @@ def ema(series: pd.Series, span: int) -> pd.Series:
     return series.ewm(span=span, adjust=False).mean()
 
 
+def fetch_weekly_trend(ticker: str) -> dict:
+    """Weekly EMA alignment for multi-timeframe confirmation."""
+    try:
+        df = yf.Ticker(ticker).history(period="2y", interval="1wk", auto_adjust=True)
+        if df is None or df.empty or len(df) < 20:
+            return {"available": False}
+        close = df["Close"]
+        last = float(close.iloc[-1])
+        ema20w = float(ema(close, 20).iloc[-1])
+        ema50w = float(ema(close, 50).iloc[-1]) if len(df) >= 50 else float(close.rolling(len(df)).mean().iloc[-1])
+        rsi_w = float(rsi(close, 14).iloc[-1])
+        above_20w = last > ema20w
+        above_50w = last > ema50w
+        ema_stack = ema20w > ema50w
+        if above_20w and above_50w and ema_stack:
+            verdict = "BULLISH"
+        elif (not above_20w) and (not above_50w) and (not ema_stack):
+            verdict = "BEARISH"
+        else:
+            verdict = "MIXED"
+        return {
+            "available": True,
+            "verdict": verdict,
+            "last": round(last, 2),
+            "ema20w": round(ema20w, 2),
+            "ema50w": round(ema50w, 2),
+            "rsi_w": round(rsi_w, 1),
+            "above_20w": above_20w,
+            "above_50w": above_50w,
+            "ema_stack": ema_stack,
+        }
+    except Exception:
+        return {"available": False}
+
+
 # --------------------------------------------------------------------------- #
 # Core analysis engine
 # --------------------------------------------------------------------------- #
@@ -505,6 +540,127 @@ def render_news_block(ticker: str) -> None:
 # --------------------------------------------------------------------------- #
 # Main render
 # --------------------------------------------------------------------------- #
+def render_trend_alignment(report: DecisionReport) -> None:
+    st.markdown("**🌍 Multi-timeframe alignment (Weekly vs Daily)**")
+    wk = fetch_weekly_trend(report.ticker)
+    if not wk.get("available"):
+        st.caption("Weekly data unavailable for this ticker.")
+        return
+    verdict = wk["verdict"]
+    icon = {"BULLISH": "🟢", "BEARISH": "🔴", "MIXED": "🟡"}[verdict]
+    verdict_color = {"BULLISH": "#3fb950", "BEARISH": "#f85149", "MIXED": "#d29922"}[verdict]
+    st.markdown(
+        f"""
+        <div style="background:var(--t-card);border:1px solid var(--t-border);border-radius:8px;padding:12px;margin:8px 0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <div style="font-weight:700;color:var(--t-bright);">Weekly trend: {icon} {verdict}</div>
+                <div style="font-size:0.7rem;color:var(--t-text);">Weekly RSI {wk['rsi_w']:.0f}</div>
+            </div>
+            <div style="display:flex;gap:16px;font-size:0.8rem;color:var(--t-text);">
+                <div>Price: <b>${wk['last']:,.2f}</b></div>
+                <div>20-EMA: ${wk['ema20w']:,.2f}</div>
+                <div>50-EMA: ${wk['ema50w']:,.2f}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    # Daily vs weekly alignment note
+    daily_buy = report.signal.startswith("BUY")
+    if verdict == "BULLISH" and daily_buy:
+        st.markdown("✅ **Aligned** — weekly bullish, daily pullback in uptrend. Strongest setup.")
+    elif verdict == "BEARISH" and daily_buy:
+        st.markdown("⚠️ **Counter-trend** — buying against the weekly trend. Consider half size or skip.")
+    elif verdict == "BULLISH" and not daily_buy:
+        st.caption("Weekly bullish but no daily signal — watch for pullback entry.")
+    elif verdict == "BEARISH" and not daily_buy:
+        st.caption("Both bearish — avoid longs, look for short/exit setups.")
+    else:
+        st.caption("Mixed weekly trend — stand aside or trade with reduced risk.")
+
+
+def render_correlation_check(ticker: str) -> None:
+    st.markdown("**🔗 Correlation & concentration check**")
+    st.caption("How correlated is this ticker with its peers? High correlation means one big bet, not diversification.")
+    try:
+        tickers = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META"]
+        other = [t for t in tickers if t.upper() != ticker.upper()]
+        cols = [ticker.upper()] + other
+        px = yf.download(cols, period="1y", auto_adjust=True, progress=False)["Close"]
+        if px is None or px.empty:
+            st.caption("Correlation data unavailable.")
+            return
+        corr = px.corr()
+        if ticker.upper() not in corr.index:
+            st.caption("Correlation data unavailable.")
+            return
+        peer_corr = corr.loc[ticker.upper(), other].dropna()
+        if peer_corr.empty:
+            st.caption("Not enough peer data.")
+            return
+        avg_corr = float(peer_corr.mean())
+        highest = peer_corr.idxmax()
+        high_val = float(peer_corr.max())
+        if avg_corr >= 0.7:
+            risk = "🔴 High concentration — these names move together. One trade, not several."
+        elif avg_corr >= 0.5:
+            risk = "🟡 Moderate — some diversification but still correlated."
+        else:
+            risk = "🟢 Lower correlation — more genuine diversification."
+        st.markdown(
+            f"""
+            <div style="background:var(--t-card);border:1px solid var(--t-border);border-radius:8px;padding:12px;margin:8px 0;">
+                <div style="font-size:0.85rem;color:var(--t-text);">
+                    Avg correlation with tech peers: <b>{avg_corr:.2f}</b><br>
+                    Most correlated: <b>{highest}</b> ({high_val:.2f})<br>
+                </div>
+                <div style="font-size:0.85rem;color:{risk_color(risk)};margin-top:6px;">{risk}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    except Exception:
+        st.caption("Correlation check unavailable.")
+
+
+def risk_color(risk_text: str) -> str:
+    if risk_text.startswith("🔴"):
+        return "#f85149"
+    if risk_text.startswith("🟡"):
+        return "#d29922"
+    return "#3fb950"
+
+
+def render_trailing_stop_guide(report: DecisionReport) -> None:
+    st.markdown("**🐍 Trailing stop & exit plan**")
+    st.caption("Suggested exit management once the trade is in profit (not for the initial stop).")
+    atr = report.atr
+    if atr <= 0:
+        atr = (report.entry - report.stop)
+    # Suggest trailing distance: 2x ATR
+    trail_dist = atr * 2
+    r_mult = 1.0
+    # 1R price
+    risk_per_share = report.entry - report.stop if report.entry > report.stop else (report.entry - report.stop)
+    at_1r = report.entry + (report.entry - report.stop) * 1.0 if report.entry > report.stop else report.entry * 1.08
+    at_2r = report.entry + (report.entry - report.stop) * 2.0 if report.entry > report.stop else report.entry * 1.16
+    st.markdown(
+        f"""
+        <div style="background:var(--t-card);border:1px solid var(--t-border);border-radius:8px;padding:12px;margin:8px 0;">
+            <div style="font-size:0.85rem;color:var(--t-text);line-height:1.7;">
+                • Initial stop: <b style="color:#f85149;">${report.stop:,.2f}</b> (fixed, 1R = ${risk_per_share:,.2f})<br>
+                • Break-even stop: move to <b>${report.entry:,.2f}</b> when price reaches <b>${at_1r:,.2f}</b> (1R)<br>
+                • Trail at 2× ATR (${trail_dist:,.2f}) once above 1R<br>
+                • Target: <b style="color:#3fb950;">${report.target:,.2f}</b> (+{report.profit_pct:.0f}%)<br>
+                • Suggested: take 50% at 1R, move stop to break-even, trail the rest<br>
+                • 2R level (for reference): ${at_2r:,.2f}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_decision_hub(df: Optional[pd.DataFrame] = None, T: Any = None) -> None:
     st.markdown('<div class="section-title">🎯 Decision Hub — Trade Analyzer</div>', unsafe_allow_html=True)
     st.caption("Enter any ticker. Get a BUY / SELL / HOLD verdict with targets, stop-loss, hold time, mini-chart, and news pulse.")
@@ -589,10 +745,34 @@ def render_decision_hub(df: Optional[pd.DataFrame] = None, T: Any = None) -> Non
             for r in report.risks:
                 st.markdown(f"- ⚠️ {r}")
 
+    # ----------------------------------------------------------------------- #
+    # Multi-timeframe alignment (weekly vs daily)
+    # ----------------------------------------------------------------------- #
+    render_trend_alignment(report)
+
+    # ----------------------------------------------------------------------- #
+    # Correlation & concentration check
+    # ----------------------------------------------------------------------- #
+    render_correlation_check(ticker_input)
+
+    # ----------------------------------------------------------------------- #
+    # Trailing stop / exit management guide
+    # ----------------------------------------------------------------------- #
+    if report.signal.startswith("BUY"):
+        render_trailing_stop_guide(report)
+
     # Persist last analysis
     st.session_state["last_decision_report"] = report.to_dict()
 
     # --------------------------------------------------------------------- #
+    # ----------------------------------------------------------------------- #
+    # Historical backtest
+    # ----------------------------------------------------------------------- #
+    with st.expander("📊 Historical Backtest — does this signal actually work?", expanded=False):
+        bt_years = st.slider("Years of history", min_value=1, max_value=3, value=2, key="dh_bt_years")
+        render_backtest(ticker_input, years=bt_years, profit_target_pct=profit_target, max_loss_pct=max_loss)
+
+
     # Pre-trade readiness check — gates the Confirm Trade button
     # --------------------------------------------------------------------- #
     st.divider()
@@ -748,6 +928,251 @@ def render_decision_hub(df: Optional[pd.DataFrame] = None, T: Any = None) -> Non
                     key_prefix="dh",
                 )
 
+
+
+# Backtest section to be inserted into decision_hub.py before render_decision_hub
+
+def _score_bar(df, idx, profit_target_pct, max_loss_pct):
+    """Evaluate signal at bar idx (0-based, inclusive). Returns dict with signal info or None."""
+    if idx < 60:
+        return None
+    sub = df.iloc[:idx+1]
+    close = sub["Close"]
+    last = float(close.iloc[-1])
+    rsi_series = rsi(close, 14)
+    rsi_val = float(rsi_series.iloc[-1])
+    atr_series = atr(sub, 14)
+    atr_val = float(atr_series.iloc[-1])
+    if np.isnan(atr_val) or atr_val <= 0:
+        atr_val = last * 0.02
+    sma50 = float(close.rolling(50).mean().iloc[-1])
+    sma200 = float(close.rolling(200).mean().iloc[-1]) if len(sub) >= 200 else float(close.rolling(len(sub)).mean().iloc[-1])
+    ema20 = float(ema(close, 20).iloc[-1])
+    ema50 = float(ema(close, 50).iloc[-1])
+    pct_vs_200 = (last / sma200 - 1) * 100 if sma200 else 0.0
+    vol_mean = sub["Volume"].rolling(20).mean().iloc[-1]
+    vol_ratio = float(sub["Volume"].iloc[-1] / vol_mean) if vol_mean else 1.0
+    hi52 = float(close.tail(252).max())
+    pct_from_hi = (last / hi52 - 1) * 100
+
+    mr_score = 0
+    if rsi_val < 30: mr_score += 25
+    if rsi_val < 40 and pct_from_hi < -15: mr_score += 15
+    if last < sma50 and last > sma200 * 0.95: mr_score += 15
+    if last < ema20 * 0.97: mr_score += 10
+    if vol_ratio > 1.3 and close.iloc[-1] > close.iloc[-2]: mr_score += 10
+
+    bo_score = 0
+    if last > hi52 * 0.98: bo_score += 20
+    if last > ema20 and ema20 > ema50: bo_score += 15
+    if vol_ratio > 1.5: bo_score += 20
+    if 55 < rsi_val < 75: bo_score += 10
+    if last > sma50 and sma50 > sma200: bo_score += 15
+    if pct_vs_200 > 0: bo_score += 5
+
+    pb_score = 0
+    if pct_vs_200 > 0: pb_score += 15
+    if last < ema20 * 1.02 and last > ema20 * 0.95: pb_score += 20
+    if 30 < rsi_val < 50: pb_score += 15
+    if last > sma50: pb_score += 10
+    if sma50 > sma200: pb_score += 10
+    if ema20 > ema50: pb_score += 5
+    if vol_ratio < 1.2: pb_score += 5
+
+    sell_score = 0
+    if rsi_val > 75: sell_score += 25
+    if pct_from_hi > -2 and vol_ratio < 0.8: sell_score += 15
+    if last < sma50 and sma50 < sma200: sell_score += 20
+
+    # Decide
+    signal = "HOLD"
+    if bo_score >= 40 and bo_score >= mr_score and bo_score >= pb_score:
+        signal = "BUY_BO"
+    elif pb_score >= 40 and pb_score >= mr_score:
+        signal = "BUY_PB"
+    elif mr_score >= 35:
+        signal = "BUY_MR"
+    elif sell_score >= 35:
+        signal = "SELL"
+
+    if signal.startswith("BUY"):
+        stop = round(last - max(atr_val * 1.5, last * (max_loss_pct / 100.0)), 2)
+        target = round(last * (1 + profit_target_pct / 100.0), 2)
+        return {"signal": signal, "entry": last, "stop": stop, "target": target,
+                "atr": atr_val, "rsi": rsi_val, "bo": bo_score, "mr": mr_score,
+                "pb": pb_score, "sell": sell_score}
+    return None
+
+
+def backtest_ticker(ticker, years=2, profit_target_pct=8.0, max_loss_pct=5.0):
+    """Run historical backtest. Returns dict with trades list and summary stats."""
+    df = fetch_ohlcv(ticker, period=f"{years+1}y", interval="1d")
+    if df.empty or len(df) < 80:
+        return None
+    trades = []
+    i = 60
+    n = len(df)
+    while i < n - 1:
+        info = _score_bar(df, i, profit_target_pct, max_loss_pct)
+        if info is None:
+            i += 1
+            continue
+        # Enter at next bar's open (approx by close of current + small slippage)
+        entry_idx = i + 1
+        if entry_idx >= n:
+            break
+        entry_price = float(df["Open"].iloc[entry_idx]) if "Open" in df.columns else float(df["Close"].iloc[entry_idx])
+        if entry_price <= 0:
+            entry_price = float(df["Close"].iloc[entry_idx])
+        stop = info["stop"]
+        target = info["target"]
+        # Simulate forward
+        outcome = None
+        exit_idx = None
+        exit_price = None
+        for j in range(entry_idx, min(entry_idx + 30, n)):
+            lo = float(df["Low"].iloc[j])
+            hi = float(df["High"].iloc[j])
+            if lo <= stop:
+                outcome = "loss"
+                exit_idx = j
+                exit_price = stop
+                break
+            if hi >= target:
+                outcome = "win"
+                exit_idx = j
+                exit_price = target
+                break
+        if outcome is None:
+            # timeout - exit at close of last bar
+            outcome = "timeout"
+            exit_idx = min(entry_idx + 29, n - 1)
+            exit_price = float(df["Close"].iloc[exit_idx])
+        hold_days = exit_idx - entry_idx + 1
+        pnl_pct = (exit_price / entry_price - 1) * 100
+        r_multiple = (exit_price - entry_price) / (entry_price - stop) if (entry_price - stop) != 0 else 0
+        trades.append({
+            "entry_date": df.index[entry_idx].strftime("%Y-%m-%d"),
+            "exit_date": df.index[exit_idx].strftime("%Y-%m-%d"),
+            "signal": info["signal"],
+            "entry": round(entry_price, 2),
+            "exit": round(exit_price, 2),
+            "stop": stop,
+            "target": target,
+            "outcome": outcome,
+            "hold_days": hold_days,
+            "pnl_pct": round(pnl_pct, 2),
+            "r_multiple": round(r_multiple, 2),
+            "rsi": round(info["rsi"], 1),
+            "confidence": info["bo"] + info["pb"] if False else max(info["bo"], info["pb"], info["mr"]),
+        })
+        # Skip ahead to avoid overlapping trades
+        i = exit_idx + 1 if exit_idx else i + 1
+
+    if not trades:
+        return None
+
+    wins = [t for t in trades if t["outcome"] == "win"]
+    losses = [t for t in trades if t["outcome"] == "loss"]
+    timeouts = [t for t in trades if t["outcome"] == "timeout"]
+    total_pnl = sum(t["pnl_pct"] for t in trades)
+    gross_win = sum(t["pnl_pct"] for t in wins) if wins else 0
+    gross_loss = abs(sum(t["pnl_pct"] for t in losses)) if losses else 0
+    profit_factor = (gross_win / gross_loss) if gross_loss > 0 else float("inf")
+    win_rate = len(wins) / len(trades) * 100 if trades else 0
+    avg_r = np.mean([t["r_multiple"] for t in trades]) if trades else 0
+    avg_hold = np.mean([t["hold_days"] for t in trades]) if trades else 0
+    # max drawdown on cumulative
+    cum = 0
+    peak = 0
+    max_dd = 0
+    for t in trades:
+        cum += t["pnl_pct"]
+        peak = max(peak, cum)
+        max_dd = min(max_dd, cum - peak)
+
+    # Per-signal breakdown
+    by_signal = {}
+    for sig in ["BUY_BO", "BUY_PB", "BUY_MR"]:
+        sub = [t for t in trades if t["signal"] == sig]
+        if not sub:
+            continue
+        w = [t for t in sub if t["outcome"] == "win"]
+        by_signal[sig] = {
+            "count": len(sub),
+            "wins": len(w),
+            "win_rate": round(len(w) / len(sub) * 100, 1),
+            "avg_pnl": round(np.mean([t["pnl_pct"] for t in sub]), 2),
+            "avg_r": round(np.mean([t["r_multiple"] for t in sub]), 2),
+            "avg_hold": round(np.mean([t["hold_days"] for t in sub]), 1),
+        }
+
+    return {
+        "ticker": ticker,
+        "years": years,
+        "trades": trades,
+        "summary": {
+            "total_trades": len(trades),
+            "wins": len(wins),
+            "losses": len(losses),
+            "timeouts": len(timeouts),
+            "win_rate": round(win_rate, 1),
+            "profit_factor": round(profit_factor, 2) if profit_factor != float("inf") else 999.0,
+            "total_pnl_pct": round(total_pnl, 2),
+            "avg_r": round(float(avg_r), 2),
+            "avg_hold_days": round(float(avg_hold), 1),
+            "max_drawdown_pct": round(max_dd, 2),
+            "gross_win_pct": round(gross_win, 2),
+            "gross_loss_pct": round(gross_loss, 2),
+        },
+        "by_signal": by_signal,
+    }
+
+
+def render_backtest(ticker, years=2, profit_target_pct=8.0, max_loss_pct=5.0):
+    st.markdown("**📊 Historical Backtest**")
+    st.caption(f"Replays the signal logic on {years} years of daily data. Trades entered next-day open, exited on stop/target/timeout (max 30 days).")
+    with st.spinner(f"Backtesting {ticker}..."):
+        res = backtest_ticker(ticker, years=years, profit_target_pct=profit_target_pct, max_loss_pct=max_loss_pct)
+    if res is None:
+        st.warning("Not enough data to backtest.")
+        return
+    s = res["summary"]
+    # KPI row
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Trades", s["total_trades"])
+    k2.metric("Win rate", f"{s['win_rate']}%")
+    k3.metric("Profit factor", f"{s['profit_factor']:.2f}")
+    k4.metric("Avg R", f"{s['avg_r']:+.2f}")
+    k5.metric("Max drawdown", f"{s['max_drawdown_pct']:.1f}%")
+    # Second row
+    k6, k7, k8, k9 = st.columns(4)
+    k6.metric("Total P&L", f"{s['total_pnl_pct']:+.1f}%")
+    k7.metric("Wins / Losses", f"{s['wins']} / {s['losses']}")
+    k8.metric("Timeouts", s["timeouts"])
+    k9.metric("Avg hold", f"{s['avg_hold_days']:.1f} days")
+
+    # Per-signal breakdown
+    if res["by_signal"]:
+        st.markdown("**By signal type:**")
+        bt_df = pd.DataFrame(res["by_signal"]).T
+        bt_df.index.name = "Signal"
+        bt_df = bt_df.rename(columns={"count": "Trades", "wins": "Wins", "win_rate": "Win %",
+                                     "avg_pnl": "Avg P&L %", "avg_r": "Avg R", "avg_hold": "Avg Hold"})
+        st.dataframe(bt_df, use_container_width=True)
+
+    # Trade log
+    with st.expander(f"Trade log ({len(res['trades'])} trades)", expanded=False):
+        tdf = pd.DataFrame(res["trades"])
+        st.dataframe(tdf, use_container_width=True, hide_index=True)
+
+    # Honest caveat
+    st.caption(
+        "⚠️ Backtest uses next-day open entry and assumes fills at exact stop/target prices — "
+        "real slippage and commissions will reduce these numbers. Past performance is not predictive."
+    )
+    return res
+EOF
 
 # Compatibility aliases
 render_decision_hub_tab = render_decision_hub
