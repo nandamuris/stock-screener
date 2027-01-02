@@ -169,6 +169,33 @@ PRO_CSS = """
 .pp-stat .pp-v{ font-family: var(--ds-font-mono); font-weight: 700; color: var(--ds-bright); font-size: 0.95rem; }
 .pp-actions{ display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .pp-hint{ font-size: 0.7rem; color: var(--ds-text); opacity: 0.55; margin-top: 10px; }
+
+/* Drawer error state */
+.pp-error{
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 40px 20px; text-align: center;
+  background: var(--ds-header); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md); color: var(--ds-yellow);
+}
+.pp-error-hint{ font-size: 0.75rem; color: var(--ds-text); opacity: 0.7; }
+
+/* Print button restyle */
+.t-btn-print{
+  background: var(--ds-header);
+  border: 1px solid var(--ds-border);
+  color: var(--ds-text);
+  padding: 6px 12px;
+  border-radius: var(--ds-radius-sm);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.t-btn-print:hover{
+  border-color: var(--ds-blue);
+  color: var(--ds-bright);
+  background: var(--ds-blue)1a;
+}
 </style>
 """
 
@@ -320,23 +347,34 @@ def _safe_analyze(ticker: str) -> Optional[Dict[str, Any]]:
 
 
 def _fallback_price(ticker: str) -> Dict[str, Any]:
-    """Minimal yfinance quote + daily sparkline with graceful degradation."""
+    """Minimal yfinance quote + daily sparkline with graceful degradation.
+    For VIX, tries multiple symbols (^VIX, VIX, VXX) since ^VIX sometimes fails.
+    """
     out: Dict[str, Any] = {"price": None, "change_pct": None, "spark": [], "label": ticker}
     try:
         import pandas as pd
         import yfinance as yf
-        h = yf.download(ticker, period="5d", interval="1d", progress=False, auto_adjust=True)
-        if h is None or getattr(h, "empty", True):
-            return out
-        if isinstance(h.columns, pd.MultiIndex):
-            h.columns = h.columns.get_level_values(0)
-        closes = list(h["Close"].dropna().astype(float))
-        if len(closes) < 1:
-            return out
-        out["price"] = closes[-1]
-        out["spark"] = closes
-        if len(closes) >= 2 and closes[-2]:
-            out["change_pct"] = (closes[-1] - closes[-2]) / closes[-2] * 100
+
+        # VIX fallback symbols
+        symbols = [ticker]
+        if ticker.upper() == "^VIX":
+            symbols = ["^VIX", "VIX", "VXX"]
+
+        for sym in symbols:
+            try:
+                h = yf.download(sym, period="5d", interval="1d", progress=False, auto_adjust=True)
+                if h is not None and not getattr(h, "empty", True):
+                    if isinstance(h.columns, pd.MultiIndex):
+                        h.columns = h.columns.get_level_values(0)
+                    closes = list(h["Close"].dropna().astype(float))
+                    if len(closes) >= 1:
+                        out["price"] = closes[-1]
+                        out["spark"] = closes
+                        if len(closes) >= 2 and closes[-2]:
+                            out["change_pct"] = (closes[-1] - closes[-2]) / closes[-2] * 100
+                        break
+            except Exception:
+                continue
     except Exception:
         pass
     return out
@@ -406,12 +444,35 @@ def _render_drawer_body(ticker: str, T: Dict[str, Any]) -> None:
     """Render drawer contents for ``ticker``."""
     green = T.get("green", "#3FB950")
     red = T.get("red", "#F85149")
+    yellow = T.get("yellow", "#F5C842")
+
     quote = _fallback_price(ticker)
     analysis = _safe_analyze(ticker)
     price = quote.get("price")
     change = quote.get("change_pct")
+    spark = quote.get("spark", [])
+
+    # Error state: no data available
+    if price is None or len(spark) < 2:
+        st.markdown(
+            f'<span class="pp-close">✕</span>'
+            f'<span class="pp-tk-huge">{ticker}</span>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f'<div class="pp-error">'
+            f'<span style="font-size:1.2rem;">⚠</span> '
+            f'<span>No price data available for {ticker}</span>'
+            f'<div class="pp-error-hint">Try a different ticker or check your connection.</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+        if st.button("✕ Close", key=f"pp_drawer_close_{ticker}"):
+            close_ticker()
+            st.rerun()
+        return
+
     up = change is not None and change >= 0
-    chg_color = green if up else red
     chg_cls = "pp-up" if up else "pp-down"
 
     st.markdown(
@@ -422,7 +483,7 @@ def _render_drawer_body(ticker: str, T: Dict[str, Any]) -> None:
         unsafe_allow_html=True,
     )
 
-    st.markdown(_svg_sparkline(quote.get("spark", [])), unsafe_allow_html=True)
+    st.markdown(_svg_sparkline(spark), unsafe_allow_html=True)
 
     stats = _mini_stats(quote, analysis)
     if stats:

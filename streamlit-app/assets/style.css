@@ -1082,24 +1082,28 @@ footer {visibility:hidden;}
     }
 }
 
-/* Print button styling */
+/* Print button styling — restyled to match pro_platform design system */
 .t-btn-print {
-    background: var(--t-blue);
-    color: white;
-    border: none;
-    border-radius: 6px;
+    background: var(--t-header);
+    border: 1px solid var(--t-border);
+    color: var(--t-text);
     padding: 6px 12px;
-    font-size: 12px;
+    border-radius: 6px;
+    font-size: 0.7rem;
     font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     font-family: var(--font-sans);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
 }
 
 .t-btn-print:hover {
-    filter: brightness(1.1);
+    border-color: var(--t-blue);
+    color: var(--t-bright);
+    background: var(--t-blue)1a;
 }
 
 .t-btn-print:active {

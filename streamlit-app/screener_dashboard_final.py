@@ -1932,14 +1932,32 @@ def analyze_market_regime():
     regime_data = {}
 
     try:
-        # VIX Term Structure
-        vix = yf.Ticker('^VIX').info
-        vix9d = yf.Ticker('^VIX9D').info if hasattr(yf, 'Ticker') else None
-        vix3m = yf.Ticker('^VIX3M').info if hasattr(yf, 'Ticker') else None
-
-        vix_spot = vix.get('regularMarketPrice', 0)
-        vix_9d = vix9d.get('regularMarketPrice', 0) if vix9d else 0
-        vix_3m = vix3m.get('regularMarketPrice', 0) if vix3m else 0
+        # VIX Term Structure — with fallbacks for ^VIX
+        vix_spot = vix_9d = vix_3m = 0
+        for sym in ["^VIX", "VIX", "VXX"]:
+            try:
+                v = yf.Ticker(sym).info
+                if v and v.get('regularMarketPrice'):
+                    vix_spot = v.get('regularMarketPrice', 0)
+                    break
+            except Exception:
+                continue
+        for sym in ["^VIX9D"]:
+            try:
+                v = yf.Ticker(sym).info
+                if v and v.get('regularMarketPrice'):
+                    vix_9d = v.get('regularMarketPrice', 0)
+                    break
+            except Exception:
+                continue
+        for sym in ["^VIX3M"]:
+            try:
+                v = yf.Ticker(sym).info
+                if v and v.get('regularMarketPrice'):
+                    vix_3m = v.get('regularMarketPrice', 0)
+                    break
+            except Exception:
+                continue
 
         # VIX term structure (contango/backwardation)
         term_structure = "Contango" if vix_3m > vix_spot else "Backwardation"
@@ -2186,16 +2204,18 @@ WATCHLIST_GROUPS = {
 # ============================================================
 @st.cache_data(ttl=300)
 def load_market_indices():
-    tickers = {"S&P 500": "^GSPC", "NASDAQ": "^IXIC", "DOW": "^DJI", "VIX (Volatility)": "^VIX"}
+    tickers = {"S&P 500": ["^GSPC", "SPY"], "NASDAQ": ["^IXIC", "QQQ"], "DOW": ["^DJI", "DIA"], "VIX (Volatility)": ["^VIX", "VIX", "VXX"]}
     data = {}
-    for name, tk in tickers.items():
-        try:
-            h = yf.download(tk, period="1d", interval="5m", progress=False, auto_adjust=True)
-            if not h.empty:
-                if isinstance(h.columns, pd.MultiIndex): h.columns = h.columns.get_level_values(0)
-                data[name] = h
-        except Exception:
-            pass
+    for name, syms in tickers.items():
+        for tk in syms:
+            try:
+                h = yf.download(tk, period="1d", interval="5m", progress=False, auto_adjust=True)
+                if h is not None and not h.empty:
+                    if isinstance(h.columns, pd.MultiIndex): h.columns = h.columns.get_level_values(0)
+                    data[name] = h
+                    break
+            except Exception:
+                continue
     return data
 
 
@@ -3020,6 +3040,7 @@ st.markdown(f"""
 # TICKER TAPE — real-time scrolling quotes
 # ============================================================
 @st.cache_data(ttl=30)
+@st.cache_data(ttl=30, show_spinner=False)
 def fetch_ticker_tape():
     """Fetch real-time quotes for ticker tape"""
     tape_tickers = {
@@ -3042,7 +3063,8 @@ def fetch_ticker_tape():
     quotes = {}
     for tk, name in tape_tickers.items():
         try:
-            h = yf.download(tk, period="1d", interval="1m", progress=False, auto_adjust=True)
+            symbol = "^VIX" if tk == "VIX" else tk
+            h = yf.download(symbol, period="1d", interval="1m", progress=False, auto_adjust=True)
             if not h.empty:
                 if isinstance(h.columns, pd.MultiIndex):
                     h.columns = h.columns.get_level_values(0)
@@ -3054,6 +3076,7 @@ def fetch_ticker_tape():
             pass
     return quotes
 
+# cached so the tape doesn't re-download on every rerun
 tape_data = fetch_ticker_tape()
 if tape_data:
     tape_color_up = T.get("green", "#3FB950")
@@ -3065,7 +3088,7 @@ if tape_data:
     )
     st.markdown(f"""
     <div class="ticker-tape" style="overflow:hidden;white-space:nowrap;background:var(--t-header);border:0.5px solid var(--t-border);border-radius:8px;padding:8px 16px;">
-        <div style="display:inline-block;animation:scroll-left 20s linear infinite;">{tape_items} | {tape_items}</div>
+        <div style="display:inline-block;animation:scroll-left 40s linear infinite;">{tape_items}</div>
     </div>
     <style>
         @keyframes scroll-left {{
@@ -4056,6 +4079,11 @@ elif _page == "🎯 Today":
 
 
 elif _page == "🌅 Pre-Market":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Pre-Market Scanner")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Pre-Market / After-Hours Scanner</div>', unsafe_allow_html=True)
 
     # Controls
@@ -4352,6 +4380,11 @@ elif _page == "[LIST] Watchlist":
 
 # ----- COMPARE -----
 elif _page == "🔍 Compare":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Compare Tickers")
+    render_ticker_drawer(T)
+
     cmp_tks = st.multiselect("Compare tickers (max 6)", df['ticker'].unique(),
                              default=df.head(4)['ticker'].tolist(), max_selections=6, key="cmp")
     if cmp_tks:
@@ -4370,6 +4403,11 @@ elif _page == "🔍 Compare":
 
 # ----- ANALYTICS -----
 elif _page == "📊 Analytics":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Analytics")
+    render_ticker_drawer(T)
+
     al, ar = st.columns(2)
     with al:
         st.markdown('<div class="section-title">Phase Distribution</div>', unsafe_allow_html=True)
@@ -4393,6 +4431,11 @@ elif _page == "📊 Analytics":
 
 # ----- PORTFOLIO -----
 elif _page == "💼 Portfolio":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Portfolio")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Portfolio Builder & Position Sizing</div>', unsafe_allow_html=True)
 
     # Portfolio inputs
@@ -4462,6 +4505,11 @@ elif _page == "💼 Portfolio":
 
 # ----- CATALYSTS & EARNINGS -----
 elif _page == "📅 Catalysts & Earnings":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Catalysts & Earnings")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Institutional Catalyst & Short Squeeze Watch</div>', unsafe_allow_html=True)
     st.markdown("Stocks with **High Buy Scores** combined with **High Short Interest (>5%)** or strong upside targets.")
 
@@ -4477,6 +4525,11 @@ elif _page == "📅 Catalysts & Earnings":
 
 # ----- NEWS (tab6) -----
 elif _page == "📰 News":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Market News")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Market News & Sentiment</div>', unsafe_allow_html=True)
     st.caption("Latest headlines with real-time sentiment scoring (bullish / bearish / neutral).")
 
@@ -4550,6 +4603,11 @@ elif _page == "📰 News":
 
 # ----- GAP SCANNER (tab_gap) -----
 elif _page == "📈 Gap Scanner":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Gap Scanner")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Gap Scanner — Pre-Market / Open Gaps</div>', unsafe_allow_html=True)
     st.caption("Identify stocks gapping up/down at open with volume confirmation.")
 
@@ -4662,6 +4720,11 @@ elif _page == "📈 Gap Scanner":
 
 # ----- CORRELATION (tab_corr) -----
 elif _page == "🔗 Correlation":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Correlation Matrix")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Correlation Matrix — Top Signals</div>', unsafe_allow_html=True)
     st.caption("Pairwise correlations of top BUY/SELL signals. Red = high correlation (concentration risk).")
 
@@ -4740,6 +4803,11 @@ elif _page == "🔗 Correlation":
 
 # ----- TRADE JOURNAL (tab_journal) -----
 elif _page == "📓 Trade Journal":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Trade Journal")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Trade Journal — Log & Review Trades</div>', unsafe_allow_html=True)
     st.caption("Record trades with entry/exit, P&L, MAE/MFE, and notes. Review for improvement.")
 
@@ -4836,6 +4904,11 @@ elif _page == "📓 Trade Journal":
 
 # ----- ANALYST ESTIMATES (tab_analyst) -----
 elif _page == "📊 Analyst Estimates":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Analyst Estimates")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Analyst Estimates & Price Targets</div>', unsafe_allow_html=True)
     st.caption("Consensus estimates, price targets, recommendation trends, and earnings revisions.")
 
@@ -5018,6 +5091,11 @@ elif _page == "📊 Analyst Estimates":
 
 # ----- SHORT INTEREST (tab_short) -----
 elif _page == "📉 Short Interest":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Short Interest")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Short Interest Analysis</div>', unsafe_allow_html=True)
     st.caption("Short interest %, days to cover, short volume trends, and squeeze candidates.")
 
@@ -5165,6 +5243,11 @@ elif _page == "📉 Short Interest":
 
 # ----- ECON CALENDAR (full page) -----
 elif _page == "📅 Econ Calendar":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Economic Calendar")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Economic Calendar — Full Week View</div>', unsafe_allow_html=True)
     st.caption("Key market-moving events. Red = High Impact (avoid new positions), Yellow = Medium, Blue = Low.")
 
@@ -5190,6 +5273,11 @@ elif _page == "📅 Econ Calendar":
 
 # ----- SEASONALITY -----
 elif _page == "📅 Seasonality":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Seasonality")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Seasonality Patterns — Monthly / Weekly / Day-of-Week</div>', unsafe_allow_html=True)
     st.caption("Historical win rates and average returns. Green = historically bullish periods.")
 
@@ -5273,6 +5361,11 @@ elif _page == "📅 Seasonality":
 
 # ----- ADVANCED SCREENER -----
 elif _page == "🔬 Advanced Screener":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Advanced Screener")
+    render_ticker_drawer(T)
+
     if ADVANCED_SCREENER_AVAILABLE:
         integrate_advanced_screener(df, T)
     else:
@@ -5281,6 +5374,11 @@ elif _page == "🔬 Advanced Screener":
 
 # ----- SECTOR VIEW -----
 elif _page == "🏭 Sector View":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Sector View")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Sector ETF Performance & Rotation</div>', unsafe_allow_html=True)
     st.caption("Sector ETFs vs SPY. Green = outperforming, Red = underperforming. Use for regime awareness.")
 
@@ -5768,6 +5866,11 @@ elif _page == "🏭 Sector View":
 
 # ----- WATCHLISTS -----
 elif _page == "📁 Watchlists":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Watchlists")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Dynamic Watchlist Groups</div>', unsafe_allow_html=True)
     st.caption("Pre-filtered groups based on live criteria. Click a group to load into Watchlist tab.")
 
@@ -5827,6 +5930,11 @@ elif _page == "📁 Watchlists":
 
 # ----- TRADE PLAN -----
 elif _page == "[LIST] Trade Plan":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Trade Plan")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Trade Plan Builder</div>', unsafe_allow_html=True)
     st.caption("Structure your trade before entry. Copy the output to your broker or journal.")
 
@@ -5897,6 +6005,11 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}
 
 # ----- RISK DASHBOARD -----
 elif _page == "[WARN] Risk Dashboard":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Risk Dashboard")
+    render_ticker_drawer(T)
+
     if RISK_DASHBOARD_AVAILABLE:
         integrate_risk_dashboard(df)
     else:
@@ -6263,6 +6376,11 @@ elif _page == "[LIST] Order Panel":
 
 # ----- MARKET PULSE -----
 elif _page == "📊 Market Pulse":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Market Pulse")
+    render_ticker_drawer(T)
+
     if MARKET_PULSE_AVAILABLE:
         render_market_pulse(df, T)
     else:
@@ -6279,6 +6397,11 @@ elif _page == "📓 Trade Journal":
 
 # ----- POSITION PANEL -----
 elif _page == "📊 Position Panel":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Position Panel")
+    render_ticker_drawer(T)
+
     if POSITION_PANEL_AVAILABLE:
         st.markdown('<div class="section-title">📊 Position Sizer</div>', unsafe_allow_html=True)
         st.caption("Risk-based position sizing (Kelly/ATR/Vol) with portfolio constraints.")
@@ -6308,6 +6431,11 @@ elif _page == "📈 Chart Drawer":
 
 # ----- LINKED CHARTS -----
 elif _page == "🔗 Linked Charts":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Linked Charts")
+    render_ticker_drawer(T)
+
     if LINKED_CHARTS_AVAILABLE:
         st.markdown('<div class="section-title">🔗 Linked Multi-Timeframe Charts</div>', unsafe_allow_html=True)
         st.caption("4-pane synchronized charts (Daily/1H/15m/5m) with crosshair sync and click-to-zoom.")
@@ -6324,6 +6452,11 @@ elif _page == "🔗 Linked Charts":
 
 
 elif _page == "📈 TradingView Style":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="TradingView Style")
+    render_ticker_drawer(T)
+
     from chart_components import render_professional_chart
     import yfinance as yf
 
@@ -6422,6 +6555,11 @@ elif _page == "[LIST] Time & Sales":
 
 # ----- Ticker 360° -----
 elif _page == "🔭 Ticker 360°":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Ticker 360°")
+    render_ticker_drawer(T)
+
     if TICKER360_AVAILABLE:
         render_ticker_360_tab(df, T)
     else:
@@ -6433,12 +6571,22 @@ elif _page == "🔭 Ticker 360°":
 
 # ----- Ticker Analyzer -----
 elif _page == "📊 Ticker Analyzer":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Ticker Analyzer")
+    render_ticker_drawer(T)
+
     from ticker_analyzer import render_ticker_analyzer
     render_ticker_analyzer()
 
 
 # ----- SIGNAL GENERATOR -----
 elif _page == "📡 Signal Generator":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Signal Generator")
+    render_ticker_drawer(T)
+
     render_signal_generator()
 
 
@@ -6447,6 +6595,11 @@ elif _page == "📡 Signal Generator":
 
 # ----- ALERT ENGINE -----
 elif _page == "🔔 Alert Engine":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Alert Engine")
+    render_ticker_drawer(T)
+
     if ALERTS_AVAILABLE:
         st.markdown('<div class="section-title">🔔 Alert Engine</div>', unsafe_allow_html=True)
         st.caption("Price/MA cross/volume/RSI alerts with toast/email/push notifications.")
@@ -6516,6 +6669,11 @@ elif _page == "🔔 Alert Engine":
 
 # ----- OPTIONS GREEKS DASHBOARD -----
 elif _page == "🎯 Options Greeks Dashboard":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Options Greeks")
+    render_ticker_drawer(T)
+
     if OPTIONS_GREEKS_AVAILABLE:
         render_options_greeks_dashboard_tab(_page, df, T)
     else:
@@ -6525,6 +6683,11 @@ elif _page == "🎯 Options Greeks Dashboard":
 
 # ----- MULTI-TIMEFRAME ALIGNMENT -----
 elif _page == "📈 Multi-Timeframe Alignment":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Multi-Timeframe Alignment")
+    render_ticker_drawer(T)
+
     if MTF_ALIGN_AVAILABLE:
         render_multi_timeframe_alignment_tab(df, T)
     else:
@@ -6534,6 +6697,11 @@ elif _page == "📈 Multi-Timeframe Alignment":
 
 # ----- WALK-FORWARD BACKTEST -----
 elif _page == "🔬 Walk-Forward Backtest":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Walk-Forward Backtest")
+    render_ticker_drawer(T)
+
     if WF_BACKTEST_AVAILABLE:
         render_walkforward_backtest_tab(df, T)
     else:
@@ -6543,6 +6711,11 @@ elif _page == "🔬 Walk-Forward Backtest":
 
 # ----- FACTOR ATTRIBUTION -----
 elif _page == "🧮 Factor Attribution":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Factor Attribution")
+    render_ticker_drawer(T)
+
     if FACTOR_ATTR_AVAILABLE:
         render_factor_attribution_tab(df, T)
     else:
@@ -6552,6 +6725,11 @@ elif _page == "🧮 Factor Attribution":
 
 # ----- MONTE CARLO SIMULATION -----
 elif _page == "🎲 Monte Carlo Simulation":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Monte Carlo Simulation")
+    render_ticker_drawer(T)
+
     if MC_SIM_AVAILABLE:
         render_monte_carlo_sim_tab(df, T)
     else:
@@ -6561,6 +6739,11 @@ elif _page == "🎲 Monte Carlo Simulation":
 
 # ----- DELTA SCANNER -----
 elif _page == "[REFRESH] Delta Scanner":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Delta Scanner")
+    render_ticker_drawer(T)
+
     if DELTA_SCANNER_AVAILABLE:
         render_delta_scanner_page_tab(df, T)
     else:
@@ -6570,6 +6753,11 @@ elif _page == "[REFRESH] Delta Scanner":
 
 # ----- EARNINGS CALENDAR -----
 elif _page == "📅 Earnings Calendar":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Earnings Calendar")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Earnings Calendar with Estimates & Surprise History</div>', unsafe_allow_html=True)
     st.caption("Upcoming earnings with consensus estimates, historical surprise %, and consistency rating.")
     ec1, ec2 = st.columns([1, 3])
@@ -6640,6 +6828,11 @@ elif _page == "📅 Earnings Calendar":
 
 # ----- MARKET REGIME -----
 elif _page == "🌍 Market Regime":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Market Regime")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Market Regime Filter — Risk-On / Risk-Off</div>', unsafe_allow_html=True)
     st.caption("Composite regime analysis using VIX term structure, breadth, trend, yield curve, and put/call ratio.")
 
@@ -6972,6 +7165,11 @@ elif _page == "📊 Rating Changes":
 # CORRELATION HEATMAP
 # ============================================================
 elif _page == "🔗 Corr Heatmap":
+    from pro_platform import render_global_header, render_ticker_drawer
+
+    render_global_header(T, app_title="Correlation Heatmap")
+    render_ticker_drawer(T)
+
     st.markdown('<div class="section-title">Correlation Heatmap — Watchlist / Portfolio</div>', unsafe_allow_html=True)
     st.caption("Pairwise return correlations. Red = positive, Blue = negative. Use for diversification analysis.")
 
